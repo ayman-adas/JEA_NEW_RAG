@@ -1,0 +1,78 @@
+{
+  "file": "برامج_المهندسين_الشباب.pdf",
+  "pages": 5,
+  "model": "claude-sonnet-5-5",
+  "second_pass": true,
+  "pages_to_review": [
+    {
+      "page": 2,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "80",
+        "90",
+        "90"
+      ],
+      "numbers_only_in_text_layer": [
+        "1",
+        "19"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 3,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "1",
+        "20"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 4,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9834,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "75"
+      ],
+      "numbers_only_in_text_layer": [
+        "1",
+        "21"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 5,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9992,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "75"
+      ],
+      "numbers_only_in_text_layer": [
+        "1",
+        "22"
+      ],
+      "flagged": false
+    }
+  ],
+  "tokens_in": 45345,
+  "tokens_out": 6464
+}

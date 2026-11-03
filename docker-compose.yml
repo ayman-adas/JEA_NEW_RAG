@@ -1,0 +1,42 @@
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: jea-ollama
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_models:/root/.ollama
+    # Uncomment on a GPU host:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+  rag-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: jea-rag-service
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    env_file: .env
+    environment:
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - HF_HOME=/home/appuser/.cache/huggingface
+      - HF_HUB_OFFLINE=${HF_HUB_OFFLINE:-0}
+      - TRANSFORMERS_OFFLINE=${TRANSFORMERS_OFFLINE:-0}
+    volumes:
+      - ./src:/app/src                                  # Live mount source code for instant updates without full rebuild
+      - ./data:/app/data                                # Persist ChromaDB, registry, logs, and texts
+      - ./assets:/app/assets                            # Bad words and moderation dictionaries
+      - ./models_cache:/home/appuser/.cache/huggingface # Host cache directory for offline HuggingFace models
+    depends_on:
+      - ollama
+
+volumes:
+  ollama_models:

@@ -1,0 +1,2603 @@
+{
+  "version": "1.0",
+  "language": "en",
+  "description": "English profanity, insults, vulgar expressions, slurs, and common obfuscated variants for basic text moderation.",
+  "normalization": {
+    "lowercase": true,
+    "collapse_whitespace": true,
+    "preserve_basic_leetspeak_entries": true
+  },
+  "severity_scale": {
+    "1": "mild",
+    "2": "offensive",
+    "3": "severe"
+  },
+  "terms": [
+    {
+      "word": "fuck",
+      "normalized": "fuck",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "fucking",
+      "normalized": "fucking",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "fucked",
+      "normalized": "fucked",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "fucker",
+      "normalized": "fucker",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "fuckers",
+      "normalized": "fuckers",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "fuckin",
+      "normalized": "fuckin",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "fuckoff",
+      "normalized": "fuckoff",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "fuck off",
+      "normalized": "fuck off",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "fuckface",
+      "normalized": "fuckface",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "fuckhead",
+      "normalized": "fuckhead",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "fuckwit",
+      "normalized": "fuckwit",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "fucktard",
+      "normalized": "fucktard",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "motherfuck",
+      "normalized": "motherfuck",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "motherfucker",
+      "normalized": "motherfucker",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "motherfuckers",
+      "normalized": "motherfuckers",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "motherfucking",
+      "normalized": "motherfucking",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "mf",
+      "normalized": "mf",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "mfer",
+      "normalized": "mfer",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "shit",
+      "normalized": "shit",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "shitty",
+      "normalized": "shitty",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "shits",
+      "normalized": "shits",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "shithead",
+      "normalized": "shithead",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "shitface",
+      "normalized": "shitface",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "shitbag",
+      "normalized": "shitbag",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "shitshow",
+      "normalized": "shitshow",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "bullshit",
+      "normalized": "bullshit",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "horseshit",
+      "normalized": "horseshit",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "batshit",
+      "normalized": "batshit",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "apeshit",
+      "normalized": "apeshit",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "dipshit",
+      "normalized": "dipshit",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "ass",
+      "normalized": "ass",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "asshole",
+      "normalized": "asshole",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "assholes",
+      "normalized": "assholes",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "asswipe",
+      "normalized": "asswipe",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "assclown",
+      "normalized": "assclown",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "assface",
+      "normalized": "assface",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "assbag",
+      "normalized": "assbag",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "asshead",
+      "normalized": "asshead",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "asslicker",
+      "normalized": "asslicker",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "asslick",
+      "normalized": "asslick",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "assmunch",
+      "normalized": "assmunch",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "assmonkey",
+      "normalized": "assmonkey",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "asshat",
+      "normalized": "asshat",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "asswad",
+      "normalized": "asswad",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "asswhole",
+      "normalized": "asswhole",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "assfuck",
+      "normalized": "assfuck",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "assfucker",
+      "normalized": "assfucker",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "asskisser",
+      "normalized": "asskisser",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "assjacker",
+      "normalized": "assjacker",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "assbandit",
+      "normalized": "assbandit",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "asscracker",
+      "normalized": "asscracker",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "assbuster",
+      "normalized": "assbuster",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "arse",
+      "normalized": "arse",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "arsehole",
+      "normalized": "arsehole",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "arsewipe",
+      "normalized": "arsewipe",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "arsehat",
+      "normalized": "arsehat",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "arseface",
+      "normalized": "arseface",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "bastard",
+      "normalized": "bastard",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "bastards",
+      "normalized": "bastards",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "bastardized",
+      "normalized": "bastardized",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "bitch",
+      "normalized": "bitch",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "bitches",
+      "normalized": "bitches",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "bitchy",
+      "normalized": "bitchy",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "bitchass",
+      "normalized": "bitchass",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "bitchface",
+      "normalized": "bitchface",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "damn",
+      "normalized": "damn",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "damned",
+      "normalized": "damned",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "goddamn",
+      "normalized": "goddamn",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "goddamnit",
+      "normalized": "goddamnit",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "crap",
+      "normalized": "crap",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "crappy",
+      "normalized": "crappy",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "piss",
+      "normalized": "piss",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "pissed",
+      "normalized": "pissed",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "pissing",
+      "normalized": "pissing",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "pisshead",
+      "normalized": "pisshead",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "pissface",
+      "normalized": "pissface",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "dick",
+      "normalized": "dick",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "dickhead",
+      "normalized": "dickhead",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "dicks",
+      "normalized": "dicks",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "dickwad",
+      "normalized": "dickwad",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "dickweed",
+      "normalized": "dickweed",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "dickface",
+      "normalized": "dickface",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "cock",
+      "normalized": "cock",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "cocks",
+      "normalized": "cocks",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "cockhead",
+      "normalized": "cockhead",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "cocksucker",
+      "normalized": "cocksucker",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "cockface",
+      "normalized": "cockface",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "prick",
+      "normalized": "prick",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "pricks",
+      "normalized": "pricks",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "prickhead",
+      "normalized": "prickhead",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "twat",
+      "normalized": "twat",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "twats",
+      "normalized": "twats",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "wanker",
+      "normalized": "wanker",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "wank",
+      "normalized": "wank",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "wanking",
+      "normalized": "wanking",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "wankstain",
+      "normalized": "wankstain",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "tosser",
+      "normalized": "tosser",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "tossers",
+      "normalized": "tossers",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "bollocks",
+      "normalized": "bollocks",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "bugger",
+      "normalized": "bugger",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "buggered",
+      "normalized": "buggered",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "bloody",
+      "normalized": "bloody",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "son of a bitch",
+      "normalized": "son of a bitch",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "sonofabitch",
+      "normalized": "sonofabitch",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "piece of shit",
+      "normalized": "piece of shit",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "pieceofshit",
+      "normalized": "pieceofshit",
+      "category": "profanity",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "anal",
+      "normalized": "anal",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "anus",
+      "normalized": "anus",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "anilingus",
+      "normalized": "anilingus",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "blowjob",
+      "normalized": "blowjob",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "blow job",
+      "normalized": "blow job",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "blowjobs",
+      "normalized": "blowjobs",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "boner",
+      "normalized": "boner",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "boob",
+      "normalized": "boob",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "boobs",
+      "normalized": "boobs",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "boobies",
+      "normalized": "boobies",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "breasts",
+      "normalized": "breasts",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "breast",
+      "normalized": "breast",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "tits",
+      "normalized": "tits",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "tit",
+      "normalized": "tit",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "titties",
+      "normalized": "titties",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "titty",
+      "normalized": "titty",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "butt",
+      "normalized": "butt",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "butthole",
+      "normalized": "butthole",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "buttcheeks",
+      "normalized": "buttcheeks",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "booty",
+      "normalized": "booty",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "clit",
+      "normalized": "clit",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "clitoris",
+      "normalized": "clitoris",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "cunt",
+      "normalized": "cunt",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "cunts",
+      "normalized": "cunts",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "dildo",
+      "normalized": "dildo",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "dildos",
+      "normalized": "dildos",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "ejaculation",
+      "normalized": "ejaculation",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "sex",
+      "normalized": "sex",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "sexual",
+      "normalized": "sexual",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "sexy",
+      "normalized": "sexy",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "intercourse",
+      "normalized": "intercourse",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "jerkoff",
+      "normalized": "jerkoff",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "jerk",
+      "normalized": "jerk",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "jizz",
+      "normalized": "jizz",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "jizzed",
+      "normalized": "jizzed",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "jizzing",
+      "normalized": "jizzing",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "masturbate",
+      "normalized": "masturbate",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "masturbating",
+      "normalized": "masturbating",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "masturbation",
+      "normalized": "masturbation",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "nipple",
+      "normalized": "nipple",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "nipples",
+      "normalized": "nipples",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "penis",
+      "normalized": "penis",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "penises",
+      "normalized": "penises",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "pussy",
+      "normalized": "pussy",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "pussies",
+      "normalized": "pussies",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "porn",
+      "normalized": "porn",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "porno",
+      "normalized": "porno",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "pornography",
+      "normalized": "pornography",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "pornographic",
+      "normalized": "pornographic",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "orgasm",
+      "normalized": "orgasm",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "orgasms",
+      "normalized": "orgasms",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "orgasmic",
+      "normalized": "orgasmic",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "rape",
+      "normalized": "rape",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "raping",
+      "normalized": "raping",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "raped",
+      "normalized": "raped",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "rapist",
+      "normalized": "rapist",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "semen",
+      "normalized": "semen",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "cum",
+      "normalized": "cum",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "cumming",
+      "normalized": "cumming",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "cummed",
+      "normalized": "cummed",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "slut",
+      "normalized": "slut",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "sluts",
+      "normalized": "sluts",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "slutty",
+      "normalized": "slutty",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "whore",
+      "normalized": "whore",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "whores",
+      "normalized": "whores",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "hooker",
+      "normalized": "hooker",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "hookers",
+      "normalized": "hookers",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "vagina",
+      "normalized": "vagina",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "vaginas",
+      "normalized": "vaginas",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "vulva",
+      "normalized": "vulva",
+      "category": "sexual",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "idiot",
+      "normalized": "idiot",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "idiots",
+      "normalized": "idiots",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "stupid",
+      "normalized": "stupid",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "stupidity",
+      "normalized": "stupidity",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "dumb",
+      "normalized": "dumb",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "dumbass",
+      "normalized": "dumbass",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "dumbasses",
+      "normalized": "dumbasses",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "moron",
+      "normalized": "moron",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "morons",
+      "normalized": "morons",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "imbecile",
+      "normalized": "imbecile",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "imbeciles",
+      "normalized": "imbeciles",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "jerks",
+      "normalized": "jerks",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "jackass",
+      "normalized": "jackass",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "jackasses",
+      "normalized": "jackasses",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "loser",
+      "normalized": "loser",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "losers",
+      "normalized": "losers",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "failure",
+      "normalized": "failure",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "pathetic",
+      "normalized": "pathetic",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "useless",
+      "normalized": "useless",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "fool",
+      "normalized": "fool",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "fools",
+      "normalized": "fools",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "fooling",
+      "normalized": "fooling",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "clown",
+      "normalized": "clown",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "clowns",
+      "normalized": "clowns",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "creep",
+      "normalized": "creep",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "creeps",
+      "normalized": "creeps",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "creepy",
+      "normalized": "creepy",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "weirdo",
+      "normalized": "weirdo",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "weirdos",
+      "normalized": "weirdos",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "scumbag",
+      "normalized": "scumbag",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "scumbags",
+      "normalized": "scumbags",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "dirtbag",
+      "normalized": "dirtbag",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "dirtbags",
+      "normalized": "dirtbags",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "dirtball",
+      "normalized": "dirtball",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "dirtballs",
+      "normalized": "dirtballs",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "lowlife",
+      "normalized": "lowlife",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "lowlifes",
+      "normalized": "lowlifes",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "coward",
+      "normalized": "coward",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "cowards",
+      "normalized": "cowards",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "cowardly",
+      "normalized": "cowardly",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "liar",
+      "normalized": "liar",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "liars",
+      "normalized": "liars",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "lying",
+      "normalized": "lying",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "cheat",
+      "normalized": "cheat",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "cheats",
+      "normalized": "cheats",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "cheater",
+      "normalized": "cheater",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "fraud",
+      "normalized": "fraud",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "frauds",
+      "normalized": "frauds",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "fake",
+      "normalized": "fake",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "faker",
+      "normalized": "faker",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "hypocrite",
+      "normalized": "hypocrite",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "hypocrites",
+      "normalized": "hypocrites",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "hypocritical",
+      "normalized": "hypocritical",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "nasty",
+      "normalized": "nasty",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "disgusting",
+      "normalized": "disgusting",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "disgustingness",
+      "normalized": "disgustingness",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "gross",
+      "normalized": "gross",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "filthy",
+      "normalized": "filthy",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "dirty",
+      "normalized": "dirty",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "worthless",
+      "normalized": "worthless",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "trash",
+      "normalized": "trash",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "trashy",
+      "normalized": "trashy",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "garbage",
+      "normalized": "garbage",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "garbageperson",
+      "normalized": "garbageperson",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "douche",
+      "normalized": "douche",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "douchebag",
+      "normalized": "douchebag",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "douchebags",
+      "normalized": "douchebags",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "douchecanoe",
+      "normalized": "douchecanoe",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "tool",
+      "normalized": "tool",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "tools",
+      "normalized": "tools",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "numpty",
+      "normalized": "numpty",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "twit",
+      "normalized": "twit",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "idiotic",
+      "normalized": "idiotic",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "moronic",
+      "normalized": "moronic",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "brainless",
+      "normalized": "brainless",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "mindless",
+      "normalized": "mindless",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "clueless",
+      "normalized": "clueless",
+      "category": "insult",
+      "severity": 2,
+      "language": "en"
+    },
+    {
+      "word": "nigger",
+      "normalized": "nigger",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "nigga",
+      "normalized": "nigga",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "niggers",
+      "normalized": "niggers",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "niggas",
+      "normalized": "niggas",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "faggot",
+      "normalized": "faggot",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "fag",
+      "normalized": "fag",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "fags",
+      "normalized": "fags",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "dyke",
+      "normalized": "dyke",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "dykes",
+      "normalized": "dykes",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "tranny",
+      "normalized": "tranny",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "trannies",
+      "normalized": "trannies",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "retard",
+      "normalized": "retard",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "retarded",
+      "normalized": "retarded",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "spic",
+      "normalized": "spic",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "spics",
+      "normalized": "spics",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "chink",
+      "normalized": "chink",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "chinks",
+      "normalized": "chinks",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "gook",
+      "normalized": "gook",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "gooks",
+      "normalized": "gooks",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "kike",
+      "normalized": "kike",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "kikes",
+      "normalized": "kikes",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "wetback",
+      "normalized": "wetback",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "wetbacks",
+      "normalized": "wetbacks",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "beaner",
+      "normalized": "beaner",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "beaners",
+      "normalized": "beaners",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "cracker",
+      "normalized": "cracker",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "crackers",
+      "normalized": "crackers",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "honky",
+      "normalized": "honky",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "honkies",
+      "normalized": "honkies",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "redneck",
+      "normalized": "redneck",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "rednecks",
+      "normalized": "rednecks",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "raghead",
+      "normalized": "raghead",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "ragheads",
+      "normalized": "ragheads",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "towelhead",
+      "normalized": "towelhead",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "towelheads",
+      "normalized": "towelheads",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "paki",
+      "normalized": "paki",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "pakis",
+      "normalized": "pakis",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "gypsy",
+      "normalized": "gypsy",
+      "category": "slur",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "slutbag",
+      "normalized": "slutbag",
+      "category": "sexual_insult",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "slutface",
+      "normalized": "slutface",
+      "category": "sexual_insult",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "whorish",
+      "normalized": "whorish",
+      "category": "sexual_insult",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "whorebag",
+      "normalized": "whorebag",
+      "category": "sexual_insult",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "hoe",
+      "normalized": "hoe",
+      "category": "sexual_insult",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "hoes",
+      "normalized": "hoes",
+      "category": "sexual_insult",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "ho",
+      "normalized": "ho",
+      "category": "sexual_insult",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "hoebag",
+      "normalized": "hoebag",
+      "category": "sexual_insult",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "skank",
+      "normalized": "skank",
+      "category": "sexual_insult",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "skanks",
+      "normalized": "skanks",
+      "category": "sexual_insult",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "skanky",
+      "normalized": "skanky",
+      "category": "sexual_insult",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "tramp",
+      "normalized": "tramp",
+      "category": "sexual_insult",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "tramps",
+      "normalized": "tramps",
+      "category": "sexual_insult",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "pervert",
+      "normalized": "pervert",
+      "category": "sexual_insult",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "perverts",
+      "normalized": "perverts",
+      "category": "sexual_insult",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "pervy",
+      "normalized": "pervy",
+      "category": "sexual_insult",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "creeper",
+      "normalized": "creeper",
+      "category": "sexual_insult",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "horny",
+      "normalized": "horny",
+      "category": "sexual_insult",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "horndog",
+      "normalized": "horndog",
+      "category": "sexual_insult",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "kill",
+      "normalized": "kill",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "killer",
+      "normalized": "killer",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "killing",
+      "normalized": "killing",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "murder",
+      "normalized": "murder",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "murderer",
+      "normalized": "murderer",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "murderers",
+      "normalized": "murderers",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "die",
+      "normalized": "die",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "death",
+      "normalized": "death",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "dead",
+      "normalized": "dead",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "shoot",
+      "normalized": "shoot",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "shooter",
+      "normalized": "shooter",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "shooting",
+      "normalized": "shooting",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "stab",
+      "normalized": "stab",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "stabbing",
+      "normalized": "stabbing",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "stabber",
+      "normalized": "stabber",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "beat",
+      "normalized": "beat",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "beaten",
+      "normalized": "beaten",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "beating",
+      "normalized": "beating",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "beatdown",
+      "normalized": "beatdown",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "destroy",
+      "normalized": "destroy",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "destruction",
+      "normalized": "destruction",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "hang yourself",
+      "normalized": "hang yourself",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "en"
+    },
+    {
+      "word": "f*ck",
+      "normalized": "fck",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "fuck"
+    },
+    {
+      "word": "f**k",
+      "normalized": "fk",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "fuck"
+    },
+    {
+      "word": "fuk",
+      "normalized": "fuk",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "fuck"
+    },
+    {
+      "word": "5uck",
+      "normalized": "5uck",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "fuck"
+    },
+    {
+      "word": "fvck",
+      "normalized": "fvck",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "fuck"
+    },
+    {
+      "word": "sh1t",
+      "normalized": "sh1t",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "shit"
+    },
+    {
+      "word": "5hit",
+      "normalized": "5hit",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "shit"
+    },
+    {
+      "word": "$hit",
+      "normalized": "hit",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "shit"
+    },
+    {
+      "word": "sh!t",
+      "normalized": "sht",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "shit"
+    },
+    {
+      "word": "shiit",
+      "normalized": "shiit",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "shit"
+    },
+    {
+      "word": "b!tch",
+      "normalized": "btch",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "bitch"
+    },
+    {
+      "word": "b1tch",
+      "normalized": "b1tch",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "bitch"
+    },
+    {
+      "word": "a55hole",
+      "normalized": "a55hole",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "asshole"
+    },
+    {
+      "word": "@sshole",
+      "normalized": "sshole",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "asshole"
+    },
+    {
+      "word": "assh0le",
+      "normalized": "assh0le",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "asshole"
+    },
+    {
+      "word": "4sshole",
+      "normalized": "4sshole",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "asshole"
+    },
+    {
+      "word": "d1ck",
+      "normalized": "d1ck",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "dick"
+    },
+    {
+      "word": "d!ck",
+      "normalized": "dck",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "dick"
+    },
+    {
+      "word": "pu55y",
+      "normalized": "pu55y",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "pussy"
+    },
+    {
+      "word": "puss!",
+      "normalized": "puss",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "pussy"
+    },
+    {
+      "word": "p@ssy",
+      "normalized": "pssy",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "pussy"
+    },
+    {
+      "word": "c0ck",
+      "normalized": "c0ck",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "cock"
+    },
+    {
+      "word": "c*nt",
+      "normalized": "cnt",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "cunt"
+    },
+    {
+      "word": "n1gger",
+      "normalized": "n1gger",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "nigger"
+    },
+    {
+      "word": "n!gger",
+      "normalized": "ngger",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "nigger"
+    },
+    {
+      "word": "f4ggot",
+      "normalized": "f4ggot",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "faggot"
+    },
+    {
+      "word": "f@g",
+      "normalized": "fg",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "faggot"
+    },
+    {
+      "word": "f@ggot",
+      "normalized": "fggot",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "faggot"
+    },
+    {
+      "word": "wh0re",
+      "normalized": "wh0re",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "whore"
+    },
+    {
+      "word": "wh0r3",
+      "normalized": "wh0r3",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "whore"
+    },
+    {
+      "word": "b@stard",
+      "normalized": "bstard",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "bastard"
+    },
+    {
+      "word": "b4stard",
+      "normalized": "b4stard",
+      "category": "obfuscated",
+      "severity": 3,
+      "language": "en",
+      "base_word": "bastard"
+    }
+  ],
+  "source_note": "This practical lexicon is organized for simple backend filtering. For substantially broader coverage, public English profanity resources include dsojevic/profanity-list (809 matches), Surge AI's profanity dataset (1600+ US-English profanities), and other public lists.",
+  "reference_sources": [
+    "https://github.com/dsojevic/profanity-list",
+    "https://github.com/ronanj2/profanity",
+    "https://github.com/coffee-and-fun/google-profanity-words"
+  ]
+}

@@ -1,0 +1,57 @@
+# =============================================================================
+# Eng-Guild Chatbot — Python dependencies
+#
+# Versions are pinned (==) so an index built today can be served tomorrow with
+# the same embedding model / tokenizer behaviour. Loose ranges previously meant
+# a rebuild could silently change the embedding space and invalidate every
+# stored vector.
+#
+# Install:  pip install -r requirements.txt
+# =============================================================================
+
+# ─── Core vector DB & embeddings ─────────────────────────────────────────────
+chromadb==0.5.5
+FlagEmbedding==1.3.2
+sentence-transformers==3.0.1
+torch==2.3.1
+transformers==4.44.2
+numpy==1.26.4
+# pyarrow 18+ requires numpy>=2, which conflicts with the pinned numpy 1.26.
+# 17.0.0 is the newest release that still works with it.
+pyarrow==17.0.0
+
+# ─── Document parsers & PDF extraction ───────────────────────────────────────
+pypdf==4.3.1
+pymupdf==1.24.9
+pdfplumber==0.11.4
+
+# ─── Image processing & vision OCR ───────────────────────────────────────────
+opencv-python-headless==4.10.0.84
+python-bidi==0.6.0
+pillow==10.4.0
+
+# ─── Web crawling & scraping ─────────────────────────────────────────────────
+requests==2.32.3
+beautifulsoup4==4.12.3
+
+# ─── API & web server ────────────────────────────────────────────────────────
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+websockets>=13.0
+
+# ─── WebRTC & VoIP Calling ──────────────────────────────────────────────────
+aiortc>=1.15.0
+av>=17.1.0
+
+# ─── Testing & quality assurance ─────────────────────────────────────────────
+pytest==8.3.2
+httpx==0.27.2
+
+# ─── Utilities ───────────────────────────────────────────────────────────────
+nltk==3.9.1
+tqdm==4.66.5
+python-dotenv==1.0.1
+python-multipart==0.0.9
+# Ships the MSVC OpenMP runtime (vcomp140.dll) that some native wheels
+# (torch / sentencepiece / onnxruntime) need on Windows.
+msvc-runtime==1.2.3
