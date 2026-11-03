@@ -52,13 +52,26 @@ def _canon_number(token: str) -> str:
     return token.replace(",", "").rstrip(".")
 
 
-def validate_answer(answer: str, included_sources: List[Dict[str, Any]]) -> Dict[str, Any]:
+_MEMBERSHIP_QUERY_RE = re.compile(
+    r"\b(?:انتساب|الانتساب|تسجيل|التسجيل|انضمام|عضوية جديدة|خريج|خريجين)\b",
+    re.IGNORECASE,
+)
+_CONTRADICTORY_MEMBERSHIP_RE = re.compile(
+    r"(?:عضوية\s+سارية(?:\s+المفعول)?|مسدداً\s+اشتراكاته|مسددا\s+اشتراكاته|المرتبة\s+المطلوبة|مرتبة\s+مهندس)",
+    re.IGNORECASE,
+)
+
+
+def validate_answer(
+    answer: str, included_sources: List[Dict[str, Any]], query: Optional[str] = None
+) -> Dict[str, Any]:
     """Check a generated answer against the sources it was given.
 
-    Two cheap, deterministic checks:
+    Deterministic checks:
       * every ``[المصدر N]`` must point to a source that was actually provided;
       * every number in the answer (fees, limits, ages, years...) must also
-        appear in the provided sources. Numbers are where a wrong answer hurts.
+        appear in the provided sources. Numbers are where a wrong answer hurts;
+      * no logical contradictions (e.g. requiring active membership or ranks to join/register).
     """
     n_sources = len(included_sources or [])
     bad_citations: List[int] = []
@@ -80,10 +93,16 @@ def validate_answer(answer: str, included_sources: List[Dict[str, Any]]) -> Dict
         t for t in _NUMBER_RE.findall(body) if _canon_number(t) not in source_numbers
     })
 
+    contradictions: List[str] = []
+    if query and _MEMBERSHIP_QUERY_RE.search(query):
+        if _CONTRADICTORY_MEMBERSHIP_RE.search(answer or ""):
+            contradictions.append("membership_prerequisite_contradiction")
+
     return {
-        "ok": not bad_citations and not unsupported,
+        "ok": not bad_citations and not unsupported and not contradictions,
         "bad_citations": sorted(set(bad_citations)),
         "unsupported_numbers": unsupported,
+        "contradictions": contradictions,
     }
 
 _THINK_OPEN_RE = re.compile(r'<\s*(think|thinking|reasoning)\s*>', re.IGNORECASE)
@@ -318,6 +337,9 @@ class ResponseGeneratorAgent:
                 "Never calculate, convert, round or guess a number. If a number is not in the sources, do not state it.\n"
                 "8. VERSIONS: If sources come from different documents or years and disagree, state each value with its "
                 "document name and prefer the most recent.\n"
+                "10. DOMAIN DISAMBIGUATION:\n"
+                "   - 'Joining / Registration (الانتساب/التسجيل)': Refers to new graduate engineers joining the syndicate for membership.\n"
+                "   - NEVER require prior active membership or dues payment for someone applying to join or register! Ranks and active membership prerequisites belong strictly to existing member accreditation/promotions.\n"
             )
             if partial_evidence:
                 extra_rules += (
@@ -364,6 +386,9 @@ class ResponseGeneratorAgent:
                 "7. الأرقام: انقل كل رسم وسقف وعمر ونسبة وتاريخ كما هو مكتوب في المصادر تماماً. "
                 "لا تحسب ولا تحوّل ولا تقرّب ولا تخمّن أي رقم. إذا لم يرد الرقم في المصادر فلا تذكره.\n"
                 "8. الإصدارات: إذا جاءت المصادر من وثائق أو سنوات مختلفة وتعارضت، فاذكر كل قيمة مع اسم الوثيقة وقدّم الأحدث.\n"
+                "10. التمييز الدقيق بين المفاهيم النقابية (عدم الخلط):\n"
+                "   - 'الانتساب أو التسجيل بالنقابة': يقصد به دائماً انضمام المهندس الخريج الجديد للنقابة كعضو جديد (شهادة البكالوريوس، مصدقة الثانوية العامة، عدم محكومية، رسوم 136 ديناراً: 75 طلب + 61 اشتراك سنوي).\n"
+                "   - يُحظر تماماً اشتراط العضوية المسبقة أو تسديد الاشتراكات السنوية لمن يطلب الانتساب أو التسجيل لأول مرة! شروط 'أن يكون متمتعاً بعضوية سارية ومسدداً لاشتراكاته' أو 'المرتبة المطلوبة' تخص فقط ترقية المراتب الهندسية في نظام التأهيل والاعتماد المهني للأعضاء القدامى وليس الجدد.\n"
             )
             if partial_evidence:
                 extra_rules += (

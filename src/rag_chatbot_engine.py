@@ -337,17 +337,20 @@ class RAGChatbotEngine:
             partial_evidence=ctx["route"] == "QUERY_EXPANSION",
         )
 
-    def _verify_or_retry(self, prompt: str, answer: str, sources_used, lang: str) -> Dict[str, Any]:
+    def _verify_or_retry(self, prompt: str, answer: str, sources_used, lang: str, query: str = "") -> Dict[str, Any]:
         """Validate the answer; retry once with a strict note; else a safe message."""
-        check = validate_answer(answer, sources_used)
+        check = validate_answer(answer, sources_used, query=query)
         if check["ok"]:
             return {"answer": answer, "verified": True, "check": check}
 
         logger.info("Answer failed verification (%s); retrying once.", check)
-        retry_out = self.generator.generate(prompt + _STRICT_NOTE.get(lang, _STRICT_NOTE["ar"]))
+        note = _STRICT_NOTE.get(lang, _STRICT_NOTE["ar"])
+        if check.get("contradictions"):
+            note += "\nتنبيه صارم: السؤال يخص الانتساب أو التسجيل لعضو جديد، لا تشترط العضوية المسبقة أو تسديد الاشتراكات السنوية أو المراتب المهنية!"
+        retry_out = self.generator.generate(prompt + note)
         retry_text = retry_out[0] if isinstance(retry_out, tuple) else (retry_out or "")
         if retry_text:
-            retry_check = validate_answer(retry_text, sources_used)
+            retry_check = validate_answer(retry_text, sources_used, query=query)
             if retry_check["ok"]:
                 return {"answer": retry_text, "verified": True, "check": retry_check}
             check = retry_check
@@ -364,7 +367,7 @@ class RAGChatbotEngine:
         if not text:  # the language model is unreachable: say so, do not invent
             return {"answer": t("GENERATION_ERROR", lang=lang), "sources_used": sources_used,
                     "verified": False, "flagged": False, "check": None, "llm_error": True}
-        result = self._verify_or_retry(prompt, text, sources_used, lang)
+        result = self._verify_or_retry(prompt, text, sources_used, lang, query=user_query)
         return {**result, "sources_used": sources_used, "flagged": flagged}
 
     @staticmethod
@@ -596,7 +599,7 @@ class RAGChatbotEngine:
             final = t("GENERATION_ERROR", lang=eff_lang)
             yield {"type": "replace", "answer": final}
         else:
-            result = self._verify_or_retry(prompt, streamed, sources_used, eff_lang)
+            result = self._verify_or_retry(prompt, streamed, sources_used, eff_lang, query=user_query)
             verified = result["verified"]
             if result["answer"] != streamed:
                 final = result["answer"]

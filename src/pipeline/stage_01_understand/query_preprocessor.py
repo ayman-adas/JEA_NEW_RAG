@@ -12,6 +12,53 @@ from src.pipeline.stage_01_understand.arat5_rewriter import AraT5DialectRewriter
 from src.pipeline.stage_01_understand.intent_classifier import IntentClassifier
 
 
+# Interrogative particles and filler phrases in Arabic that dilute BM25 and retrieval
+_QUESTION_PREFIXES_RE = re.compile(
+    r"^(?:ما\s+هي|ما\s+هو|ماهي|ماهو|شو\s+هي|شو\s+هو|ايش\s+هي|ايش\s+هو|ايش|شو|كيف\s+يمكنني|كيف\s+يمكن|كيف|كيفية|أين|اين|متى|هل\s+يمكنني|هل\s+يمكن|هل|ماذا|ما|بدي\s+اعرف|بدي\s+أسأل\s+عن|بدي\s+اسال\s+عن|بدي|اريد\s+معرفة|أريد\s+معرفة|ممكن\s+اعرف|لو\s+سمحت)\s+",
+    re.IGNORECASE,
+)
+_QUESTION_MARK_RE = re.compile(r"[\?؟]+$")
+
+
+def strip_question_particles(text: str) -> str:
+    """Strip question particles / conversational lead-ins so search has the raw topic.
+
+    e.g. 'ما هي شروط الانتساب' -> 'شروط الانتساب'
+         'شو الاوراق المطلوبة للتسجيل؟' -> 'الاوراق المطلوبة للتسجيل'
+    """
+    if not text:
+        return ""
+    cleaned = _QUESTION_MARK_RE.sub("", text.strip()).strip()
+    stripped = _QUESTION_PREFIXES_RE.sub("", cleaned).strip()
+    return stripped if len(stripped) >= 3 else cleaned
+
+
+def expand_domain_synonyms(text: str) -> List[str]:
+    """Domain-specific terminology expansion for JEA.
+
+    In the guild, users frequently ask about 'الانتساب' or 'انتساب' (joining),
+    while the official bylaws and service documents use 'تسجيل المهندسين الاردنيين' or
+    'شروط تسجيل الاردنيين'. Expanding these bridges the terminology gap.
+    """
+    if not text:
+        return []
+    variants: List[str] = []
+
+    # 1. انتساب / الانتساب -> تسجيل المهندسين / التسجيل
+    if re.search(r"\bالانتساب\b", text):
+        variants.append(re.sub(r"\bالانتساب\b", "تسجيل المهندسين الاردنيين", text))
+        variants.append(re.sub(r"\bالانتساب\b", "التسجيل", text))
+    elif re.search(r"\bانتساب\b", text):
+        variants.append(re.sub(r"\bانتساب\b", "تسجيل المهندسين الاردنيين", text))
+        variants.append(re.sub(r"\bانتساب\b", "تسجيل", text))
+
+    # 2. أوراق / اوراق -> الوثائق المطلوبة
+    if re.search(r"\b(?:اوراق|أوراق)\b", text):
+        variants.append(re.sub(r"\b(?:اوراق|أوراق)\b", "الوثائق المطلوبة", text))
+
+    return [v.strip() for v in variants if v.strip() and v.strip() != text.strip()]
+
+
 class QueryPreprocessor:
     """
     Unified Stage 1 Query Preprocessor for Eng-Guild Chatbot.
@@ -131,11 +178,19 @@ class QueryPreprocessor:
         intent_info = self.classify_intent(canonical_msa)
 
         # Every distinct phrasing is searched and the results merged: the
-        # (history-completed) question, the original wording, and the MSA rewrite.
+        # (history-completed) question, the original wording, the MSA rewrite,
+        # plus particle-stripped topics and domain-specific synonym expansions.
         search_queries: List[str] = []
-        for candidate in (canonical_msa, light_clean_arabic(standalone), light_clean_arabic(raw_text)):
+        base_candidates = [canonical_msa, light_clean_arabic(standalone), light_clean_arabic(raw_text)]
+        for candidate in base_candidates:
             if candidate and candidate not in search_queries:
                 search_queries.append(candidate)
+            stripped = strip_question_particles(candidate)
+            if stripped and stripped not in search_queries:
+                search_queries.append(stripped)
+            for syn in expand_domain_synonyms(candidate) + expand_domain_synonyms(stripped):
+                if syn and syn not in search_queries:
+                    search_queries.append(syn)
 
         return {
             "original_query": raw_text,
