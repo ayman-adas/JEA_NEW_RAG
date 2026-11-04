@@ -11,12 +11,24 @@ import argparse
 import os
 import sys
 
-# Force online mode so huggingface_hub is permitted to download weights
+# Force online mode and standard HTTP transport (disables xet rust client that fails on slim debian without CA bundle)
 os.environ["HF_HUB_OFFLINE"] = "0"
 os.environ["TRANSFORMERS_OFFLINE"] = "0"
+os.environ["HF_HUB_DISABLE_XET"] = "1"
+
+try:
+    import certifi
+    cert_path = certifi.where()
+    if os.path.exists(cert_path):
+        os.environ["SSL_CERT_FILE"] = cert_path
+        os.environ["REQUESTS_CA_BUNDLE"] = cert_path
+except Exception:
+    pass
+
 try:
     import huggingface_hub.constants
     huggingface_hub.constants.HF_HUB_OFFLINE = False
+    huggingface_hub.constants.HF_HUB_DISABLE_XET = True
 except Exception:
     pass
 
@@ -60,6 +72,15 @@ def is_model_complete(model_dir: Path) -> bool:
 def download_single_model(repo_id: str, target_dir: Path, use_mirror: bool = False, force: bool = False) -> bool:
     import huggingface_hub.constants
     huggingface_hub.constants.HF_HUB_OFFLINE = False
+    huggingface_hub.constants.HF_HUB_DISABLE_XET = True
+    try:
+        import certifi
+        cert_path = certifi.where()
+        if os.path.exists(cert_path):
+            os.environ["SSL_CERT_FILE"] = cert_path
+            os.environ["REQUESTS_CA_BUNDLE"] = cert_path
+    except Exception:
+        pass
     from huggingface_hub import snapshot_download
 
     if not force and is_model_complete(target_dir):

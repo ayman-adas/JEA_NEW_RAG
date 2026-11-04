@@ -33,8 +33,9 @@ services:
       # Container-side model paths (overrides Windows host paths from .env)
       - BGE_M3_MODEL_NAME=/app/models/bge-m3
       - BGE_RERANKER_MODEL_NAME=/app/models/bge-reranker-v2-m3
-      - REQUESTS_CA_BUNDLE=
-      - SSL_CERT_FILE=
+      - HF_HUB_DISABLE_XET=1
+      - REQUESTS_CA_BUNDLE=/usr/local/lib/python3.12/site-packages/certifi/cacert.pem
+      - SSL_CERT_FILE=/usr/local/lib/python3.12/site-packages/certifi/cacert.pem
       - ANONYMIZED_TELEMETRY=False
     volumes:
       - ./src:/app/src                                  # Live mount source code for instant updates without full rebuild

@@ -2,7 +2,7 @@ FROM python:3.12-slim
 
 # Install system dependencies including curl for health checks
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libgl1 libglib2.0-0 curl && rm -rf /var/lib/apt/lists/*
+    libgl1 libglib2.0-0 curl ca-certificates && rm -rf /var/lib/apt/lists/*
 
 # Environment settings
 ENV PYTHONUNBUFFERED=1 \
