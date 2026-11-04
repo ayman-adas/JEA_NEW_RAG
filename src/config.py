@@ -59,8 +59,8 @@ CHROMA_COLLECTION_NAME = "guild_knowledge_base"
 # Embedding & Neural Rewriter Model Settings
 EMBEDDING_PROVIDER = os.getenv("EMBEDDING_PROVIDER", "qwen")  # "qwen" or "bge-m3"
 QWEN_EMBEDDING_MODEL_NAME = os.getenv("QWEN_EMBEDDING_MODEL_NAME", "Alibaba-NLP/gte-Qwen2-1.5B-instruct")
-BGE_M3_MODEL_NAME = os.getenv("BGE_M3_MODEL_NAME", "BAAI/bge-m3")
-BGE_RERANKER_MODEL_NAME = os.getenv("BGE_RERANKER_MODEL_NAME", "BAAI/bge-reranker-v2-m3")
+BGE_M3_MODEL_NAME = str(Path(os.getenv("BGE_M3_MODEL_NAME", "BAAI/bge-m3"))) if (Path(os.getenv("BGE_M3_MODEL_NAME", "BAAI/bge-m3")).exists() and (Path(os.getenv("BGE_M3_MODEL_NAME", "BAAI/bge-m3")) / "config.json").exists()) else "BAAI/bge-m3"
+BGE_RERANKER_MODEL_NAME = str(Path(os.getenv("BGE_RERANKER_MODEL_NAME", "BAAI/bge-reranker-v2-m3"))) if (Path(os.getenv("BGE_RERANKER_MODEL_NAME", "BAAI/bge-reranker-v2-m3")).exists() and (Path(os.getenv("BGE_RERANKER_MODEL_NAME", "BAAI/bge-reranker-v2-m3")) / "config.json").exists()) else "BAAI/bge-reranker-v2-m3"
 LOCAL_ARAT5_PATH = BASE_DIR / "araT5" / "models" / "arat5-dialect-msa"
 # Only a fine-tuned dialect->MSA checkpoint is usable. The generic
 # "UBC-NLP/AraT5-base" is NOT trained for this task and produces garbage, so
@@ -290,4 +290,6 @@ WHATSAPP_STUN_SERVER = os.getenv("WHATSAPP_STUN_SERVER", "stun:stun.l.google.com
 WHATSAPP_TURN_SERVER = os.getenv("WHATSAPP_TURN_SERVER", "")
 WHATSAPP_TURN_USERNAME = os.getenv("WHATSAPP_TURN_USERNAME", "")
 WHATSAPP_TURN_CREDENTIAL = os.getenv("WHATSAPP_TURN_CREDENTIAL", "")
+
+
 
