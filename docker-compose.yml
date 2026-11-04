@@ -30,11 +30,9 @@ services:
       - HF_HOME=/home/appuser/.cache/huggingface
       - HF_HUB_OFFLINE=${HF_HUB_OFFLINE:-0}
       - TRANSFORMERS_OFFLINE=${TRANSFORMERS_OFFLINE:-0}
-      # Container-side model and certificate paths (overrides Windows host paths from .env)
+      # Container-side model paths (overrides Windows host paths from .env)
       - BGE_M3_MODEL_NAME=/app/models/bge-m3
       - BGE_RERANKER_MODEL_NAME=/app/models/bge-reranker-v2-m3
-      - REQUESTS_CA_BUNDLE=/app/certs/ca_bundle.pem
-      - SSL_CERT_FILE=/app/certs/ca_bundle.pem
       - ANONYMIZED_TELEMETRY=False
     volumes:
       - ./src:/app/src                                  # Live mount source code for instant updates without full rebuild
