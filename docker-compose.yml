@@ -40,7 +40,7 @@ services:
       - ./src:/app/src                                  # Live mount source code for instant updates without full rebuild
       - ./data:/app/data                                # Persist ChromaDB, registry, logs, and texts
       - ./assets:/app/assets                            # Bad words and moderation dictionaries
-      - ./models:/app/models:ro                         # Host directory with pre-downloaded BGE offline models
+      - ./models:/app/models                            # Host directory with pre-downloaded BGE offline models
       - ./certs:/app/certs:ro                           # Host CA bundle for SSL verification
       - ./models_cache:/home/appuser/.cache/huggingface # Host cache directory for offline HuggingFace models
     depends_on:
