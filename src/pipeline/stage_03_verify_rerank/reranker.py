@@ -55,7 +55,7 @@ class PriorityReranker:
 
     # The authority prior is applied on the same [0, 1] scale as the cross-encoder
     # score, and is capped so it can never dominate relevance.
-    MAX_AUTHORITY_PRIOR = 0.15
+    MAX_AUTHORITY_PRIOR = 0.35
     # Roughly 512 tokens of Arabic; passages longer than this are not scored whole.
     MAX_RERANK_CHARS = 1500
 

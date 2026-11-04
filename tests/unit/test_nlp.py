@@ -59,6 +59,21 @@ class TestQueryPreprocessor:
         assert len(res["canonical_msa"]) > 0
 
 
+    def test_strip_question_particles_and_synonym_expansion(self):
+        from src.pipeline.stage_01_understand.query_preprocessor import (
+            expand_domain_synonyms,
+            strip_question_particles,
+        )
+        assert strip_question_particles("ما هي شروط الانتساب") == "شروط الانتساب"
+        assert strip_question_particles("شو شروط الانتساب؟") == "شروط الانتساب"
+        syns = expand_domain_synonyms("شروط الانتساب")
+        assert any("تسجيل" in s for s in syns)
+
+        res = self.preprocessor.process("ما هي شروط الانتساب")
+        assert "شروط الانتساب" in res["search_queries"]
+        assert any("تسجيل" in q for q in res["search_queries"])
+
+
 @pytest.mark.unit
 class TestAraT5DialectRewriter:
     def test_rewriter_initialization(self):

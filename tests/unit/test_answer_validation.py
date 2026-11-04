@@ -43,6 +43,12 @@ class TestValidateAnswer:
     def test_answer_without_numbers_passes(self):
         assert validate_answer("لم أتمكن من العثور على هذه المعلومة.", SOURCES)["ok"] is True
 
+    def test_rejects_membership_prerequisite_contradiction(self):
+        answer = "شروط الانتساب: 1. أن يكون متمتعاً بعضوية سارية المفعول ومسدداً اشتراكاته السنوية."
+        res = validate_answer(answer, SOURCES, query="ما هي شروط الانتساب")
+        assert res["ok"] is False
+        assert "membership_prerequisite_contradiction" in res["contradictions"]
+
 
 @pytest.mark.unit
 class TestAnswerLanguage:
