@@ -33,6 +33,8 @@ services:
       # Container-side model paths (overrides Windows host paths from .env)
       - BGE_M3_MODEL_NAME=/app/models/bge-m3
       - BGE_RERANKER_MODEL_NAME=/app/models/bge-reranker-v2-m3
+      - REQUESTS_CA_BUNDLE=
+      - SSL_CERT_FILE=
       - ANONYMIZED_TELEMETRY=False
     volumes:
       - ./src:/app/src                                  # Live mount source code for instant updates without full rebuild
