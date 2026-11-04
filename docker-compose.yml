@@ -28,8 +28,8 @@ services:
     environment:
       - OLLAMA_BASE_URL=http://ollama:11434
       - HF_HOME=/home/appuser/.cache/huggingface
-      - HF_HUB_OFFLINE=${HF_HUB_OFFLINE:-0}
-      - TRANSFORMERS_OFFLINE=${TRANSFORMERS_OFFLINE:-0}
+      - HF_HUB_OFFLINE=0
+      - TRANSFORMERS_OFFLINE=0
       # Container-side model paths (overrides Windows host paths from .env)
       - BGE_M3_MODEL_NAME=/app/models/bge-m3
       - BGE_RERANKER_MODEL_NAME=/app/models/bge-reranker-v2-m3

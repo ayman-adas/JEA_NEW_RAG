@@ -10,6 +10,16 @@ Usage:
 import argparse
 import os
 import sys
+
+# Force online mode so huggingface_hub is permitted to download weights
+os.environ["HF_HUB_OFFLINE"] = "0"
+os.environ["TRANSFORMERS_OFFLINE"] = "0"
+try:
+    import huggingface_hub.constants
+    huggingface_hub.constants.HF_HUB_OFFLINE = False
+except Exception:
+    pass
+
 from pathlib import Path
 
 # Base paths
@@ -48,6 +58,8 @@ def is_model_complete(model_dir: Path) -> bool:
 
 
 def download_single_model(repo_id: str, target_dir: Path, use_mirror: bool = False, force: bool = False) -> bool:
+    import huggingface_hub.constants
+    huggingface_hub.constants.HF_HUB_OFFLINE = False
     from huggingface_hub import snapshot_download
 
     if not force and is_model_complete(target_dir):
@@ -113,3 +125,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
