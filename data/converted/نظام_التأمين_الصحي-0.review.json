@@ -1,0 +1,85 @@
+{
+  "file": "نظام_التأمين_الصحي-0.pdf",
+  "pages": 5,
+  "model": "claude-sonnet-5-5",
+  "second_pass": true,
+  "pages_to_review": [
+    {
+      "page": 1,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9995,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "2013",
+        "2013"
+      ],
+      "numbers_only_in_text_layer": [
+        "0",
+        "3102",
+        "3102"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 3,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "1"
+      ],
+      "numbers_only_in_text_layer": [
+        "0"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 4,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9826,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "10",
+        "11",
+        "12"
+      ],
+      "numbers_only_in_text_layer": [
+        "00",
+        "01",
+        "03"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 5,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "13",
+        "1998",
+        "57"
+      ],
+      "numbers_only_in_text_layer": [
+        "02",
+        "0991",
+        "75"
+      ],
+      "flagged": false
+    }
+  ],
+  "tokens_in": 32995,
+  "tokens_out": 7536
+}

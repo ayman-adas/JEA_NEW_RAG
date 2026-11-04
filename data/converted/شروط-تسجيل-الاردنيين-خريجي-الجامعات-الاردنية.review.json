@@ -1,0 +1,43 @@
+{
+  "file": "شروط-تسجيل-الاردنيين-خريجي-الجامعات-الاردنية.pdf",
+  "pages": 2,
+  "model": "claude-sonnet-5-5",
+  "second_pass": true,
+  "pages_to_review": [
+    {
+      "page": 1,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9949,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "1",
+        "2"
+      ],
+      "numbers_only_in_text_layer": [],
+      "flagged": false
+    },
+    {
+      "page": 2,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9991,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "61",
+        "75"
+      ],
+      "numbers_only_in_text_layer": [
+        "11",
+        "57"
+      ],
+      "flagged": false
+    }
+  ],
+  "tokens_in": 13198,
+  "tokens_out": 3029
+}

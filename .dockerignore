@@ -1,0 +1,18 @@
+venv/
+__pycache__/
+.git/
+.gitignore
+.DS_Store
+*.pyc
+*.pyo
+*.log
+# keep secrets out of the image
+.env
+*.env
+data/
+db/
+models_cache/
+docker-compose.yml
+Dockerfile
+README.md
+admin_api.md

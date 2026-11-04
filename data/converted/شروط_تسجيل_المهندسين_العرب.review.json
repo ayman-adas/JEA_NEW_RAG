@@ -1,0 +1,48 @@
+{
+  "file": "شروط_تسجيل_المهندسين_العرب.pdf",
+  "pages": 2,
+  "model": "claude-sonnet-5-5",
+  "second_pass": true,
+  "pages_to_review": [
+    {
+      "page": 1,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "10",
+        "12"
+      ],
+      "numbers_only_in_text_layer": [
+        "01",
+        "21"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 2,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9941,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "100",
+        "100",
+        "200"
+      ],
+      "numbers_only_in_text_layer": [
+        "001",
+        "001",
+        "002"
+      ],
+      "flagged": false
+    }
+  ],
+  "tokens_in": 13198,
+  "tokens_out": 3773
+}

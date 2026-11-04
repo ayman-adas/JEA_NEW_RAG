@@ -1,0 +1,265 @@
+import json
+import logging
+import re
+import threading
+from typing import Any, Dict, Generator, List, Optional
+
+from src.config import MAX_API_TOP_K
+from src.core.localization import resolve_language, t
+from src.core.message_moderation import message_moderator
+from src.core.smalltalk import is_affirmation, is_ticket_request
+from src.normalization import tokenize
+from src.rag_chatbot_engine import ABSTAIN_MESSAGE, RAGChatbotEngine  # noqa: F401 (re-exported)
+
+logger = logging.getLogger("rag_engine")
+
+
+class ChatEngineHolder:
+    """Process-wide singleton for the heavy :class:`RAGChatbotEngine`.
+
+    Building an engine loads the embedding model, the cross-encoder and the
+    BM25 index. Every entry point shares a single, lazily-created, thread-safe
+    instance so models are loaded at most once per process.
+    """
+
+    _instance: Optional["RAGChatbotEngine"] = None
+    _lock = threading.Lock()
+
+    @classmethod
+    def get(cls) -> "RAGChatbotEngine":
+        if cls._instance is None:
+            with cls._lock:
+                if cls._instance is None:
+                    cls._instance = RAGChatbotEngine()
+        return cls._instance
+
+    @classmethod
+    def reset(cls) -> None:
+        """Drop the cached instance (used by tests / after a config change)."""
+        with cls._lock:
+            cls._instance = None
+
+
+def clean_formatting(text: str) -> str:
+    if not text:
+        return ""
+    cleaned = re.sub(r"\*+", "", text)
+    cleaned = re.sub(r"^#+\s*", "", cleaned, flags=re.MULTILINE)
+    return cleaned.strip()
+
+
+def _normalize_source(s: Any) -> Dict[str, Any]:
+    if isinstance(s, dict) and "snippet" in s:  # a citation card from the engine
+        return {**s, "text": s["snippet"]}
+    if isinstance(s, dict):
+        return {
+            "title": s.get("doc_title") or s.get("source_id") or s.get("title") or s.get("document", "وثيقة نقابية"),
+            "text": s.get("chunk_text") or s.get("text") or s.get("content", ""),
+            "score": s.get("score") or s.get("final_score", 0),
+            "final_score": s.get("final_score") or s.get("score", 0),
+        }
+    return {"text": str(s), "title": "وثيقة نقابية"}
+
+
+class KnowledgeRetriever:
+    """Retrieval-only search (no LLM call): same understanding, search and
+    reranking as the chat pipeline."""
+
+    def __init__(self):
+        self.engine = ChatEngineHolder.get()
+
+    @property
+    def collection(self):
+        return getattr(self.engine.retriever, "collection", None)
+
+    def search(self, query: str, top_k: int = 5, **kwargs) -> List[Dict[str, Any]]:
+        query = (query or "").strip()[:4000]
+        if not query:
+            return []
+        top_k = max(1, min(int(top_k), MAX_API_TOP_K))
+        ctx = self.engine.retrieve_context(query)
+        return [_normalize_source(r) for r in ctx["candidates"][:top_k]]
+
+    def retrieve(self, query_text: str = "", query: str = "", top_k: int = 5, **kwargs) -> List[Dict[str, Any]]:
+        q = query_text or query
+        return self.search(q, top_k=top_k)
+
+
+class RAGChatbot:
+    """Wrapper around RAGChatbotEngine for API & CLI with backend integration."""
+
+    def __init__(self, provider: str = "ollama"):
+        self.engine = ChatEngineHolder.get()
+
+    @property
+    def cache_agent(self):
+        return self.engine.cache
+
+    # ------------------------------------------------------------------ #
+    # Support tickets: only on an explicit request, or a "yes" to our offer
+    # ------------------------------------------------------------------ #
+    @staticmethod
+    def _offer_pending(history: List[Dict[str, str]]) -> bool:
+        """True when the assistant's last message offered to open a ticket."""
+        for turn in reversed(history or []):
+            if isinstance(turn, dict) and turn.get("role") != "user":
+                content = turn.get("content", "")
+                return any(t("TICKET_OFFER", lang=lg)[:25] in content for lg in ("ar", "en"))
+        return False
+
+    def _ticket_flow(
+        self,
+        query: str,
+        history: Optional[List[Dict[str, str]]],
+        session_id: Optional[str],
+        user: Optional[Dict[str, Any]],
+        lang: str,
+    ) -> Optional[Dict[str, Any]]:
+        history = history or []
+        offered = self._offer_pending(history)
+        agreed = offered and is_affirmation(query)
+        if not (agreed or is_ticket_request(query)):
+            return None
+
+        user_turns = [
+            h["content"] for h in history
+            if isinstance(h, dict) and h.get("role") == "user" and h.get("content")
+        ]
+        if agreed:
+            question = user_turns[-1] if user_turns else ""
+        elif user_turns:
+            question = f"{user_turns[-1]}\n{query}"
+        else:
+            question = query
+
+        # A bare "open a ticket" with nothing to say yet: ask for the question.
+        if not question.strip() or (not user_turns and len(tokenize(query)) <= 3):
+            return self._ticket_reply(t("TICKET_NOTHING_TO_ESCALATE", lang=lang), lang)
+
+        from src.cache_db.ticket_registry import ticket_registry
+        existing = ticket_registry.find_open(session_id, question) if session_id else None
+        if existing:
+            ticket_id = existing.get("reference_id") or existing.get("id")
+            return self._ticket_reply(t("TICKET_CREATED_REPLY", lang=lang, ticket_id=ticket_id), lang,
+                                      escalated=True, ticket_id=ticket_id)
+
+        try:
+            from src.services.backend_client import BackendTicketingClient
+
+            default_user = "Beneficiary" if lang == "en" else "مستفيد"
+            user_name = (user.get("name") if user else None) or default_user
+            result = BackendTicketingClient().create_internal_ticket(
+                title=t("TICKET_TITLE", lang=lang, user_name=user_name),
+                content=t("TICKET_CONTENT", lang=lang, query=question),
+                user_phone=user.get("phone") if user else None,
+                user_name=user_name,
+                session_id=session_id,
+                query=question,
+                priority="MEDIUM",
+            )
+            if result.get("success"):
+                ticket_id = result.get("ticket_id")
+                return self._ticket_reply(t("TICKET_CREATED_REPLY", lang=lang, ticket_id=ticket_id), lang,
+                                          escalated=True, ticket_id=ticket_id)
+        except Exception as exc:  # noqa: BLE001
+            logger.error("[Ticket Error] %s", exc)
+        return self._ticket_reply(t("TICKET_FAILED", lang=lang), lang)
+
+    @staticmethod
+    def _ticket_reply(answer: str, lang: str, escalated: bool = False, ticket_id: Any = None) -> Dict[str, Any]:
+        return {
+            "answer": answer, "sources": [], "cache_hit": False, "escalated": escalated,
+            "ticket_id": ticket_id, "can_escalate": False,
+            "moderation": {"flagged": False, "flag_type": "none"}, "language": lang, "metadata": {},
+        }
+
+    # ------------------------------------------------------------------ #
+    # Chat
+    # ------------------------------------------------------------------ #
+    def answer_question(
+        self,
+        query: str,
+        history: List[Dict[str, str]] = None,
+        top_k: int = 15,
+        session_id: Optional[str] = None,
+        user: Optional[Dict[str, Any]] = None,
+        lang: Optional[str] = None,
+        **kwargs,
+    ) -> Dict[str, Any]:
+        query = (query or "").strip()[:4000]
+        eff_lang = resolve_language(lang_hint=lang, text=query)
+        blocked, reason = message_moderator.is_blocked(query)
+        if blocked:
+            return {
+                "answer": message_moderator.blocked_response(lang=eff_lang),
+                "sources": [],
+                "cache_hit": False,
+                "escalated": False,
+                "ticket_id": None,
+                "moderation": {"flagged": True, "flag_type": reason},
+                "blocked": True,
+                "is_black_message": True,
+                "is_black": True,
+                "black_reason": reason,
+                "language": eff_lang,
+            }
+
+        ticket = self._ticket_flow(query, history, session_id, user, eff_lang)
+        if ticket:
+            return ticket
+
+        res = self.engine.process_query(
+            user_query=query, history=history, session_id=session_id, lang=eff_lang,
+        )
+        ans = res.get("answer", "")
+        if isinstance(ans, (tuple, list)):
+            ans = ans[0] if ans else ""
+
+        top_k = max(1, min(int(top_k), MAX_API_TOP_K))
+        return {
+            "answer": ans,
+            "sources": [_normalize_source(s) for s in res.get("sources", [])[:top_k]],
+            "cache_hit": res.get("cache_hit", False),
+            "escalated": False,
+            "ticket_id": None,
+            "can_escalate": bool(res.get("can_escalate")),
+            "moderation": res.get("moderation", {"flagged": False, "flag_type": "none"}),
+            "language": eff_lang,
+            "metadata": res.get("profiling", {}),
+        }
+
+    def answer_question_stream(
+        self,
+        query: str,
+        history: List[Dict[str, str]] = None,
+        top_k: int = 15,
+        session_id: Optional[str] = None,
+        user: Optional[Dict[str, Any]] = None,
+        lang: Optional[str] = None,
+        **kwargs,
+    ) -> Generator[str, None, None]:
+        def sse(event: Dict[str, Any]) -> str:
+            return f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+
+        query = (query or "").strip()[:4000]
+        eff_lang = resolve_language(lang_hint=lang, text=query)
+        blocked, reason = message_moderator.is_blocked(query)
+        if blocked:
+            msg = message_moderator.blocked_response(lang=eff_lang)
+            yield sse({"type": "token", "token": msg})
+            yield sse({"type": "done", "answer": msg, "is_black_message": True, "black_reason": reason,
+                       "language": eff_lang, "moderation": {"flagged": True, "flag_type": reason}})
+            return
+
+        ticket = self._ticket_flow(query, history, session_id, user, eff_lang)
+        if ticket:
+            yield sse({"type": "token", "token": ticket["answer"]})
+            yield sse({"type": "done", "answer": ticket["answer"], "escalated": ticket["escalated"],
+                       "ticket_id": ticket["ticket_id"], "language": eff_lang,
+                       "moderation": ticket["moderation"]})
+            return
+
+        for event in self.engine.process_query_stream(
+            user_query=query, history=history, session_id=session_id, lang=eff_lang,
+        ):
+            yield sse(event)
