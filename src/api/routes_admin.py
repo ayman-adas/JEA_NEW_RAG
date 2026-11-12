@@ -172,3 +172,39 @@ async def update_ticket_status(ticket_id: int, req: UpdateTicketStatusRequest):
         raise HTTPException(status_code=404, detail="Ticket not found")
     return {"status": "success", "ticket_id": ticket_id, "new_status": req.status}
 
+
+# ─── Periodic Cron Maintenance Endpoints ─────────────────────────────────────
+
+@router.get("/cron/status", dependencies=[Depends(verify_admin_key)])
+async def get_cron_status():
+    """Retrieve health and execution status of all core periodic tasks."""
+    try:
+        from src.core.cronjob import get_cron_scheduler
+        return get_cron_scheduler().get_status()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to fetch cron status: {e}")
+
+
+@router.post("/cron/run/{task_name}", dependencies=[Depends(verify_admin_key)])
+async def run_cron_task(task_name: str, background_tasks: BackgroundTasks):
+    """Trigger a specific periodic task immediately in the background."""
+    from src.core.cronjob import get_cron_scheduler
+    scheduler = get_cron_scheduler()
+    if task_name not in scheduler.tasks:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Task '{task_name}' not found. Available: {list(scheduler.tasks.keys())}",
+        )
+    background_tasks.add_task(scheduler.run_task, task_name)
+    return {"status": "queued", "task": task_name}
+
+
+@router.post("/cron/run-all", dependencies=[Depends(verify_admin_key)])
+async def run_all_cron_tasks(background_tasks: BackgroundTasks):
+    """Trigger all periodic maintenance tasks in the background."""
+    from src.core.cronjob import get_cron_scheduler
+    scheduler = get_cron_scheduler()
+    background_tasks.add_task(scheduler.run_all)
+    return {"status": "queued", "tasks": list(scheduler.tasks.keys())}
+
+

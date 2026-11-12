@@ -25,7 +25,13 @@ class UserContext(BaseModel):
     user_id: Optional[str] = None
     name: Optional[str] = None
     phone: Optional[str] = None
+    mobile: Optional[str] = None
     engineer_number: Optional[str] = None
+    user_type: Optional[Any] = None
+    type: Optional[Any] = None
+    national_id: Optional[str] = None
+    p_srctyp: Optional[Any] = None
+    p_eng_key: Optional[str] = None
     channel: Optional[str] = None
 
 

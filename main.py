@@ -1,4 +1,4 @@
-﻿"""
+"""
 Jordan Engineers Association â€” Unified Multi-Mode CLI Entry Point
 ===================================================================
 
@@ -346,6 +346,14 @@ def main():
     inspect_parser = subparsers.add_parser("inspect-chunks", aliases=["inspect-chunking"], help="Inspect document Parent-Child chunking and save report to data/chunking_logs/")
     inspect_parser.add_argument("--file", "-f", type=str, help="Path to text or markdown file to inspect")
 
+    # 8. Core Cron Scheduler
+    cron_parser = subparsers.add_parser("cron", help="Run periodic core maintenance tasks (sync indexes, clean cache, etc.)")
+    cron_parser.add_argument("--run-once", action="store_true", help="Run all tasks once and exit (ideal for Linux crontab)")
+    cron_parser.add_argument("--task", type=str, help="Run a specific task by name")
+    cron_parser.add_argument("--daemon", action="store_true", help="Run scheduler continuously as background daemon")
+    cron_parser.add_argument("--status", action="store_true", help="Print status of all cron tasks")
+    cron_parser.add_argument("--list", action="store_true", help="List registered cron tasks")
+
     # Default if no arguments specified: `python main.py` -> `run_server()`
     if len(sys.argv) == 1:
         run_server(port=8000)
@@ -369,6 +377,35 @@ def main():
         run_ingest_all(args)
     elif args.command in ["inspect-chunks", "inspect-chunking"]:
         run_inspect_chunks(args)
+    elif args.command == "cron":
+        from src.core.cronjob import get_cron_scheduler
+        scheduler = get_cron_scheduler()
+        if args.list:
+            print("Registered Core Cron Tasks:")
+            for name, task in scheduler.tasks.items():
+                print(f" - {name:16} (every {task.interval_sec:5}s): {task.description}")
+        elif args.status:
+            import json
+            print(json.dumps(scheduler.get_status(), indent=2, ensure_ascii=False))
+        elif args.task:
+            res = scheduler.run_task(args.task)
+            print(f"Task '{args.task}' result: {res}")
+        elif args.daemon:
+            import asyncio
+            print("Starting Core Cron Scheduler daemon... Press Ctrl+C to stop.")
+            async def _run():
+                await scheduler.start()
+                while True:
+                    await asyncio.sleep(3600)
+            try:
+                asyncio.run(_run())
+            except (KeyboardInterrupt, SystemExit):
+                print("\nStopping daemon...")
+                asyncio.run(scheduler.stop())
+        else:
+            results = scheduler.run_all()
+            for name, res in results.items():
+                print(f"[{name}] -> {res}")
     else:
         run_server(port=8000)
 

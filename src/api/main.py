@@ -74,9 +74,23 @@ async def lifespan(app: FastAPI):
             if STRICT_STARTUP:
                 raise
 
+    # 4. Background Periodic Maintenance Cron Scheduler
+    try:
+        from src.core.cronjob import get_cron_scheduler
+        await get_cron_scheduler().start()
+        logger.info("Core cron scheduler started.")
+    except Exception as e:  # noqa: BLE001
+        logger.warning("Core cron scheduler startup skipped: %s", e)
+
     yield
 
     # ── Shutdown ───────────────────────────────────────────────────────
+    try:
+        from src.core.cronjob import get_cron_scheduler
+        await get_cron_scheduler().stop()
+        logger.info("Core cron scheduler stopped.")
+    except Exception as e:  # noqa: BLE001
+        logger.warning("Error stopping core cron scheduler: %s", e)
     try:
         from src.voice.whatsapp_webrtc import get_whatsapp_webrtc_manager
         await get_whatsapp_webrtc_manager().shutdown()

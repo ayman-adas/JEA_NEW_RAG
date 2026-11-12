@@ -208,6 +208,31 @@ class RAGChatbot:
         if ticket:
             return ticket
 
+        # Check personal service inquiries (Financial, Health Cards, Pension, Experience)
+        try:
+            from src.services.jea_user_query_service import get_user_query_service
+
+            personal_resp = get_user_query_service().handle_personal_inquiry(
+                query=query,
+                user_context=user,
+                history=history,
+                lang=eff_lang,
+            )
+            if personal_resp is not None:
+                return {
+                    "answer": personal_resp["answer"],
+                    "sources": personal_resp.get("sources", []),
+                    "cache_hit": False,
+                    "escalated": False,
+                    "ticket_id": None,
+                    "can_escalate": False,
+                    "moderation": {"flagged": False, "flag_type": "none"},
+                    "language": eff_lang,
+                    "metadata": {"inquiry_type": personal_resp.get("type", "personal_inquiry")},
+                }
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("[Personal Inquiry Handler Warning] %s", exc)
+
         res = self.engine.process_query(
             user_query=query, history=history, session_id=session_id, lang=eff_lang,
         )
@@ -258,6 +283,33 @@ class RAGChatbot:
                        "ticket_id": ticket["ticket_id"], "language": eff_lang,
                        "moderation": ticket["moderation"]})
             return
+
+        # Check personal service inquiries (Financial, Health Cards, Pension, Experience)
+        try:
+            from src.services.jea_user_query_service import get_user_query_service
+
+            personal_resp = get_user_query_service().handle_personal_inquiry(
+                query=query,
+                user_context=user,
+                history=history,
+                lang=eff_lang,
+            )
+            if personal_resp is not None:
+                ans = personal_resp["answer"]
+                yield sse({"type": "token", "token": ans})
+                yield sse({
+                    "type": "done",
+                    "answer": ans,
+                    "sources": personal_resp.get("sources", []),
+                    "escalated": False,
+                    "ticket_id": None,
+                    "language": eff_lang,
+                    "moderation": {"flagged": False, "flag_type": "none"},
+                    "metadata": {"inquiry_type": personal_resp.get("type", "personal_inquiry")},
+                })
+                return
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("[Personal Inquiry Stream Warning] %s", exc)
 
         for event in self.engine.process_query_stream(
             user_query=query, history=history, session_id=session_id, lang=eff_lang,

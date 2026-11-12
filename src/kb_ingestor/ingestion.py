@@ -767,9 +767,16 @@ class BGEM3Embedder:
         if not texts:
             return [], []
         if self.model:
-            out = self.model.encode(texts, return_dense=True, return_sparse=True, return_colbert_vecs=False)
+            out = self.model.encode(
+                texts,
+                batch_size=8,
+                max_length=512,
+                return_dense=True,
+                return_sparse=False,
+                return_colbert_vecs=False,
+            )
             dense_vecs = out['dense_vecs'].tolist()
-            sparse_vecs = out['lexical_weights']
+            sparse_vecs = out.get('lexical_weights', [])
             return dense_vecs, sparse_vecs
         else:
             return [], []

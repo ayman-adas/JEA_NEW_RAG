@@ -291,5 +291,18 @@ WHATSAPP_TURN_SERVER = os.getenv("WHATSAPP_TURN_SERVER", "")
 WHATSAPP_TURN_USERNAME = os.getenv("WHATSAPP_TURN_USERNAME", "")
 WHATSAPP_TURN_CREDENTIAL = os.getenv("WHATSAPP_TURN_CREDENTIAL", "")
 
+# ─── Core Periodic Cron Jobs / Maintenance Scheduler ──────────────────────────
+CRON_ENABLED = os.getenv("CRON_ENABLED", "true").lower() in ("true", "1", "yes")
+CRON_INDEX_SYNC_INTERVAL_SEC = int(os.getenv("CRON_INDEX_SYNC_INTERVAL_SEC", "3600"))
+CRON_CACHE_CLEANUP_INTERVAL_SEC = int(os.getenv("CRON_CACHE_CLEANUP_INTERVAL_SEC", "1800"))
+CRON_HEALTH_CHECK_INTERVAL_SEC = int(os.getenv("CRON_HEALTH_CHECK_INTERVAL_SEC", "600"))
+CRON_TICKET_SYNC_INTERVAL_SEC = int(os.getenv("CRON_TICKET_SYNC_INTERVAL_SEC", "300"))
+CRON_EXTERNAL_SYNC_INTERVAL_SEC = int(os.getenv("CRON_EXTERNAL_SYNC_INTERVAL_SEC", "86400"))  # 24 hours
+
+# ─── JEA Internal API (Engineering Offices, Medical Network, Calendar) ─────────
+JEA_API_BASE_URL = os.getenv("API_JEA_INTERNAL_BASE_URL", "http://188.247.92.205:2233").rstrip("/")
+JEA_API_TOKEN = os.getenv("API_JEA_INTERNAL_TOKEN", "F2D544A52558B6BAC62C313FCCE48")
+JEA_CLIENT_SECURITY = os.getenv("API_JEA_CLIENT_SECURITY", "audio/L24")
+
 
 
