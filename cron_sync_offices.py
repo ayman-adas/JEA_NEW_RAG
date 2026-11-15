@@ -235,8 +235,8 @@ def sync_offices():
 
         # حفظ نسخة الـ JSON دائماً للبحث السريع في الذاكرة
         json_cache_path = SYNC_CACHE_DIR / "engineering_offices.json"
-        with open(json_cache_path, "w", encoding="utf-8") as f:
-            f.write(json_payload)
+        from src.services.jea_sync_service import JeaDataSyncService
+        JeaDataSyncService._write_text_file(json_cache_path, json_payload)
 
         # 3. المقارنة
         if new_hash == old_hash:
@@ -248,10 +248,11 @@ def sync_offices():
         # 4. توليد ملف الـ Markdown وحفظه
         md_text = generate_offices_markdown(offices)
         target_md = TEXTS_DIR / "دليل_المكاتب_الهندسية_المعتمدة.md"
-        target_md.write_text(md_text, encoding="utf-8")
+        from src.services.jea_sync_service import JeaDataSyncService
+        JeaDataSyncService._write_text_file(target_md, md_text)
 
         # 5. حفظ الـ Hash الجديد
-        hash_file.write_text(new_hash, encoding="utf-8")
+        JeaDataSyncService._write_text_file(hash_file, new_hash)
 
         # 6. تشغيل الفهرسة للوثيقة الجديدة فوراً
         reindex_document(target_md)
@@ -310,8 +311,8 @@ def sync_medical():
         hash_file = SYNC_CACHE_DIR / "medical_hash.txt"
         old_hash = hash_file.read_text(encoding="utf-8").strip() if hash_file.exists() else ""
 
-        with open(SYNC_CACHE_DIR / "medical_network.json", "w", encoding="utf-8") as f:
-            f.write(json_payload)
+        from src.services.jea_sync_service import JeaDataSyncService
+        JeaDataSyncService._write_text_file(SYNC_CACHE_DIR / "medical_network.json", json_payload)
 
         if new_hash == old_hash:
             logger.info("✔ لا توجد أي تغييرات في بيانات الشبكة الطبية. تم تخطي إعادة الفهرسة.")
@@ -321,8 +322,8 @@ def sync_medical():
         from src.services.jea_sync_service import JeaDataSyncService
         md_text = JeaDataSyncService.generate_medical_markdown(normalized)
         target_md = TEXTS_DIR / "دليل_الجهات_الطبية_المعتمدة.md"
-        target_md.write_text(md_text, encoding="utf-8")
-        hash_file.write_text(new_hash, encoding="utf-8")
+        JeaDataSyncService._write_text_file(target_md, md_text)
+        JeaDataSyncService._write_text_file(hash_file, new_hash)
         reindex_document(target_md)
         logger.info("🎉 اكتمل تحديث وفهرسة دليل الشبكة الطبية بنجاح.")
 
