@@ -17,6 +17,7 @@ from src.config import (
     OLLAMA_CHAT_MODEL,
     OLLAMA_KEEP_ALIVE,
     OLLAMA_URL,
+    REQUEST_TIMEOUT,
 )
 from src.normalization import light_clean_arabic
 
@@ -586,7 +587,7 @@ class ResponseGeneratorAgent:
                         "num_ctx": NUM_CTX
                     }
                 }
-                res = requests.post(self.ollama_url, json=payload, timeout=(3.0, 120.0))
+                res = requests.post(self.ollama_url, json=payload, timeout=(5.0, float(REQUEST_TIMEOUT or 300.0)))
                 if res.status_code == 200:
                     raw_content = res.json().get("response", "").strip()
                     if raw_content:
@@ -639,7 +640,7 @@ class ResponseGeneratorAgent:
                         "num_ctx": NUM_CTX
                     }
                 }
-                res = requests.post(self.ollama_url, json=payload, stream=True, timeout=(3.0, 120.0))
+                res = requests.post(self.ollama_url, json=payload, stream=True, timeout=(5.0, float(REQUEST_TIMEOUT or 300.0)))
                 if res.status_code == 200:
                     reasoning_filter = ReasoningStreamFilter()
                     for line in res.iter_lines():
