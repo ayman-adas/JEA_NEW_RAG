@@ -28,8 +28,8 @@ MESSAGES: Dict[str, Dict[str, str]] = {
         ),
     },
     "TICKET_OFFER": {
-        "ar": "هل تريد أن أفتح تذكرة دعم ليتابع معك موظف مختص؟ أجب بـ «نعم» وسأفتحها.",
-        "en": "Would you like me to open a support ticket so a staff member can follow up? Reply \"yes\" and I will open it.",
+        "ar": "هل تريد إنشاء تذكرة دعم ليتابع معك موظف مختص؟ أجب بـ «نعم» وسأنشئها.",
+        "en": "Would you like me to create a support ticket so a staff member can follow up? Reply \"yes\" and I will create it.",
     },
     "OFFTOPIC_MESSAGE": {
         "ar": "أنا مساعد مخصص لخدمات نقابة المهندسين الأردنيين وأنظمتها وإجراءاتها، ولا أستطيع المساعدة في هذا الموضوع. اسألني عن الانتساب أو الرسوم أو التقاعد أو التأمين الصحي أو المنافع.",
@@ -52,16 +52,16 @@ MESSAGES: Dict[str, Dict[str, str]] = {
         "en": "Goodbye.",
     },
     "TICKET_CREATED_REPLY": {
-        "ar": "تم فتح تذكرة دعم برقم مرجعي #{ticket_id}. سيتابع معك موظف مختص من النقابة.",
+        "ar": "تم إنشاء تذكرة دعم برقم مرجعي #{ticket_id}. سيتابع معك موظف مختص من النقابة.",
         "en": "A support ticket has been opened with reference #{ticket_id}. A staff member will follow up with you.",
     },
     "TICKET_FAILED": {
-        "ar": "تعذر فتح التذكرة الآن. يرجى المحاولة لاحقاً أو التواصل مع النقابة عبر البوابة (jea.org.jo).",
-        "en": "I couldn't open the ticket right now. Please try again later or contact the Association via the portal (jea.org.jo).",
+        "ar": "تعذر إنشاء التذكرة الآن. يرجى المحاولة لاحقاً أو التواصل مع النقابة عبر البوابة (jea.org.jo).",
+        "en": "I couldn't create the ticket right now. Please try again later or contact the Association via the portal (jea.org.jo).",
     },
     "TICKET_NOTHING_TO_ESCALATE": {
-        "ar": "اكتب لي استفسارك أولاً وسأفتح لك تذكرة دعم إذا لم أجد له جواباً.",
-        "en": "Tell me your question first and I will open a support ticket if I can't find an answer.",
+        "ar": "اكتب لي استفسارك أولاً وسأنشئ لك تذكرة دعم إذا لم أجد له جواباً.",
+        "en": "Tell me your question first and I will create a support ticket if I can't find an answer.",
     },
     "DETERMINISTIC_MESSAGE": {
         "ar": "يرجى زيارة بوابة نقابة المهندسين (jea.org.jo) للحصول على التفاصيل والخدمات الرسمية.",

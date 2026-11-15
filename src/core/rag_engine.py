@@ -170,9 +170,9 @@ class RAGChatbot:
         if existing:
             ticket_id = existing.get("reference_id") or existing.get("id")
             if dept and lang == "ar":
-                rep = f"تم فتح تذكرة دعم برقم مرجعي #{ticket_id} وتحويل طلبك إلى {dept}. سيتابع معك موظف مختص من النقابة."
+                rep = f"تم إنشاء تذكرة دعم برقم مرجعي #{ticket_id} وتحويل طلبك إلى {dept}. سيتابع معك موظف مختص من النقابة."
             elif dept and lang == "en":
-                rep = f"A support ticket has been opened with reference #{ticket_id} and transferred to {dept}. A staff member will follow up with you."
+                rep = f"A support ticket has been created with reference #{ticket_id} and transferred to {dept}. A staff member will follow up with you."
             else:
                 rep = t("TICKET_CREATED_REPLY", lang=lang, ticket_id=ticket_id)
             return self._ticket_reply(rep, lang, escalated=True, ticket_id=ticket_id)
@@ -198,9 +198,9 @@ class RAGChatbot:
             if result.get("success"):
                 ticket_id = result.get("ticket_id")
                 if dept and lang == "ar":
-                    rep = f"تم فتح تذكرة دعم برقم مرجعي #{ticket_id} وتحويل طلبك إلى {dept}. سيتابع معك موظف مختص من النقابة."
+                    rep = f"تم إنشاء تذكرة دعم برقم مرجعي #{ticket_id} وتحويل طلبك إلى {dept}. سيتابع معك موظف مختص من النقابة."
                 elif dept and lang == "en":
-                    rep = f"A support ticket has been opened with reference #{ticket_id} and transferred to {dept}. A staff member will follow up with you."
+                    rep = f"A support ticket has been created with reference #{ticket_id} and transferred to {dept}. A staff member will follow up with you."
                 else:
                     rep = t("TICKET_CREATED_REPLY", lang=lang, ticket_id=ticket_id)
                 return self._ticket_reply(rep, lang, escalated=True, ticket_id=ticket_id)
