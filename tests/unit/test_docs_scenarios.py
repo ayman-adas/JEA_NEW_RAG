@@ -304,3 +304,65 @@ class TestFactualValidation:
         val = validate_answer(answer, sources, query="شروط الانتساب للأردني الجديد")
         # Contradiction rule flags membership requirement contradiction
         assert val.get("contradictions") is not None
+
+
+# =====================================================================
+# 10. Training Academy & Professional Development (TRN-01 to TRN-11)
+# =====================================================================
+class TestTrainingAcademyScenarios:
+    def test_trn_03_course_withdrawal_and_refund_policy(self, bm25):
+        """TRN-03: Refund policy (before 3 days: 20 JOD deduction; before 2 days: 50% refund)."""
+        results = bm25.search("الانسحاب من دورة استرداد الرسوم أكاديمية التدريب", top_k=3)
+        assert len(results) > 0
+        combined = " ".join([r.get("text", "") for r in results])
+        assert "20" in combined
+        assert "50%" in combined or "50" in combined
+
+    def test_trn_05_fidic_accreditation(self, bm25):
+        """TRN-05: FIDIC contracts international accreditation in Jordan, Qatar, Kuwait."""
+        results = bm25.search("دورات فيديك FIDIC الدولية أكاديمية تدريب المهندسين", top_k=3)
+        assert len(results) > 0
+        combined = " ".join([r.get("text", "") for r in results])
+        assert "فيديك" in combined
+
+    def test_trn_04_attendance_rate(self, bm25):
+        """TRN-04: Certificate of attendance requires at least 80% attendance."""
+        results = bm25.search("شهادة حضور دورة نسبة الحضور 80%", top_k=3)
+        assert len(results) > 0
+        combined = " ".join([r.get("text", "") for r in results])
+        assert "80%" in combined or "80" in combined
+
+
+# =====================================================================
+# 11. Engineering Offices, Real Estate & Out-of-Scope (ENG, INV, OUT, GEN)
+# =====================================================================
+class TestOfficesRealEstateAndScopeScenarios:
+    def test_eng_head_of_specialty_consultant_requirements(self, bm25):
+        """MEM-16: Consultant / Class A: 12 years (5 in design); Class B: 7 years (3 in design)."""
+        results = bm25.search("شروط مرتبة استشاري فئة أ فئة ب رئيس اختصاص المكاتب الهندسية", top_k=3)
+        assert len(results) > 0
+        combined = " ".join([r.get("text", "") for r in results])
+        assert "12" in combined
+        assert "7" in combined
+
+    def test_inv_youth_real_estate_one_dinar_downpayment(self, bm25):
+        """RET-14: Youth financing with 1 JOD down payment and competitive profit rates."""
+        results = bm25.search("تمويلات المهندسين الشباب دفعة أولى دينار واحد شقق سيارات أراضي", top_k=3)
+        assert len(results) > 0
+        combined = " ".join([r.get("text", "") for r in results])
+        assert "دينار واحد" in combined
+
+    def test_out_02_building_permit_jurisdiction(self, bm25):
+        """OUT-02: Building permit is municipal/GAM jurisdiction while engineering review is syndicate."""
+        results = bm25.search("رخصة بناء متوقفة تدقيق هندسي أمانة عمان بلدية", top_k=3)
+        assert len(results) > 0
+        combined = " ".join([r.get("text", "") for r in results])
+        assert "أمانة عمان" in combined or "البلدية" in combined
+
+    def test_gen_10_official_channels(self, bm25):
+        """GEN-10: Official phone 065000900 and WhatsApp 96265000900."""
+        results = bm25.search("التواصل مع النقابة هاتف واتساب الموقع الرسمي", top_k=3)
+        assert len(results) > 0
+        combined = " ".join([r.get("text", "") for r in results])
+        assert "065000900" in combined or "96265000900" in combined
+
