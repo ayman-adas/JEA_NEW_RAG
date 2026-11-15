@@ -247,16 +247,43 @@ class RAGChatbotEngine:
             query_obj = self.nlp_pipeline.process(user_query, history=history)
             self._add_arabic_wording(query_obj)
 
+        logger.info("--------------------------------------------------------------------------------")
+        logger.info("[STEP 1: QUERY UNDERSTANDING & PREPROCESSING]")
+        logger.info("  * Standalone Query : %s", query_obj.get("standalone_query"))
+        logger.info("  * Language / Conf  : %s (%.2f)", query_obj.get("language"), query_obj.get("language_confidence", 0.0))
+        logger.info("  * Intent / Conf    : %s (%.2f)", query_obj.get("intent"), query_obj.get("intent_confidence", 0.0))
+        logger.info("  * Search Queries   : %s", query_obj.get("search_queries"))
+
         with stage("dense_search"):  # the whole hybrid search: dense + BM25 + fusion
             fused = self._search(query_obj, user_query, query_vec, top_k=RETRIEVAL_TOP_K)
         if profiler:
             profiler.record_stage("fusion", 0.0, {"n_candidates": len(fused)})
+
+        logger.info("--------------------------------------------------------------------------------")
+        logger.info("[STEP 2: HYBRID RETRIEVAL (BM25 + DENSE)]")
+        logger.info("  * Total Fused Candidates: %d", len(fused))
+        for i, c in enumerate(fused[:5], 1):
+            fn = c.get("file_name") or c.get("doc_title") or c.get("source_id") or "doc"
+            score = float(c.get("score") or c.get("fusion_score") or 0.0)
+            txt = (c.get("text") or c.get("chunk_text") or "").replace("\n", " ")[:120]
+            logger.info("    [%d] Score: %.4f | Doc: %s | Text: %s...", i, score, fn, txt)
 
         with stage("rerank"):
             candidates = self._rerank(query_obj, fused)
 
         conf_res = self.confidence_eval.evaluate(candidates, query_obj)
         route_res = self.router.route(query_obj, conf_res, candidates_count=len(candidates))
+
+        logger.info("--------------------------------------------------------------------------------")
+        logger.info("[STEP 3: RERANKING & CONFIDENCE EVALUATION]")
+        logger.info("  * Candidates After Cross-Encoder: %d", len(candidates))
+        for i, c in enumerate(candidates[:5], 1):
+            fn = c.get("file_name") or c.get("doc_title") or "doc"
+            final_score = float(c.get("final_score") or c.get("cross_encoder_score") or 0.0)
+            txt = (c.get("text") or c.get("parent_text") or "").replace("\n", " ")[:120]
+            logger.info("    [%d] FinalScore: %.4f | Doc: %s | Text: %s...", i, final_score, fn, txt)
+        logger.info("  * Confidence Decision: %s (Score: %.4f)", conf_res.get("decision"), conf_res.get("score", 0.0))
+        logger.info("  * Selected Route     : %s (Reason: %s)", route_res.get("route"), route_res.get("reason"))
 
         correction_info: Dict[str, Any] = {"corrected": False, "reason": "not_attempted"}
         if route_res["route"] == "QUERY_EXPANSION":
@@ -351,11 +378,22 @@ class RAGChatbotEngine:
 
     def _verify_or_retry(self, prompt: str, answer: str, sources_used, lang: str, query: str = "") -> Dict[str, Any]:
         """Validate the answer; retry once with a strict note; else a safe message."""
+        logger.info("--------------------------------------------------------------------------------")
+        logger.info("[STEP 5: ANSWER VERIFICATION & GUARDRAILS]")
         check = validate_answer(answer, sources_used, query=query)
+        logger.info("  * Verification Result: OK = %s", check.get("ok"))
         if check["ok"]:
             return {"answer": answer, "verified": True, "check": check}
 
-        logger.info("Answer failed verification (%s); retrying once.", check)
+        logger.warning("  * Verification FAILED! Details:")
+        if check.get("bad_citations"):
+            logger.warning("    - Bad citations: %s", check.get("bad_citations"))
+        if check.get("unsupported_numbers"):
+            logger.warning("    - Unsupported numbers: %s", check.get("unsupported_numbers"))
+        if check.get("contradictions"):
+            logger.warning("    - Contradictions: %s", check.get("contradictions"))
+
+        logger.info("  * Retrying LLM once with corrective feedback note...")
         note = _STRICT_NOTE.get(lang, _STRICT_NOTE["ar"])
         if check.get("contradictions"):
             contradictions_list = check.get("contradictions", [])
@@ -371,6 +409,7 @@ class RAGChatbotEngine:
         retry_text = retry_out[0] if isinstance(retry_out, tuple) else (retry_out or "")
         if retry_text:
             retry_check = validate_answer(retry_text, sources_used, query=query)
+            logger.info("  * Retry Verification Result: OK = %s", retry_check.get("ok"))
             if retry_check["ok"]:
                 return {"answer": retry_text, "verified": True, "check": retry_check}
             check = retry_check
@@ -381,8 +420,21 @@ class RAGChatbotEngine:
         if not prompt:
             return {"answer": t("ABSTAIN_MESSAGE", lang=lang), "sources_used": [],
                     "verified": False, "flagged": False, "check": None}
+
+        logger.info("--------------------------------------------------------------------------------")
+        logger.info("[STEP 4: PROMPT GENERATION & LLM INFERENCE]")
+        logger.info("  * Sources in Prompt: %d | Prompt Chars: %d", len(sources_used), len(prompt))
+        for i, s in enumerate(sources_used, 1):
+            logger.info("    [Source %d] %s (relevance: %.4f)", i, s.get("title") or s.get("file_name"), float(s.get("relevance", 0.0)))
+
+        t0 = time.time()
         gen_out = self.generator.generate(prompt)
+        gen_time = time.time() - t0
         text = gen_out[0] if isinstance(gen_out, tuple) else (gen_out or "")
+        logger.info("  * LLM Output Received in %.2fs (length: %d chars)", gen_time, len(text))
+        if text:
+            logger.info("  * Raw LLM Output: %s...", text.replace("\n", " ")[:150])
+
         flagged = bool(getattr(self.generator, "last_flag_detected", False))
         if not text:  # the language model is unreachable: say so, do not invent
             return {"answer": t("GENERATION_ERROR", lang=lang), "sources_used": sources_used,
@@ -467,6 +519,13 @@ class RAGChatbotEngine:
         history = history or []
         eff_lang = lang if lang in ("ar", "en") else answer_language(user_query, resolve_language(text=user_query))
 
+        logger.info("================================================================================")
+        logger.info("[RAG REQUEST START] ID: %s | Session: %s | Lang: %s", request_id, session_id or "none", eff_lang)
+        logger.info("  * Incoming User Query: '%s'", user_query)
+        if history:
+            logger.info("  * Conversation History: %d prior turns", len(history))
+        logger.info("================================================================================")
+
         def simple_response(answer, route, moderation, **extra):
             report = profiler.generate_report()
             try:
@@ -537,6 +596,11 @@ class RAGChatbotEngine:
         diagnostics = DiagnosticAnalyzer.analyze_trace(report)
         profiler.write_request_log(user_query, answer_text, cache_hit=False, route=route)
 
+        logger.info("================================================================================")
+        logger.info("[RAG REQUEST FINISHED] ID: %s | Route: %s | Verified: %s", request_id, route, verified)
+        logger.info("  * Final Answer: %s...", (answer_text or "").replace("\n", " ")[:200])
+        logger.info("================================================================================")
+
         return {
             "request_id": request_id,
             "query": ctx["query_obj"],
@@ -569,6 +633,13 @@ class RAGChatbotEngine:
         profiler = PipelineProfiler(request_id)
         history = history or []
         eff_lang = lang if lang in ("ar", "en") else answer_language(user_query, resolve_language(text=user_query))
+
+        logger.info("================================================================================")
+        logger.info("[RAG REQUEST START] ID: %s | Session: %s | Lang: %s", request_id, session_id or "none", eff_lang)
+        logger.info("  * Incoming User Query: '%s'", user_query)
+        if history:
+            logger.info("  * Conversation History: %d prior turns", len(history))
+        logger.info("================================================================================")
         no_moderation = {"flagged": False, "flag_type": "none"}
 
         early = self._short_circuit(user_query, eff_lang)

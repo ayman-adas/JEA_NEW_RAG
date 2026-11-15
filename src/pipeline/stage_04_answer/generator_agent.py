@@ -606,6 +606,7 @@ class ResponseGeneratorAgent:
                 return clean_formatting(ans), True
 
         models_to_try = self._resolve_models_to_try()
+        logger.info("LLM inference starting. Provider: %s | Models to try: %s", provider, models_to_try)
         for model_tag in models_to_try:
             try:
                 payload = {
@@ -620,17 +621,21 @@ class ResponseGeneratorAgent:
                         "num_ctx": NUM_CTX
                     }
                 }
+                t0 = time.time()
+                logger.info("Calling Ollama model '%s' at %s...", model_tag, self.ollama_url)
                 res = requests.post(self.ollama_url, json=payload, timeout=(5.0, float(REQUEST_TIMEOUT or 300.0)))
+                elapsed = time.time() - t0
                 if res.status_code == 200:
                     raw_content = res.json().get("response", "").strip()
                     if raw_content:
+                        logger.info("Ollama model '%s' succeeded in %.2fs (Length: %d chars)", model_tag, elapsed, len(raw_content))
                         is_flagged = detect_moderation_flag(raw_content)
                         self.last_flag_detected = is_flagged
                         return clean_formatting(raw_content), True
                 else:
-                    logger.warning("Ollama model '%s' returned HTTP %s", model_tag, res.status_code)
+                    logger.warning("Ollama model '%s' returned HTTP %s (took %.2fs): %s", model_tag, res.status_code, elapsed, res.text[:200])
             except Exception as e:
-                logger.debug("Ollama request failed for model '%s': %s", model_tag, e)
+                logger.warning("Ollama request failed for model '%s': %s", model_tag, e)
                 continue
 
         # Fallback to OpenAI if configured
