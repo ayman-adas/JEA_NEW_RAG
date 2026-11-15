@@ -99,6 +99,29 @@ def validate_answer(
         if _CONTRADICTORY_MEMBERSHIP_RE.search(answer or ""):
             contradictions.append("membership_prerequisite_contradiction")
 
+    # Strict Entity-Fee Binding check:
+    ans_text = answer or ""
+    q_text = query or ""
+    combined_q_ans = f"{q_text} {ans_text}"
+
+    is_foreign = bool(re.search(r"\b(?:أجنبي|اجنبي|أجانب|اجانب|غير عربي|ألماني|الماني|أمريكي|امريكي|بريطاني|فرنسي)\b", combined_q_ans))
+    is_arab = bool(re.search(r"\b(?:مصري|سوري|لبناني|عراقي|فلسطيني|عربي|عرب)\b", combined_q_ans)) and not is_foreign
+    is_jordanian_explicit = bool(re.search(r"\b(?:أردني|اردني|أردنيين|اردنيين)\b", q_text))
+
+    if is_foreign:
+        if re.search(r"\b136\b|\b75\b", ans_text):
+            contradictions.append("foreign_engineer_assigned_jordanian_fee")
+        if re.search(r"\b200\b", ans_text) and not re.search(r"\b600\b", ans_text):
+            contradictions.append("foreign_engineer_assigned_arab_fee")
+    elif is_arab:
+        if re.search(r"\b136\b|\b75\b", ans_text):
+            contradictions.append("arab_engineer_assigned_jordanian_fee")
+        if re.search(r"\b600\b|\b300\b", ans_text) and not re.search(r"\b200\b", ans_text):
+            contradictions.append("arab_engineer_assigned_foreign_fee")
+    elif is_jordanian_explicit:
+        if re.search(r"\b600\b|\b200\b", ans_text):
+            contradictions.append("jordanian_assigned_foreign_or_arab_fee")
+
     return {
         "ok": not bad_citations and not unsupported and not contradictions,
         "bad_citations": sorted(set(bad_citations)),
@@ -392,8 +415,13 @@ class ResponseGeneratorAgent:
                 "7. الأرقام: انقل كل رسم وسقف وعمر ونسبة وتاريخ كما هو مكتوب في المصادر تماماً. "
                 "لا تحسب ولا تحوّل ولا تقرّب ولا تخمّن أي رقم. إذا لم يرد الرقم في المصادر فلا تذكره.\n"
                 "8. الإصدارات: إذا جاءت المصادر من وثائق أو سنوات مختلفة وتعارضت، فاذكر كل قيمة مع اسم الوثيقة وقدّم الأحدث.\n"
-                "10. التمييز الدقيق بين المفاهيم النقابية (عدم الخلط):\n"
-                "   - 'الانتساب أو التسجيل بالنقابة': يقصد به دائماً انضمام المهندس الخريج الجديد للنقابة كعضو جديد (شهادة البكالوريوس، مصدقة الثانوية العامة، عدم محكومية، رسوم 136 ديناراً: 75 طلب + 61 اشتراك سنوي).\n"
+                "10. التمييز الدقيق بين المفاهيم النقابية والرسوم حسب الجنسية (عدم الخلط مطلقاً):\n"
+                "   - الرسوم حسب جنسية ومصدر شهادة المهندس كما هو منصوص في وثائق النقابة:\n"
+                "     * المهندس الأردني: 136 ديناراً (75 طلب + 61 اشتراك سنوي).\n"
+                "     * المهندس العربي (مثل المصري وغيره): 200 دينار (100 طلب + 100 اشتراك سنوي).\n"
+                "     * المهندس الأجنبي (غير الأردني وغير العربي): 600 دينار (300 طلب + 300 اشتراك سنوي).\n"
+                "     * يُحظر تماماً ذكر رسوم الـ 136 ديناراً إذا كان السؤال عن مهندس أجنبي أو عربي!\n"
+                "   - 'الانتساب أو التسجيل بالنقابة': يقصد به دائماً انضمام المهندس الخريج الجديد للنقابة كعضو جديد.\n"
                 "   - يُحظر تماماً اشتراط العضوية المسبقة أو تسديد الاشتراكات السنوية لمن يطلب الانتساب أو التسجيل لأول مرة! شروط 'أن يكون متمتعاً بعضوية سارية ومسدداً لاشتراكاته' أو 'المرتبة المطلوبة' تخص فقط ترقية المراتب الهندسية في نظام التأهيل والاعتماد المهني للأعضاء القدامى وليس الجدد.\n"
                 "11. قواعد سيناريوهات خدمات الأعضاء (دليل 2026):\n"
                 "   - التوجيه للتطبيق أولاً: إذا كانت الخدمة متاحة في تطبيق النقابة الموحد (JEA)، وجّه العضو إليها واذكر اسمها ومكانها.\n"

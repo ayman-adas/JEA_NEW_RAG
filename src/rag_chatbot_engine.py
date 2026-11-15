@@ -358,7 +358,13 @@ class RAGChatbotEngine:
         logger.info("Answer failed verification (%s); retrying once.", check)
         note = _STRICT_NOTE.get(lang, _STRICT_NOTE["ar"])
         if check.get("contradictions"):
-            note += "\nتنبيه صارم: السؤال يخص الانتساب أو التسجيل لعضو جديد، لا تشترط العضوية المسبقة أو تسديد الاشتراكات السنوية أو المراتب المهنية!"
+            contradictions_list = check.get("contradictions", [])
+            if "foreign_engineer_assigned_jordanian_fee" in contradictions_list:
+                note += "\nتنبيه حرج في الرسوم: السؤال يخص مهندساً أجنبياً! رسوم المهندس الأجنبي هي 600 دينار (300 دينار رسم طلب + 300 دينار اشتراك سنوي) وفق وثيقة شروط تسجيل المهندسين الأجانب، ويُحظر تماماً ذكر رسوم الـ 136 ديناراً الخاصة بالأردنيين!"
+            elif "arab_engineer_assigned_jordanian_fee" in contradictions_list:
+                note += "\nتنبيه حرج في الرسوم: السؤال يخص مهندساً عربياً! رسوم المهندس العربي هي 200 دينار (100 دينار رسم طلب + 100 دينار اشتراك سنوي) وفق وثيقة شروط تسجيل المهندسين العرب، ويُحظر تماماً ذكر رسوم الـ 136 ديناراً الخاصة بالأردنيين!"
+            else:
+                note += "\nتنبيه صارم: السؤال يخص الانتساب أو التسجيل لعضو جديد، لا تشترط العضوية المسبقة أو تسديد الاشتراكات السنوية أو المراتب المهنية!"
         retry_out = self.generator.generate(prompt + note)
         retry_text = retry_out[0] if isinstance(retry_out, tuple) else (retry_out or "")
         if retry_text:

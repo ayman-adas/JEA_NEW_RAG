@@ -342,6 +342,24 @@ class TestFactualValidation:
         # Contradiction rule flags membership requirement contradiction
         assert val.get("contradictions") is not None
 
+    def test_entity_fee_binding_foreign_engineer_flagged_if_jordanian_fee(self):
+        """Foreign engineer must not be assigned Jordanian 136 JOD fee."""
+        sources = [
+            {"text": "رسوم المهندس الأجنبي 600 دينار (300 طلب + 300 اشتراك)."},
+            {"text": "رسوم المهندس الأردني 136 ديناراً (75 طلب + 61 اشتراك)."}
+        ]
+        # Erroneous answer giving 136 to foreigner
+        bad_answer = "أنت أجنبي وبحاجة لتقديم الوثائق، والرسوم تبلغ 136 ديناراً (75 ديناراً لدراسة الطلب + 61 ديناراً اشتراك سنوي)."
+        val = validate_answer(bad_answer, sources, query="انا اجنبي وبدي انتسب لنقابة")
+        assert val["ok"] is False
+        assert "foreign_engineer_assigned_jordanian_fee" in val["contradictions"]
+
+        # Correct answer giving 600 to foreigner
+        good_answer = "الوثائق المطلوبة للمهندس الأجنبي... وتدفع رسوم 600 ديناراً أردنياً (300 دينار رسم طلب + 300 دينار اشتراك سنوي)."
+        val_good = validate_answer(good_answer, sources, query="انا اجنبي وبدي انتسب لنقابة")
+        assert val_good["ok"] is True
+        assert not val_good["contradictions"]
+
 
 # =====================================================================
 # 10. Training Academy & Professional Development (TRN-01 to TRN-11)
