@@ -151,6 +151,8 @@ class SessionManager:
             cursor.execute("DELETE FROM chat_sessions WHERE session_id = ?", (session_id,))
             conn.commit()
 
+    clear_session = clear
+
     def cleanup_old_sessions(self, hours: int = SESSION_TTL_HOURS) -> int:
         """Purge sessions older than configured TTL."""
         cutoff = (datetime.utcnow() - timedelta(hours=hours)).strftime("%Y-%m-%d %H:%M:%S")

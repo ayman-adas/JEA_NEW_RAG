@@ -97,6 +97,22 @@ class TestFollowupContextEnrichment:
         assert "عمر 32" in condensed
 
 
+    def test_followup_nationalities_registration(self, qp):
+        history = [
+            {"role": "user", "content": "شو الوثائق المطلوبة؟"},
+            {"role": "assistant", "content": "الوثائق المطلوبة لتسجيل المهندسين الأردنيين خريجي الجامعات الأردنية... يدفع رسوم 136 دينار."},
+        ]
+        q = "وصاحبي مصري، وصاحبي الثاني ألماني؟"
+        assert qp.is_followup_query(q) is True
+        condensed = qp.condense_history(q, history=history)
+        assert "تسجيل المهندسين" in condensed or "الوثائق المطلوبة" in condensed
+        assert "مصري" in condensed
+        assert "ألماني" in condensed
+        # Verify intent classification matches guild registration
+        processed = qp.process(q, history=history)
+        assert any(it in processed["intent"] for it in ("MEMBERSHIP", "REGISTRATION_DOCS"))
+
+
 class TestChatRouteSessionIntegration:
     @pytest.fixture
     def client(self):
@@ -106,6 +122,7 @@ class TestChatRouteSessionIntegration:
 
     def test_multi_turn_session_preservation(self, client):
         sid = "integration-session-999"
+        get_session_manager().clear_session(sid)
         headers = {
             "Content-Type": "application/json",
             "X-API-Key": "jea_admin_master_key_2026"

@@ -290,10 +290,13 @@ class RAGChatbotEngine:
     _GUILD_HINTS = ("نقاب", "مهندس", "هندس", "jea", "guild", "engineer", "association", "syndicate")
 
     @classmethod
-    def _unanswered_kind(cls, ctx: Dict[str, Any], user_query: str = "") -> str:
+    def _unanswered_kind(cls, ctx: Dict[str, Any], user_query: str = "", history: Optional[List[Dict[str, str]]] = None) -> str:
         """``offtopic`` when nothing relevant was found AND no guild topic or
         guild name was mentioned; otherwise ``indomain`` (a guild question the
         documents do not answer)."""
+        # An ongoing conversation with prior turns is already within syndicate domain
+        if history and len(history) > 0:
+            return "indomain"
         intents = ctx["query_obj"].get("intent") or []
         text = normalize_arabic(user_query)
         names_guild = any(h in text for h in cls._GUILD_HINTS)
@@ -301,8 +304,8 @@ class RAGChatbotEngine:
             return "offtopic"
         return "indomain"
 
-    def _unanswered_reply(self, user_query: str, ctx: Dict[str, Any], lang: str) -> Dict[str, Any]:
-        kind = self._unanswered_kind(ctx, user_query)
+    def _unanswered_reply(self, user_query: str, ctx: Dict[str, Any], lang: str, history: Optional[List[Dict[str, str]]] = None) -> Dict[str, Any]:
+        kind = self._unanswered_kind(ctx, user_query, history=history)
         self._log_unanswered(user_query, kind, ctx)
         if kind == "offtopic":
             return {"answer": t("OFFTOPIC_MESSAGE", lang=lang), "can_escalate": False, "unanswered_kind": kind}
@@ -489,7 +492,7 @@ class RAGChatbotEngine:
 
         with profiler.time_stage("generation"):
             if route == "DETERMINISTIC":
-                reply = self._unanswered_reply(user_query, ctx, eff_lang)
+                reply = self._unanswered_reply(user_query, ctx, eff_lang, history=history)
                 answer_text = reply["answer"]
                 extra = {"can_escalate": reply["can_escalate"], "unanswered_kind": reply["unanswered_kind"]}
             else:
@@ -574,7 +577,7 @@ class RAGChatbotEngine:
         route = ctx["route"]
 
         if route == "DETERMINISTIC":
-            reply = self._unanswered_reply(user_query, ctx, eff_lang)
+            reply = self._unanswered_reply(user_query, ctx, eff_lang, history=history)
             yield {"type": "meta", "request_id": request_id, "sources": [], "cache_hit": False}
             yield {"type": "token", "token": reply["answer"]}
             yield {"type": "done", "answer": reply["answer"], "moderation": no_moderation,

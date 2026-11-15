@@ -182,7 +182,7 @@ class QueryPreprocessor:
         cleaned_prior = _QUESTION_MARK_RE.sub("", prior).strip()
         cleaned_prior = _QUESTION_PREFIXES_RE.sub("", cleaned_prior).strip()
 
-        # Check if assistant recently introduced a specific named syndicate program/entity
+        # Check if assistant recently introduced a specific named syndicate program/entity or domain
         asst_entity = ""
         asst_turns = [
             h.get("content", "").strip()
@@ -192,16 +192,26 @@ class QueryPreprocessor:
         if asst_turns:
             last_asst = asst_turns[-1]
             for entity in (
+                "تسجيل المهندسين", "الانتساب", "رسوم الانتساب", "الاشتراك السنوي",
                 "برنامج شفاء", "برنامج أمان", "برنامج رعاية", "بوليصة الوالدين",
                 "شباب 1", "شباب 2", "شباب 3", "صندوق التقاعد", "صندوق التكافل",
                 "الدفع الموحد", "سمارت 5", "سمارت 7", "أمنية فايبر", "أورانج فايبر"
             ):
                 if entity in last_asst and entity not in cleaned_prior:
-                    asst_entity = f" {entity}"
-                    break
+                    asst_entity += f" {entity}"
+                    if len(asst_entity.split()) >= 4:
+                        break
+
+        # Nationality & category anchors for foreign / Arab engineer registration & fees
+        nat_anchors = ""
+        if any(w in q for w in ("مصري", "الماني", "ألماني", "عربي", "اجنبي", "أجنبي", "وافد")):
+            if "تسجيل" not in cleaned_prior and "تسجيل" not in asst_entity:
+                nat_anchors = " تسجيل المهندسين رسوم الانتساب"
 
         if cleaned_prior and cleaned_prior != q:
-            return f"{cleaned_prior}{asst_entity} {q}"
+            return f"{cleaned_prior}{asst_entity}{nat_anchors} {q}".strip()
+        if asst_entity or nat_anchors:
+            return f"{asst_entity}{nat_anchors} {q}".strip()
         return q
 
     def process(self, query: str, history: List[Dict[str, str]] = None) -> Dict[str, Any]:
