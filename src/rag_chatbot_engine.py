@@ -286,8 +286,17 @@ class RAGChatbotEngine:
     # ------------------------------------------------------------------ #
     # Answering
     # ------------------------------------------------------------------ #
-    # A question that names the guild itself is about the guild, whatever it asks.
-    _GUILD_HINTS = ("نقاب", "مهندس", "هندس", "jea", "guild", "engineer", "association", "syndicate")
+    # A question that names the guild itself or any of its domains/services is in-domain.
+    _GUILD_HINTS = (
+        "نقاب", "مهندس", "هندس", "jea", "guild", "engineer", "association", "syndicate",
+        "تقاعد", "تامين", "تكافل", "رعايه", "امان", "شفاء", "والدين", "شباب",
+        "فايبر", "خلوي", "امنيه", "اورانج", "زين", "قرض", "قروض", "اراضي", "شقق",
+        "دوره", "دورات", "اكاديميه", "فيديك", "ريفيت", "بيم", "مكتب", "مكاتب",
+        "تدقيق", "شكوى", "اشتراك", "انتساب", "تسجيل", "تطبيق", "دفع موحد",
+        "براءه ذمه", "مرسم", "عضويه", "مزاوله", "خبره", "مصري", "عربي", "اجنبي",
+        "الماني", "بريطاني", "شريحه", "شرائح", "مرتبه", "استشاري", "مستشفى", "عياده",
+        "طبيب", "صيدليه", "مختبر", "عمليه", "ولاده", "حمل", "اسنان", "مزمن", "كشفيه"
+    )
 
     @classmethod
     def _unanswered_kind(cls, ctx: Dict[str, Any], user_query: str = "", history: Optional[List[Dict[str, str]]] = None) -> str:
