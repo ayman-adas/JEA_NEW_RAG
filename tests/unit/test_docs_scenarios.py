@@ -421,3 +421,47 @@ class TestOfficesRealEstateAndScopeScenarios:
         combined = " ".join([r.get("text", "") for r in results])
         assert "065000900" in combined or "96265000900" in combined
 
+
+# =====================================================================
+# 12. Dynamic Multi-Entity & Proxy Submission Scenarios
+# =====================================================================
+class TestDynamicMultiEntityScenarios:
+    def test_multi_entity_egyptian_and_german_search_queries(self, qp, bm25):
+        """User asks 'وصاحبي مهندس مصري، وصاحبي الثاني مهندس الماني؟'.
+        Must expand to both Arab and Foreign documents."""
+        q = "وصاحبي مهندس مصري، وصاحبي الثاني مهندس الماني؟"
+        proc = qp.process(q)
+        search_qs = proc["search_queries"]
+        assert any("العرب" in sq for sq in search_qs)
+        assert any("الأجانب" in sq or "الاجانب" in sq for sq in search_qs)
+
+        # Both Arab and Foreign documents retrieved
+        arab_results = bm25.search("شروط تسجيل المهندسين العرب", top_k=2)
+        foreign_results = bm25.search("شروط تسجيل المهندسين الأجانب", top_k=2)
+        assert any("شروط_تسجيل_المهندسين_العرب" in r.get("file_name", "") for r in arab_results)
+        assert any("شروط_تسجيل_المهندسين_الاجانب" in r.get("file_name", "") for r in foreign_results)
+
+    def test_validation_multi_entity_egyptian_and_german_passes(self):
+        """An answer covering both Egyptian (200 JOD) and German (600 JOD) must pass validation."""
+        sources = [
+            {"text": "رسوم المهندس العربي 200 دينار (100 طلب + 100 اشتراك)."},
+            {"text": "رسوم المهندس الأجنبي 600 دينار (300 طلب + 300 اشتراك)."}
+        ]
+        answer = "للمهندس المصري (العربي) الرسوم 200 ديناراً [المصدر 1]، وللمهندس الألماني (الأجنبي) الرسوم 600 ديناراً [المصدر 2]."
+        val = validate_answer(answer, sources, query="وصاحبي مهندس مصري، وصاحبي الثاني مهندس الماني؟")
+        assert val["ok"] is True
+        assert not val["contradictions"]
+
+    def test_proxy_submission_and_fees_inquiry(self, qp, bm25):
+        """User asks 'وكم الرسوم؟ وبقدر حدا يقدم عني؟' in session.
+        Must retrieve syndicate submission notes (power of attorney / وكالة عدلية)."""
+        history = [
+            {"role": "user", "content": "شو الوثائق المطلوبة لتسجيل المهندسين؟"},
+            {"role": "assistant", "content": "الوثائق المطلوبة لتسجيل المهندسين الأردنيين: ..."}
+        ]
+        q = "وكم الرسوم؟ وبقدر حدا يقدم عني؟"
+        condensed = qp.condense_history(q, history=history)
+        results = bm25.search(condensed, top_k=3)
+        combined = " ".join([r.get("text", "") for r in results])
+        assert "وكالة عدلية" in combined or "يقدم الطلب" in combined
+

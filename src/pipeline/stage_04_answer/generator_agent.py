@@ -102,23 +102,22 @@ def validate_answer(
     # Strict Entity-Fee Binding check:
     ans_text = answer or ""
     q_text = query or ""
-    combined_q_ans = f"{q_text} {ans_text}"
 
-    is_foreign = bool(re.search(r"\b(?:أجنبي|اجنبي|أجانب|اجانب|غير عربي|ألماني|الماني|أمريكي|امريكي|بريطاني|فرنسي)\b", combined_q_ans))
-    is_arab = bool(re.search(r"\b(?:مصري|سوري|لبناني|عراقي|فلسطيني|عربي|عرب)\b", combined_q_ans)) and not is_foreign
-    is_jordanian_explicit = bool(re.search(r"\b(?:أردني|اردني|أردنيين|اردنيين)\b", q_text))
+    is_foreign_q = bool(re.search(r"\b(?:أجنبي|اجنبي|أجانب|اجانب|غير عربي|ألماني|الماني|أمريكي|امريكي|بريطاني|فرنسي)\b", q_text))
+    is_arab_q = bool(re.search(r"\b(?:مصري|سوري|لبناني|عراقي|فلسطيني|عربي|عرب)\b", q_text))
+    is_jordanian_q = bool(re.search(r"\b(?:أردني|اردني|أردنيين|اردنيين)\b", q_text))
 
-    if is_foreign:
+    if is_foreign_q and not is_jordanian_q and not is_arab_q:
         if re.search(r"\b136\b|\b75\b", ans_text):
             contradictions.append("foreign_engineer_assigned_jordanian_fee")
         if re.search(r"\b200\b", ans_text) and not re.search(r"\b600\b", ans_text):
             contradictions.append("foreign_engineer_assigned_arab_fee")
-    elif is_arab:
+    elif is_arab_q and not is_jordanian_q and not is_foreign_q:
         if re.search(r"\b136\b|\b75\b", ans_text):
             contradictions.append("arab_engineer_assigned_jordanian_fee")
         if re.search(r"\b600\b|\b300\b", ans_text) and not re.search(r"\b200\b", ans_text):
             contradictions.append("arab_engineer_assigned_foreign_fee")
-    elif is_jordanian_explicit:
+    elif is_jordanian_q and not is_foreign_q and not is_arab_q:
         if re.search(r"\b600\b|\b200\b", ans_text):
             contradictions.append("jordanian_assigned_foreign_or_arab_fee")
 
@@ -357,14 +356,19 @@ class ResponseGeneratorAgent:
 
         if is_english:
             extra_rules = (
-                "7. NUMBERS: Copy every fee, limit, age, percentage and date exactly as written in the sources. "
-                "Never calculate, convert, round or guess a number. If a number is not in the sources, do not state it.\n"
+                "7. NUMBERS & FINANCIAL DATA: Copy every fee, limit, age, percentage, duration and date exactly as written in the provided sources. "
+                "Never calculate, convert, round or guess a number. Never cross-contaminate figures between categories.\n"
                 "8. VERSIONS: If sources come from different documents or years and disagree, state each value with its "
                 "document name and prefer the most recent.\n"
-                "10. DOMAIN DISAMBIGUATION:\n"
-                "   - 'Joining / Registration (الانتساب/التسجيل)': Refers to new graduate engineers joining the syndicate for membership.\n"
-                "   - NEVER require prior active membership or dues payment for someone applying to join or register! Ranks and active membership prerequisites belong strictly to existing member accreditation/promotions.\n"
-                "11. MEMBER SERVICES GUIDELINES:\n"
+                "10. MULTI-ENTITY DISAMBIGUATION & CONTEXT BINDING:\n"
+                "   - Carefully identify the exact category or categories inquired about (Jordanian, Arab, Egyptian, Foreign, German, trainee, consultant, etc.).\n"
+                "   - Bind each category strictly to its matching document in the sources and extract its conditions and fees solely from that document.\n"
+                "   - If multiple categories are compared (e.g. 'one is Egyptian, the other German'), address each category distinctly in its own section with its specific requirements and fees.\n"
+                "   - NEVER state that membership or registration is 'restricted to Jordanians only' when official regulations exist in the sources for non-Jordanians.\n"
+                "   - For follow-up questions (e.g. 'how much are the fees?' or 'can someone apply for me?'), resolve them using the entity established in the conversation context.\n"
+                "   - Joining/Registration is for new graduates; NEVER require prior active membership or dues payment for new applicants. Ranks and active membership belong to promotions.\n"
+                "11. PROXY SUBMISSION: When asked if someone can apply on their behalf ('can someone submit for me?'), state that submission can be made directly by the applicant or via a valid legal power of attorney (وكالة عدلية) or syndicate liaison offices according to syndicate guidelines.\n"
+                "12. MEMBER SERVICES GUIDELINES:\n"
                 "   - Unified App First: If a service is available on the JEA Mobile App, direct the member to it.\n"
                 "   - Staff Escalation: When a personal financial status, pending claim, or unlisted policy requires human action, offer escalation to the designated syndicate department.\n"
                 "   - Security & Privacy: Never request passwords or full credit card numbers.\n"
@@ -412,18 +416,19 @@ class ResponseGeneratorAgent:
             else:
                 lang_instruction = "مطابقة اللغة: أجب باللغة العربية الفصحى المباشرة."
             extra_rules = (
-                "7. الأرقام: انقل كل رسم وسقف وعمر ونسبة وتاريخ كما هو مكتوب في المصادر تماماً. "
-                "لا تحسب ولا تحوّل ولا تقرّب ولا تخمّن أي رقم. إذا لم يرد الرقم في المصادر فلا تذكره.\n"
-                "8. الإصدارات: إذا جاءت المصادر من وثائق أو سنوات مختلفة وتعارضت، فاذكر كل قيمة مع اسم الوثيقة وقدّم الأحدث.\n"
-                "10. التمييز الدقيق بين المفاهيم النقابية والرسوم حسب الجنسية (عدم الخلط مطلقاً):\n"
-                "   - الرسوم حسب جنسية ومصدر شهادة المهندس كما هو منصوص في وثائق النقابة:\n"
-                "     * المهندس الأردني: 136 ديناراً (75 طلب + 61 اشتراك سنوي).\n"
-                "     * المهندس العربي (مثل المصري وغيره): 200 دينار (100 طلب + 100 اشتراك سنوي).\n"
-                "     * المهندس الأجنبي (غير الأردني وغير العربي): 600 دينار (300 طلب + 300 اشتراك سنوي).\n"
-                "     * يُحظر تماماً ذكر رسوم الـ 136 ديناراً إذا كان السؤال عن مهندس أجنبي أو عربي!\n"
-                "   - 'الانتساب أو التسجيل بالنقابة': يقصد به دائماً انضمام المهندس الخريج الجديد للنقابة كعضو جديد.\n"
-                "   - يُحظر تماماً اشتراط العضوية المسبقة أو تسديد الاشتراكات السنوية لمن يطلب الانتساب أو التسجيل لأول مرة! شروط 'أن يكون متمتعاً بعضوية سارية ومسدداً لاشتراكاته' أو 'المرتبة المطلوبة' تخص فقط ترقية المراتب الهندسية في نظام التأهيل والاعتماد المهني للأعضاء القدامى وليس الجدد.\n"
-                "11. قواعد سيناريوهات خدمات الأعضاء (دليل 2026):\n"
+                "7. الأرقام والبيانات المالية: انقل كل رسم وسقف وعمر ونسبة ومدة وتاريخ كما هو مكتوب في المصادر المرفقة تماماً وحصراً. "
+                "لا تحسب ولا تحوّل ولا تقرّب ولا تخمّن أي رقم، ولا تخلط أرقام أو شروط فئة بفئة أخرى إطلاقاً.\n"
+                "8. الإصدارات والتعارض: إذا جاءت المصادر من وثائق أو سنوات مختلفة وتعارضت، فاذكر كل قيمة مع اسم الوثيقة وقدّم الأحدث.\n"
+                "10. التمييز الذكي بين الكيانات والفئات ومطابقة السياق (Entity Disambiguation & Context Binding):\n"
+                "   - حلل السؤال والمحادثة بدقة لتحديد الفئة أو الفئات المقصودة (أردني، عربي مثل المصري/السوري، أجنبي مثل الألماني/الأمريكي، خريج جامعة أردنية، خريج جامعة أجنبية، متدرب، استشاري، إلخ).\n"
+                "   - طابق كل فئة مع الوثيقة الخاصة بها في نصوص المصادر، واستخرج شروطها ورسومها وإجراءاتها من وثيقتها حصراً.\n"
+                "   - إذا سأل المستخدم عن فئات متعددة أو قارن بينها (مثال: 'وصاحبي مصري وصاحبي الثاني ألماني'):\n"
+                "     * فصّل الإجابة لكل فئة في بند مستقل ومحدد، مستخرجاً الشروط والرسوم الخاصة بها من وثيقتها.\n"
+                "     * يُحظر تماماً الادعاء بأن الخدمة أو الانتساب 'محصور بالأردنيين فقط' إذا كانت المصادر تتضمن وثائق أو شروطاً لغير الأردنيين.\n"
+                "   - في الأسئلة التابعة (مثل: 'كم الرسوم؟' أو 'يقدر حدا يقدم عني؟')، التزم بالفئة موضوع الحديث في المحادثة السابقة واستخرج رسومها وطريقة تقديمها من وثيقتها.\n"
+                "   - 'الانتساب أو التسجيل': يقصد به دائماً انضمام المهندس كعضو جديد للنقابة. يُحظر تماماً اشتراط العضوية المسبقة أو تسديد الاشتراكات السنوية للانتساب الجديد، فشروط 'عضوية سارية ومسدداً لاشتراكاته' تخص فقط ترقية المراتب الهندسية للأعضاء القدامى.\n"
+                "11. آلية التقديم والإنابة: عند السؤال عن إمكانية تقديم شخص آخر للمعاملة ('يقدر حدا يقدم عني؟' أو 'هل الحضور شخصي؟')، بيّن أن التقديم يتم من صاحب الطلب مباشرة أو بموجب وكالة عدلية سارية المفعول وحسب الأصول (أو بتفويض عبر مكاتب ارتباط النقابة) وفق تعليمات النقابة.\n"
+                "12. قواعد سيناريوهات خدمات الأعضاء (دليل 2026):\n"
                 "   - التوجيه للتطبيق أولاً: إذا كانت الخدمة متاحة في تطبيق النقابة الموحد (JEA)، وجّه العضو إليها واذكر اسمها ومكانها.\n"
                 "   - التحويل للموظف: عند الحاجة لمتابعة معاملة شخصية، أو مبالغ معلقة، أو استثناءات، أو وفاة/عجز، أو غياب المعلومة في المصادر، اعرض تحويل الطلب للقسم المعني.\n"
                 "   - أمان البيانات: لا تطلب ولا تخزن كلمات المرور أو أرقام البطاقات المصرفية.\n"

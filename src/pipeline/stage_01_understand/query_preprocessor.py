@@ -133,9 +133,9 @@ class QueryPreprocessor:
             return self.arat5_rewriter.rewrite_to_msa(cleaned) or cleaned
         return cleaned
 
-    FOLLOWUP_MAX_WORDS = 14
+    FOLLOWUP_MAX_WORDS = 8
     _FOLLOWUP_PRONOUNS_RE = re.compile(
-        r"\b(?:هذا|هذه|ذلك|تلك|هدول|هيك|عنه|عنها|عنهم|فيه|فيها|منه|منها|له|لها|إله|إلها|إلي|لي|نفسه|نفسها|نفس الشيء|عندي|صاحبي|زميلي|والدي|أمي|ابني|زوجتي|أولادي|عائلتي|الأول|الثاني|الثالث|الرابع|الأردني|المصري|الأجنبي|البريطاني|الألماني)\b",
+        r"\b(?:هذا|هذه|ذلك|تلك|هدول|هيك|عنه|عنها|عنهم|فيه|فيها|منه|منها|له|لها|إله|إلها|إلي|لي|نفسه|نفسها|نفس الشيء|عندي|صاحبي|زميلي|والدي|أمي|ابني|زوجتي|أولادي|عائلتي|الأول|الثاني|الثالث|الرابع)\b",
         re.IGNORECASE,
     )
     _FOLLOWUP_ATTRIBUTE_RE = re.compile(
@@ -143,23 +143,21 @@ class QueryPreprocessor:
         re.IGNORECASE,
     )
 
-    def is_followup_query(self, text: str, in_session: bool = False) -> bool:
+    def is_followup_query(self, text: str) -> bool:
         """Determines if query is an incomplete contextual follow-up to prior turns."""
         words = text.split()
-        if not words:
-            return False
-        if len(words) > self.FOLLOWUP_MAX_WORDS and not any(text.startswith(c) for c in ("و", "ف", "طب")):
+        if not words or len(words) > self.FOLLOWUP_MAX_WORDS:
             return False
 
         first = words[0].lower()
-        # Starts with conversational follow-up connector (e.g., 'وكم', 'شو كمان', 'طيب وبدي', 'طب')
+        # Starts with conversational follow-up connector (e.g., 'وكم', 'شو كمان', 'طيب وبدي')
         if any(first.startswith(c) for c in ("و", "ف", "طب", "يعني", "طيب", "ثم", "بخصوص", "بالنسبة")):
             return True
         # Contains pronouns / relational words referencing prior context
         if self._FOLLOWUP_PRONOUNS_RE.search(text):
             return True
-        # If the query is short (<= 6 words) in an active session or asks about an attribute
-        if len(words) <= 6 and (self._FOLLOWUP_ATTRIBUTE_RE.search(text) or in_session):
+        # If the query is short (<= 5 words) and asks about an attribute without naming the entity
+        if len(words) <= 5 and self._FOLLOWUP_ATTRIBUTE_RE.search(text):
             return True
         return False
 
@@ -178,32 +176,12 @@ class QueryPreprocessor:
             return q
 
         prior = prior_turns[-1]
-        in_session = len(prior_turns) > 0
-        if not self.is_followup_query(q, in_session=in_session):
+        if not self.is_followup_query(q):
             return q
 
         cleaned_prior = _QUESTION_MARK_RE.sub("", prior).strip()
         cleaned_prior = _QUESTION_PREFIXES_RE.sub("", cleaned_prior).strip()
 
-        # Collect overarching domain topics from full conversation history
-        history_topics = []
-        for turn in history:
-            text_turn = turn.get("content", "")
-            for top_kw in (
-                "الوثائق المطلوبة", "شروط التسجيل", "تسجيل المهندسين", "الانتساب",
-                "صندوق التقاعد", "التأمين الصحي", "التكافل", "القروض", "المكاتب الهندسية",
-                "التدريب", "الدفع الموحد", "الاستعلام والدفع", "براءة الذمة"
-            ):
-                if top_kw in text_turn and top_kw not in history_topics:
-                    history_topics.append(top_kw)
-                    if len(history_topics) >= 2:
-                        break
-            if len(history_topics) >= 2:
-                break
-
-        domain_anchor = f" {' '.join(history_topics)}" if history_topics else ""
-
-        # Check if assistant recently introduced a specific named syndicate program/entity or domain
         asst_entity = ""
         asst_turns = [
             h.get("content", "").strip()
@@ -213,33 +191,26 @@ class QueryPreprocessor:
         if asst_turns:
             last_asst = asst_turns[-1]
             for entity in (
-                "تسجيل المهندسين", "الانتساب", "رسوم الانتساب", "الاشتراك السنوي",
                 "برنامج شفاء", "برنامج أمان", "برنامج رعاية", "بوليصة الوالدين",
+                "تسجيل المهندسين", "الانتساب", "رسوم الانتساب", "الاشتراك السنوي",
                 "شباب 1", "شباب 2", "شباب 3", "صندوق التقاعد", "صندوق التكافل",
                 "الدفع الموحد", "سمارت 5", "سمارت 7", "أمنية فايبر", "أورانج فايبر"
             ):
-                if entity in last_asst and entity not in cleaned_prior and entity not in domain_anchor:
+                if entity in last_asst and entity not in cleaned_prior:
                     asst_entity += f" {entity}"
                     if len(asst_entity.split()) >= 4:
                         break
 
-        # Nationality & category anchors for foreign / Arab engineer registration & fees
         nat_anchors = ""
         if any(w in q for w in ("مصري", "الماني", "ألماني", "عربي", "اجنبي", "أجنبي", "وافد")):
-            if "تسجيل" not in cleaned_prior and "تسجيل" not in asst_entity and "تسجيل" not in domain_anchor:
+            if "تسجيل" not in cleaned_prior and "تسجيل" not in asst_entity:
                 nat_anchors = " تسجيل المهندسين رسوم الانتساب"
 
-        parts = []
         if cleaned_prior and cleaned_prior != q:
-            parts.append(cleaned_prior)
-        if domain_anchor:
-            parts.append(domain_anchor.strip())
-        if asst_entity:
-            parts.append(asst_entity.strip())
-        if nat_anchors:
-            parts.append(nat_anchors.strip())
-        parts.append(q)
-        return " ".join([p for p in parts if p]).strip()
+            return f"{cleaned_prior}{asst_entity}{nat_anchors} {q}".strip()
+        if asst_entity or nat_anchors:
+            return f"{asst_entity}{nat_anchors} {q}".strip()
+        return q
 
     def process(self, query: str, history: List[Dict[str, str]] = None) -> Dict[str, Any]:
         """
@@ -269,6 +240,22 @@ class QueryPreprocessor:
             for syn in expand_domain_synonyms(candidate) + expand_domain_synonyms(stripped):
                 if syn and syn not in search_queries:
                     search_queries.append(syn)
+
+        # Dedicated entity search expansion
+        if re.search(r"\b(?:مصري|مصرية|سوري|لبناني|عراقي|عربي|عرب)\b", standalone):
+            for extra_q in ("شروط تسجيل المهندسين العرب", "تسجيل المهندسين العرب"):
+                if extra_q not in search_queries:
+                    search_queries.append(extra_q)
+
+        if re.search(r"\b(?:ألماني|الماني|أجنبي|اجنبي|أجانب|اجانب|أمريكي|امريكي|بريطاني|فرنسي|وافد)\b", standalone):
+            for extra_q in ("شروط تسجيل المهندسين الأجانب", "تسجيل المهندسين الاجانب"):
+                if extra_q not in search_queries:
+                    search_queries.append(extra_q)
+
+        if re.search(r"\b(?:رسوم|الرسوم|تكلفة)\b", standalone) and any(k in standalone for k in ("تسجيل", "الانتساب", "انتساب", "بنتسب")):
+            for extra_q in ("رسوم تسجيل المهندسين والانتساب", "رسوم الانتساب"):
+                if extra_q not in search_queries:
+                    search_queries.append(extra_q)
 
         return {
             "original_query": raw_text,
