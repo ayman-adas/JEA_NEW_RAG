@@ -50,15 +50,29 @@ def clean_formatting(text: str) -> str:
 
 def _normalize_source(s: Any) -> Dict[str, Any]:
     if isinstance(s, dict) and "snippet" in s:  # a citation card from the engine
-        return {**s, "text": s["snippet"]}
+        res = {**s, "text": s["snippet"], "content": s["snippet"]}
+        if "filename" not in res:
+            res["filename"] = s.get("file_name") or s.get("source_id") or ""
+        return res
     if isinstance(s, dict):
+        fn = s.get("file_name") or s.get("filename") or s.get("source_id") or ""
+        cid = s.get("chunk_id") or s.get("id") or s.get("source_id") or ""
+        title = s.get("doc_title") or s.get("title") or s.get("source_id") or "وثيقة نقابية"
+        text = s.get("chunk_text") or s.get("text") or s.get("content", "")
+        score = float(s.get("final_score") or s.get("score", 0))
         return {
-            "title": s.get("doc_title") or s.get("source_id") or s.get("title") or s.get("document", "وثيقة نقابية"),
-            "text": s.get("chunk_text") or s.get("text") or s.get("content", ""),
-            "score": s.get("score") or s.get("final_score", 0),
-            "final_score": s.get("final_score") or s.get("score", 0),
+            "id": cid,
+            "filename": fn,
+            "file_name": fn,
+            "title": title,
+            "text": text,
+            "content": text,
+            "score": score,
+            "final_score": score,
+            "section": s.get("section", ""),
+            "page": s.get("page", 0),
         }
-    return {"text": str(s), "title": "وثيقة نقابية"}
+    return {"text": str(s), "content": str(s), "title": "وثيقة نقابية", "filename": "", "id": ""}
 
 
 class KnowledgeRetriever:

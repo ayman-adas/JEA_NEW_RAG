@@ -143,21 +143,23 @@ class QueryPreprocessor:
         re.IGNORECASE,
     )
 
-    def is_followup_query(self, text: str) -> bool:
+    def is_followup_query(self, text: str, in_session: bool = False) -> bool:
         """Determines if query is an incomplete contextual follow-up to prior turns."""
         words = text.split()
-        if not words or len(words) > self.FOLLOWUP_MAX_WORDS:
+        if not words:
+            return False
+        if len(words) > self.FOLLOWUP_MAX_WORDS and not any(text.startswith(c) for c in ("و", "ف", "طب")):
             return False
 
         first = words[0].lower()
-        # Starts with conversational follow-up connector (e.g., 'وكم', 'شو كمان', 'طيب وبدي')
-        if any(first.startswith(c) for c in ("و", "ف", "طب", "يعني", "طيب", "ثم")):
+        # Starts with conversational follow-up connector (e.g., 'وكم', 'شو كمان', 'طيب وبدي', 'طب')
+        if any(first.startswith(c) for c in ("و", "ف", "طب", "يعني", "طيب", "ثم", "بخصوص", "بالنسبة")):
             return True
         # Contains pronouns / relational words referencing prior context
         if self._FOLLOWUP_PRONOUNS_RE.search(text):
             return True
-        # If the query is short (<= 5 words) and asks about an attribute without naming the entity
-        if len(words) <= 5 and self._FOLLOWUP_ATTRIBUTE_RE.search(text):
+        # If the query is short (<= 6 words) in an active session or asks about an attribute
+        if len(words) <= 6 and (self._FOLLOWUP_ATTRIBUTE_RE.search(text) or in_session):
             return True
         return False
 
@@ -176,11 +178,30 @@ class QueryPreprocessor:
             return q
 
         prior = prior_turns[-1]
-        if not self.is_followup_query(q):
+        in_session = len(prior_turns) > 0
+        if not self.is_followup_query(q, in_session=in_session):
             return q
 
         cleaned_prior = _QUESTION_MARK_RE.sub("", prior).strip()
         cleaned_prior = _QUESTION_PREFIXES_RE.sub("", cleaned_prior).strip()
+
+        # Collect overarching domain topics from full conversation history
+        history_topics = []
+        for turn in history:
+            text_turn = turn.get("content", "")
+            for top_kw in (
+                "الوثائق المطلوبة", "شروط التسجيل", "تسجيل المهندسين", "الانتساب",
+                "صندوق التقاعد", "التأمين الصحي", "التكافل", "القروض", "المكاتب الهندسية",
+                "التدريب", "الدفع الموحد", "الاستعلام والدفع", "براءة الذمة"
+            ):
+                if top_kw in text_turn and top_kw not in history_topics:
+                    history_topics.append(top_kw)
+                    if len(history_topics) >= 2:
+                        break
+            if len(history_topics) >= 2:
+                break
+
+        domain_anchor = f" {' '.join(history_topics)}" if history_topics else ""
 
         # Check if assistant recently introduced a specific named syndicate program/entity or domain
         asst_entity = ""
@@ -197,7 +218,7 @@ class QueryPreprocessor:
                 "شباب 1", "شباب 2", "شباب 3", "صندوق التقاعد", "صندوق التكافل",
                 "الدفع الموحد", "سمارت 5", "سمارت 7", "أمنية فايبر", "أورانج فايبر"
             ):
-                if entity in last_asst and entity not in cleaned_prior:
+                if entity in last_asst and entity not in cleaned_prior and entity not in domain_anchor:
                     asst_entity += f" {entity}"
                     if len(asst_entity.split()) >= 4:
                         break
@@ -205,14 +226,20 @@ class QueryPreprocessor:
         # Nationality & category anchors for foreign / Arab engineer registration & fees
         nat_anchors = ""
         if any(w in q for w in ("مصري", "الماني", "ألماني", "عربي", "اجنبي", "أجنبي", "وافد")):
-            if "تسجيل" not in cleaned_prior and "تسجيل" not in asst_entity:
+            if "تسجيل" not in cleaned_prior and "تسجيل" not in asst_entity and "تسجيل" not in domain_anchor:
                 nat_anchors = " تسجيل المهندسين رسوم الانتساب"
 
+        parts = []
         if cleaned_prior and cleaned_prior != q:
-            return f"{cleaned_prior}{asst_entity}{nat_anchors} {q}".strip()
-        if asst_entity or nat_anchors:
-            return f"{asst_entity}{nat_anchors} {q}".strip()
-        return q
+            parts.append(cleaned_prior)
+        if domain_anchor:
+            parts.append(domain_anchor.strip())
+        if asst_entity:
+            parts.append(asst_entity.strip())
+        if nat_anchors:
+            parts.append(nat_anchors.strip())
+        parts.append(q)
+        return " ".join([p for p in parts if p]).strip()
 
     def process(self, query: str, history: List[Dict[str, str]] = None) -> Dict[str, Any]:
         """
