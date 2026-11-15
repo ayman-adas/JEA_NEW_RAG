@@ -43,6 +43,10 @@ UNANSWERED_LOG_PATH = BASE_DIR / "data" / "logs" / "unanswered.jsonl"
 CACHE_SIMILARITY_THRESHOLD = float(os.getenv("CACHE_SIMILARITY_THRESHOLD", "0.90"))
 CACHE_MAX_ENTRIES = int(os.getenv("CACHE_MAX_ENTRIES", "1000"))
 
+# Session Management Settings
+SESSION_MAX_TURNS = int(os.getenv("SESSION_MAX_TURNS", "10"))
+SESSION_TTL_HOURS = int(os.getenv("SESSION_TTL_HOURS", "48"))
+
 # Moderation & Outbound Alert Webhook Settings
 ENABLE_MODERATION_ALERTS = os.getenv("ENABLE_MODERATION_ALERTS", "true").lower() in ("1", "true", "yes")
 MODERATION_WEBHOOK_URL = os.getenv("MODERATION_WEBHOOK_URL", "")
@@ -303,6 +307,14 @@ CRON_EXTERNAL_SYNC_INTERVAL_SEC = int(os.getenv("CRON_EXTERNAL_SYNC_INTERVAL_SEC
 JEA_API_BASE_URL = (os.getenv("JEA_API_BASE_URL") or os.getenv("API_JEA_INTERNAL_BASE_URL") or "http://188.247.92.205:2233").rstrip("/")
 JEA_API_TOKEN = os.getenv("JEA_API_TOKEN") or os.getenv("API_JEA_INTERNAL_TOKEN") or "F2D544A52558B6BAC62C313FCCE48"
 JEA_CLIENT_SECURITY = os.getenv("JEA_CLIENT_SECURITY") or os.getenv("API_JEA_CLIENT_SECURITY") or "audio/L24"
+
+# ─── JEA Official Contact Information & Portal Links (Configurable via .env) ──
+JEA_PORTAL_URL = os.getenv("JEA_PORTAL_URL", "https://www.jeagate.org")
+JEA_GENERAL_PHONE = os.getenv("JEA_GENERAL_PHONE", "065000900")
+JEA_OFFICES_EXT = os.getenv("JEA_OFFICES_EXT", "923")
+JEA_HEALTH_EXT = os.getenv("JEA_HEALTH_EXT", "905 / 906 / 100")
+JEA_RETIREMENT_EXT = os.getenv("JEA_RETIREMENT_EXT", "100")
+JEA_SUBSCRIBERS_EXT = os.getenv("JEA_SUBSCRIBERS_EXT", "100")
 
 
 

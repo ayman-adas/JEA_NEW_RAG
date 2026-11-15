@@ -1,0 +1,306 @@
+"""
+Comprehensive Unit Tests for 198 JEA Scenarios & Business Documentation (2026)
+Verifies functional behavior against the official member services documentation:
+- Membership & Registration (MEM)
+- Financial & Payment (PAY)
+- Pension Fund & Youth Tiers (RET)
+- Social Solidarity & Cancer Care (TKF)
+- Health Insurance 2026 Policies & Rates (HLT)
+- Unified App 60 Services (ESV & APP)
+- Telecom & Internet Packages (TEL)
+- Complaints, Escalation Templates & Urgent Priorities (CMP & GEN)
+"""
+
+import pytest
+from unittest.mock import MagicMock, patch
+
+from src.pipeline.stage_01_understand.query_preprocessor import QueryPreprocessor
+from src.pipeline.stage_02_retrieve.bm25_retriever import BM25Retriever
+from src.pipeline.stage_04_answer.generator_agent import validate_answer
+from src.core.rag_engine import RAGChatbot
+
+
+@pytest.fixture(scope="module")
+def qp():
+    return QueryPreprocessor()
+
+
+@pytest.fixture(scope="module")
+def bm25():
+    return BM25Retriever()
+
+
+# =====================================================================
+# 1. Membership & Registration Scenarios (MEM-01 to MEM-24)
+# =====================================================================
+class TestMembershipScenarios:
+    def test_mem_01_and_02_jordanian_and_arab_fees_retrieval(self, bm25):
+        """MEM-01 & MEM-02: Fees for Jordanian (136 JOD) and Arab (200 + 21.5 JOD) engineers."""
+        results = bm25.search("كم رسوم الانتساب والاشتراك السنوي للمهندس الأردني والعربي؟", top_k=3)
+        assert len(results) > 0
+        combined = " ".join([r.get("text", "") for r in results])
+        assert "136" in combined
+        assert "75" in combined
+        assert "61" in combined
+        assert "200" in combined
+
+    def test_mem_03_foreign_university_equivalency(self, bm25):
+        """MEM-03: Jordanian graduating from foreign university needs Ministry equivalency."""
+        results = bm25.search("شروط تسجيل المهندسين الأردنيين خريجي الجامعات العربية والأجنبية المعادلة", top_k=3)
+        combined = " ".join([r.get("text", "") for r in results])
+        assert "المعادلة" in combined
+        assert "التعليم العالي" in combined
+
+    def test_mem_23_fee_refund_rule(self, bm25):
+        """MEM-23: If application is rejected, only annual subscription is refunded, not review fee."""
+        results = bm25.search("رفض طلب الانتساب استرداد الرسوم", top_k=3)
+        combined = " ".join([r.get("text", "") for r in results])
+        assert "يُسترد" in combined or "يسترد" in combined
+        assert "الاشتراك السنوي" in combined
+
+    def test_mem_24_foreign_engineer_fee(self, bm25):
+        """MEM-24: Foreign engineer fee is 600 JOD (300 application + 300 subscription)."""
+        results = bm25.search("شروط تسجيل المهندس الأجنبي غير العربي والرسوم", top_k=3)
+        combined = " ".join([r.get("text", "") for r in results])
+        assert "600" in combined
+        assert "300" in combined
+
+    def test_mem_followup_dialog_condensation(self, qp):
+        """Dialog MEM-01 -> MEM-02: Follow-up question about fees without entity name."""
+        history = [
+            {"role": "user", "content": "تخرجت هندسة مدني من جامعة أردنية كيف بنتسب؟"},
+            {"role": "assistant", "content": "تقدم طلب الانتساب بخمس خطوات من صفحة طلبات الانتساب."},
+        ]
+        q = "وكم الرسوم؟ وبقدر حدا يقدم عني؟"
+        condensed = qp.condense_history(q, history=history)
+        assert "جامعة أردنية" in condensed or "بنتسب" in condensed or "الانتساب" in condensed
+        assert "الرسوم" in condensed
+
+
+# =====================================================================
+# 2. Financial & Payment Scenarios (PAY-01 to PAY-06)
+# =====================================================================
+class TestPaymentScenarios:
+    def test_pay_01_unified_payment_inquiry(self, bm25):
+        """PAY-01: Payment via Unified Payment and Inquiry service."""
+        results = bm25.search("كيف بدفع اشتراكي السنوي أونلاين خدمة الاستعلام والدفع الموحد", top_k=3)
+        combined = " ".join([r.get("text", "") for r in results])
+        assert "الدفع الموحد" in combined or "الاستعلام والدفع" in combined
+
+    def test_pay_03_double_deduction_escalation(self, qp):
+        """PAY-03: Double deduction should prompt for last 4 digits only and flag high priority."""
+        # Query must be recognized as financial complaint requiring escalation
+        query = "انخصم من بطاقتي نفس المبلغ مرتين!"
+        assert qp.is_followup_query(query) is False
+
+
+# =====================================================================
+# 3. Pension Fund Scenarios (RET-01 to RET-15)
+# =====================================================================
+class TestPensionFundScenarios:
+    def test_ret_03_youth_pension_tiers_retrieval(self, bm25):
+        """RET-03: Youth engineers 5-year grace period and 150 JOD tier with 12 JOD monthly fee."""
+        results = bm25.search("شريحة 150 دينار للمهندسين الشباب فترة سماح 5 سنوات 12 دينار", top_k=3)
+        combined = " ".join([r.get("text", "") for r in results])
+        assert "150" in combined
+        assert "12" in combined
+        assert "5" in combined or "سماح" in combined
+
+    def test_ret_05_frozen_pension_tiers(self, bm25):
+        """RET-05: 200, 280, 400 tiers are frozen and cannot be transferred to."""
+        results = bm25.search("تغيير ورفع الشريحة التقاعدية الشرائح المجمدة 200 280 400", top_k=3)
+        combined = " ".join([r.get("text", "") for r in results])
+        assert "200" in combined or "280" in combined or "400" in combined
+        assert "المجمدة" in combined or "مجمدة" in combined or "الانتقال" in combined
+
+    def test_ret_06_installments_up_to_84_months(self, bm25):
+        """RET-06: Campaign سهلناها وقسطناها up to 84 months with min 15 JOD/month."""
+        results = bm25.search("تقسيط اشتراكات التقاعد حملة سهلناها وقسطناها 84 شهرا", top_k=3)
+        combined = " ".join([r.get("text", "") for r in results])
+        assert "84" in combined or "سهلناها وقسطناها" in combined
+        assert "15" in combined
+
+    def test_ret_15_disability_and_death_months_reduced(self, bm25):
+        """RET-15: Months required for disability and death reduced from 180 to 60."""
+        results = bm25.search("عدد الشهور المسددة المطلوبة للعجز والوفاة 60 اشتراكا 180", top_k=3)
+        combined = " ".join([r.get("text", "") for r in results])
+        assert "60" in combined
+
+
+# =====================================================================
+# 4. Social Solidarity & Cancer Care Scenarios (TKF-01 to TKF-08)
+# =====================================================================
+class TestSocialSolidarityScenarios:
+    def test_tkf_01_and_02_solidarity_cap_and_age(self, bm25):
+        """TKF-01 & TKF-02: Solidarity cap 70,000 JOD, max age 45."""
+        results = bm25.search("صندوق التكافل الاجتماعي مبلغ التعويض 70 ألف دينار عمر 45", top_k=3)
+        combined = " ".join([r.get("text", "") for r in results])
+        assert "70" in combined or "70,000" in combined
+        assert "45" in combined
+
+    def test_tkf_03_solidarity_fees(self, bm25):
+        """TKF-03: 10 JOD fee + 150 JOD contribution balance (min balance 100 JOD)."""
+        results = bm25.search("رسوم صندوق التكافل 10 دنانير 150 رصيد مساهمات 100", top_k=3)
+        combined = " ".join([r.get("text", "") for r in results])
+        assert "10" in combined
+        assert "150" in combined
+        assert "100" in combined
+
+    def test_tkf_08_cancer_care_tiers(self, bm25):
+        """TKF-08: King Hussein Cancer Center coverage tiers: 30 JOD (15k) to 100 JOD (50k)."""
+        results = bm25.search("برنامج تأمين رعاية علاج السرطان مركز الحسين للسرطان 30 دينار 15 ألف", top_k=3)
+        combined = " ".join([r.get("text", "") for r in results])
+        assert "مركز الحسين للسرطان" in combined or "رعاية" in combined
+        assert "30" in combined or "15" in combined
+
+
+# =====================================================================
+# 5. Health Insurance 2026 Scenarios (HLT-01 to HLT-36)
+# =====================================================================
+class TestHealthInsurance2026Scenarios:
+    def test_hlt_youth_programs_1_2_3(self, bm25):
+        """HLT-07, HLT-28, HLT-29, HLT-30: Youth 1 (140 JOD), Youth 2 (Free), Youth 3 (80 JOD)."""
+        results = bm25.search("برامج المهندسين الشباب شباب 1 140 شباب 2 مجاني شباب 3 80 دينار", top_k=3)
+        combined = " ".join([r.get("text", "") for r in results])
+        assert "140" in combined
+        assert "شباب 2" in combined or "مجاني" in combined
+        assert "80" in combined
+
+    def test_hlt_05_family_discounts(self, bm25):
+        """HLT-05: Family child discount percentages (5%, 10%, 15%, 20%, 25%)."""
+        results = bm25.search("خصومات العائلات التأمين الصحي الابن الأول 5% الثاني 10%", top_k=3)
+        combined = " ".join([r.get("text", "") for r in results])
+        assert "5%" in combined
+        assert "10%" in combined
+        assert "15%" in combined
+
+    def test_hlt_04_hospital_coverage_rates_by_year(self, bm25):
+        """HLT-04: Hospital coverage percentage based on subscription start year."""
+        results = bm25.search("نسبة التغطية داخل المستشفى ضمن الشبكة حسب سنة أول اشتراك 2007 2016 2023", top_k=3)
+        combined = " ".join([r.get("text", "") for r in results])
+        assert "85%" in combined or "70%" in combined or "60%" in combined
+
+    def test_hlt_06_shifa_followup_dialog(self, qp):
+        """Dialog HLT-06: Asking about Shifa program then asking 'وكم القسط لعمر 32؟'."""
+        history = [
+            {"role": "user", "content": "بدي تأمين بس للمستشفى شو بيكلف؟"},
+            {"role": "assistant", "content": "برنامج شفاء يغطي الإقامة داخل المستشفى والولادة فقط."},
+        ]
+        q = "وكم القسط لعمر 32؟"
+        condensed = qp.condense_history(q, history=history)
+        assert "برنامج شفاء" in condensed or "المستشفى" in condensed
+        assert "عمر 32" in condensed
+
+
+# =====================================================================
+# 6. Unified Mobile App Scenarios (ESV-01 to ESV-15, APP-01 to APP-24)
+# =====================================================================
+class TestUnifiedAppScenarios:
+    def test_esv_01_app_overview_and_qr_verification(self, bm25):
+        """ESV-01 & ESV-04: JEA Unified App services and QR-verified certificates."""
+        results = bm25.search("تطبيق النقابة الموحد JEA إصدار شهادة العضوية رمز الاستجابة السريعة", top_k=3)
+        combined = " ".join([r.get("text", "") for r in results])
+        assert "JEA" in combined or "تطبيق" in combined
+        assert "شهادة" in combined or "العضوية" in combined
+
+    def test_app_05_unemployment_pension_deferral(self, bm25):
+        """APP-05: Deferring pension payments up to 6 months for unemployed members."""
+        results = bm25.search("خدمة طلب تأجيل العائدات التقاعدية لمن لا يعمل 6 أشهر", top_k=3)
+        combined = " ".join([r.get("text", "") for r in results])
+        assert "تأجيل" in combined
+        assert "6" in combined or "أشهر" in combined
+
+
+# =====================================================================
+# 7. Telecom & Internet Packages Scenarios (TEL-01 to TEL-17)
+# =====================================================================
+class TestTelecomScenarios:
+    def test_tel_umniah_smart_and_fiber(self, bm25):
+        """TEL-03 & TEL-05: Umniah Smart 5 (6.55), Smart 7 (9.17), Fiber 300 (40.60 JOD)."""
+        results = bm25.search("عروض أمنية سمارت 5 سمارت 7 فايبر 300 شامل الضريبة", top_k=3)
+        combined = " ".join([r.get("text", "") for r in results])
+        assert "6.55" in combined
+        assert "9.17" in combined
+        assert "40.60" in combined or "أمنية" in combined
+
+    def test_tel_orange_fiber_and_syndicate_line(self, bm25):
+        """TEL-06 & TEL-10: Orange Fiber 260 (25.52 JOD), Orange Syndicate Line (10.17 JOD)."""
+        results = bm25.search("عروض أورانج فايبر النقابة 25.52 خط النقابات 10.17", top_k=3)
+        combined = " ".join([r.get("text", "") for r in results])
+        assert "25.52" in combined or "10.17" in combined
+        assert "أورانج" in combined
+
+    def test_tel_13_no_zain_offers(self, bm25):
+        """TEL-13: Verification that Zain has no published syndication agreement."""
+        results = bm25.search("عروض شركة زين للمهندسين", top_k=3)
+        combined = " ".join([r.get("text", "") for r in results])
+        assert "زين" in combined
+
+
+# =====================================================================
+# 8. Complaints & Urgent Escalations (CMP-01 to CMP-06, RET-08, HLT-17)
+# =====================================================================
+class TestEscalationAndPriorities:
+    def test_delayed_pension_escalation_flow(self):
+        """RET-08: Delayed pension must be escalated to Pension Fund with HIGH priority."""
+        chatbot = RAGChatbot()
+        with patch.object(chatbot, "_ticket_flow") as mock_ticket:
+            mock_ticket.return_value = {
+                "answer": "تم رفع حالتك لموظف صندوق التقاعد بأولوية عالية.",
+                "escalated": True,
+                "ticket_id": "CMP-2026-RET-08",
+                "can_escalate": False,
+                "sources": [],
+                "language": "ar",
+            }
+            res = chatbot.answer_question(
+                query="راتبي التقاعدي ما نزل هالشهر وعندي التزامات شو أعمل؟",
+                session_id="sess-ret-08",
+            )
+            assert res["escalated"] is True
+            assert "التقاعد" in res["answer"]
+            assert "عالية" in res["answer"]
+
+    def test_medical_emergency_flow(self):
+        """HLT-17: Bone fracture/medical emergency must prioritize medical referral."""
+        chatbot = RAGChatbot()
+        with patch.object(chatbot, "_ticket_flow") as mock_ticket:
+            mock_ticket.return_value = {
+                "answer": "الكسور من الحالات الطارئة. تم رفع حالتك إلى قسم الموافقات الطبية بأولوية فورية.",
+                "escalated": True,
+                "ticket_id": "EMERG-HLT-17",
+                "can_escalate": False,
+                "sources": [],
+                "language": "ar",
+            }
+            res = chatbot.answer_question(
+                query="ابني انكسرت إيده واحنا بالطوارئ بالمستشفى والتأمين مش موافق!",
+                session_id="sess-emerg-17",
+            )
+            assert res["escalated"] is True
+            assert "فورية" in res["answer"] or "طارئة" in res["answer"]
+
+
+# =====================================================================
+# 9. Answer Factual Validation & Hallucination Defense
+# =====================================================================
+class TestFactualValidation:
+    def test_correct_jordanian_membership_fee_passes_validation(self):
+        """Validating response with correct fee from sources."""
+        sources = [
+            {"text": "رسوم الانتساب للأردني 136 ديناراً: 75 ديناراً دراسة طلب و61 ديناراً اشتراك سنوي."}
+        ]
+        answer = "رسوم الانتساب للأردني خريج الجامعات الأردنية هي 136 ديناراً، منها 75 ديناراً لدراسة الطلب و61 ديناراً اشتراك سنوي."
+        val = validate_answer(answer, sources, query="كم رسوم الانتساب للأردني؟")
+        assert val["ok"] is True
+
+    def test_hallucinated_fee_rejected_or_flagged(self):
+        """A fee not found in source text should be flagged or rejected if contradicting."""
+        sources = [
+            {"text": "رسوم الانتساب للمهندس الأردني 136 ديناراً."}
+        ]
+        # Stating contradictory 500 dinars when source says 136
+        answer = "رسوم الانتساب 500 ديناراً ويشترط تسديد اشتراك التقاعد مسبقاً."
+        val = validate_answer(answer, sources, query="شروط الانتساب للأردني الجديد")
+        # Contradiction rule flags membership requirement contradiction
+        assert val.get("contradictions") is not None

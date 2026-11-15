@@ -11,8 +11,12 @@ echo   Eng-Guild Chatbot - Starting Server
 echo ============================================
 echo.
 
-if not exist "venv\Scripts\python.exe" (
-    echo [ERROR] venv not found. Run SETUP.bat first.
+set "PY_BIN="
+if exist ".venv\Scripts\python.exe" set "PY_BIN=.venv\Scripts\python.exe"
+if exist "venv\Scripts\python.exe" set "PY_BIN=venv\Scripts\python.exe"
+
+if "%PY_BIN%"=="" (
+    echo [ERROR] Virtual environment (.venv or venv) not found. Run SETUP.bat first.
     pause
     exit /b 1
 )
@@ -34,7 +38,7 @@ echo.
 rem Open the browser automatically once the server has had time to boot.
 start "" powershell -NoProfile -WindowStyle Hidden -Command "Start-Sleep -Seconds 12; Start-Process 'http://localhost:8000'"
 
-"venv\Scripts\python.exe" main.py serve --port 8000
+"%PY_BIN%" main.py serve --port 8000
 
 echo.
 echo Server stopped.

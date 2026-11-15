@@ -162,7 +162,9 @@ class PriorityReranker:
                     title = cand.get("doc_title") or ""
                     pairs.append([query, f"{title}\n{doc_str}".strip()])
 
-                raw_scores = self.reranker_model.compute_score(pairs, normalize=True)
+                raw_scores = self.reranker_model.compute_score(
+                    pairs, normalize=True, batch_size=8, max_length=512
+                )
                 if isinstance(raw_scores, (float, int)):
                     raw_scores = [float(raw_scores)]
 

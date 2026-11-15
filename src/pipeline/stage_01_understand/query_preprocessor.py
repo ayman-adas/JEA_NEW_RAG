@@ -133,17 +133,36 @@ class QueryPreprocessor:
             return self.arat5_rewriter.rewrite_to_msa(cleaned) or cleaned
         return cleaned
 
-    # A follow-up like "وقديش بتكلف؟" is short and names no guild topic by itself.
-    FOLLOWUP_MAX_WORDS = 5
+    FOLLOWUP_MAX_WORDS = 14
+    _FOLLOWUP_PRONOUNS_RE = re.compile(
+        r"\b(?:هذا|هذه|ذلك|تلك|هدول|هيك|عنه|عنها|عنهم|فيه|فيها|منه|منها|له|لها|إله|إلها|إلي|لي|نفسه|نفسها|نفس الشيء|عندي|صاحبي|زميلي|والدي|أمي|ابني|زوجتي|أولادي|عائلتي|الأول|الثاني|الثالث|الرابع|الأردني|المصري|الأجنبي|البريطاني|الألماني)\b",
+        re.IGNORECASE,
+    )
+    _FOLLOWUP_ATTRIBUTE_RE = re.compile(
+        r"\b(?:رسوم|الرسوم|أوراق|الأوراق|وثائق|الوثائق|شروط|الشروط|سقف|السقف|سقوف|تكلفة|التكلفة|قسط|القسط|أقساط|الأقساط|مدة|المدة|موعد|الموعد|تغطية|التغطية|نسبة|النسبة|درجة|الدرجة|فترة|الفترة|فترات|استثناءات|الاستثناءات|خصم|الخصم|خصومات|تأجيل|تقسيط|إعفاء|إجراءات|طريقة|بدل فاقد)\b",
+        re.IGNORECASE,
+    )
+
+    def is_followup_query(self, text: str) -> bool:
+        """Determines if query is an incomplete contextual follow-up to prior turns."""
+        words = text.split()
+        if not words or len(words) > self.FOLLOWUP_MAX_WORDS:
+            return False
+
+        first = words[0].lower()
+        # Starts with conversational follow-up connector (e.g., 'وكم', 'شو كمان', 'طيب وبدي')
+        if any(first.startswith(c) for c in ("و", "ف", "طب", "يعني", "طيب", "ثم")):
+            return True
+        # Contains pronouns / relational words referencing prior context
+        if self._FOLLOWUP_PRONOUNS_RE.search(text):
+            return True
+        # If the query is short (<= 5 words) and asks about an attribute without naming the entity
+        if len(words) <= 5 and self._FOLLOWUP_ATTRIBUTE_RE.search(text):
+            return True
+        return False
 
     def condense_history(self, query: str, history: List[Dict[str, str]] = None) -> str:
-        """Make a short follow-up question self-contained.
-
-        Simple rule, no model: when the question is short and mentions no guild
-        topic of its own, prepend the previous user question. Otherwise it is
-        already a standalone question and is returned unchanged. The caller also
-        searches the original wording, so a wrong guess cannot hide an answer.
-        """
+        """Make a follow-up question self-contained using prior conversation context."""
         q = (query or "").strip()
         if not history or not q:
             return q
@@ -156,12 +175,34 @@ class QueryPreprocessor:
         if not prior_turns:
             return q
 
-        if len(q.split()) > self.FOLLOWUP_MAX_WORDS:
-            return q
-        if self.classify_intent(q)["intents"] != ["GENERAL"]:
-            return q
         prior = prior_turns[-1]
-        return q if prior == q else f"{prior} {q}"
+        if not self.is_followup_query(q):
+            return q
+
+        cleaned_prior = _QUESTION_MARK_RE.sub("", prior).strip()
+        cleaned_prior = _QUESTION_PREFIXES_RE.sub("", cleaned_prior).strip()
+
+        # Check if assistant recently introduced a specific named syndicate program/entity
+        asst_entity = ""
+        asst_turns = [
+            h.get("content", "").strip()
+            for h in history
+            if isinstance(h, dict) and h.get("role") in ("assistant", "bot") and h.get("content")
+        ]
+        if asst_turns:
+            last_asst = asst_turns[-1]
+            for entity in (
+                "برنامج شفاء", "برنامج أمان", "برنامج رعاية", "بوليصة الوالدين",
+                "شباب 1", "شباب 2", "شباب 3", "صندوق التقاعد", "صندوق التكافل",
+                "الدفع الموحد", "سمارت 5", "سمارت 7", "أمنية فايبر", "أورانج فايبر"
+            ):
+                if entity in last_asst and entity not in cleaned_prior:
+                    asst_entity = f" {entity}"
+                    break
+
+        if cleaned_prior and cleaned_prior != q:
+            return f"{cleaned_prior}{asst_entity} {q}"
+        return q
 
     def process(self, query: str, history: List[Dict[str, str]] = None) -> Dict[str, Any]:
         """

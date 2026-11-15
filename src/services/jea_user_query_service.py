@@ -21,6 +21,11 @@ from src.config import (
     JEA_API_BASE_URL,
     JEA_API_TOKEN,
     JEA_CLIENT_SECURITY,
+    JEA_GENERAL_PHONE,
+    JEA_HEALTH_EXT,
+    JEA_PORTAL_URL,
+    JEA_RETIREMENT_EXT,
+    JEA_SUBSCRIBERS_EXT,
 )
 
 logger = logging.getLogger("jea_user_query_service")
@@ -67,9 +72,9 @@ class JeaUserQueryService:
         token: str = JEA_API_TOKEN,
         client_security: str = JEA_CLIENT_SECURITY,
     ):
-        self.base_url = (base_url or "http://188.247.92.205:2233").rstrip("/")
-        self.token = token or "F2D544A52558B6BAC62C313FCCE48"
-        self.client_security = client_security or "audio/L24"
+        self.base_url = (base_url or JEA_API_BASE_URL).rstrip("/")
+        self.token = token or JEA_API_TOKEN
+        self.client_security = client_security or JEA_CLIENT_SECURITY
 
         self.session = requests.Session()
         retries = Retry(total=2, backoff_factor=0.5, status_forcelist=[502, 503, 504])
@@ -344,7 +349,7 @@ class JeaUserQueryService:
             "",
             "**للدفع الإلكتروني أو الاستفسار:**",
             "- الدفع عبر إي فواتيركم (eFAWATEERcom) - نقابة المهندسين الأردنيين.",
-            "- هاتف دائرة المشتركين والتحصيل: `065000900` فرعي `100`.",
+            f"- هاتف دائرة المشتركين والتحصيل: `{JEA_GENERAL_PHONE}` فرعي `{JEA_SUBSCRIBERS_EXT}`.",
         ])
 
         return "\n".join(lines)
@@ -365,7 +370,7 @@ class JeaUserQueryService:
                 f"### 🏥 بطاقة التأمين الصحي (رقم: {eng_key})\n\n"
                 f"لم يتم العثور على بطاقات تأمين صحي نشطة مسجلة للرقم الهندسي ({eng_key}).\n\n"
                 "**للاشتراك أو تجديد التأمين الصحي:**\n"
-                "- التواصل مع دائرة التأمين الصحي: `065000900` فرعي `905`."
+                f"- التواصل مع دائرة التأمين الصحي: `{JEA_GENERAL_PHONE}` فرعي `{JEA_HEALTH_EXT}`."
             )
 
         c0 = cards[0]
@@ -395,7 +400,7 @@ class JeaUserQueryService:
             "",
             "**تعليمات الاستخدام:**",
             "- إبراز البطاقة الإلكترونية أو بطاقة الأحوال لدى المستشفيات والمراكز الطبية المعتمدة.",
-            "- للاستفسار أو الموافقات الطبية الطارئة: `065000900` فرعي `906`.",
+            f"- للاستفسار أو الموافقات الطبية الطارئة: `{JEA_GENERAL_PHONE}` فرعي `{JEA_HEALTH_EXT}`.",
         ])
         return "\n".join(lines)
 
@@ -413,7 +418,7 @@ class JeaUserQueryService:
             return (
                 f"### 🏛️ كشف مسددات صندوق التقاعد (رقم: {eng_key})\n\n"
                 f"لم يتم العثور على حركات تقاعد مسجلة لهذا الرقم ({eng_key}).\n"
-                "- هاتف دائرة التقاعد: `065000900` فرعي `100`."
+                f"- هاتف دائرة التقاعد: `{JEA_GENERAL_PHONE}` فرعي `{JEA_RETIREMENT_EXT}`."
             )
 
         name = data.get("A_ENG_NAME") or data.get("ENG_NAME") or "الزميل المهندس"
@@ -554,7 +559,7 @@ class JeaUserQueryService:
             )
             err_msg = (
                 f"تعذر استرداد البيانات من أنظمة النقابة حالياً للرقم ({eng_key}).\n\n"
-                "يرجى التأكد من صحة الرقم الهندسي أو المحاولة لاحقاً، أو التواصل مباشرة مع هاتف النقابة: `065000900`."
+                f"يرجى التأكد من صحة الرقم الهندسي أو المحاولة لاحقاً، أو التواصل مباشرة مع هاتف النقابة: `{JEA_GENERAL_PHONE}`."
             )
             return {
                 "answer": err_msg,

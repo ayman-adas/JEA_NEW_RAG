@@ -1,9 +1,11 @@
+import json
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict
 
 from src.api.dependencies import verify_user_key
+from src.cache_db.session_manager import get_session_manager
 from src.config import MAX_API_TOP_K
 from src.core.localization import resolve_language, t
 from src.core.message_moderation import message_moderator
@@ -150,11 +152,18 @@ def chat_with_kb(
             "language": eff_lang,
         }
 
-    # Support history or messages aliases from jea_backend
+    session_id = (req.session_id or req.session) if req else None
+    session_mgr = get_session_manager()
+
+    # Support history or messages aliases from jea_backend, or fall back to stateful session store
     hist_raw = req.history if (req and req.history) else (req.messages if req else [])
     hist_dicts = [{"role": h.role, "content": h.content} for h in (hist_raw or [])]
+    if hist_dicts:
+        if session_id:
+            session_mgr.sync_history(session_id, hist_dicts)
+    elif session_id:
+        hist_dicts = session_mgr.get_history(session_id)
 
-    session_id = (req.session_id or req.session) if req else None
     user_dict: Optional[Dict[str, Any]] = None
     if req and req.user:
         user_dict = req.user.model_dump(exclude_none=True)
@@ -168,6 +177,12 @@ def chat_with_kb(
         user=user_dict,
         lang=eff_lang,
     )
+
+    ans = response.get("answer", "")
+    if session_id and q and ans:
+        session_mgr.add_message(session_id, "user", q)
+        session_mgr.add_message(session_id, "assistant", ans)
+
     return response
 
 
@@ -224,20 +239,49 @@ def chat_with_kb_stream(
     hist_dicts = [{"role": h.role, "content": h.content} for h in (hist_raw or [])]
 
     session_id = (req.session_id or req.session) if req else None
+    session_mgr = get_session_manager()
+    if hist_dicts:
+        if session_id:
+            session_mgr.sync_history(session_id, hist_dicts)
+    elif session_id:
+        hist_dicts = session_mgr.get_history(session_id)
+
     user_dict: Optional[Dict[str, Any]] = None
     if req and req.user:
         user_dict = req.user.model_dump(exclude_none=True)
 
     bot = get_chatbot()
-    return StreamingResponse(
-        bot.answer_question_stream(
+
+    def stream_with_session_tracking():
+        accumulated_tokens = []
+        final_answer = None
+        for chunk in bot.answer_question_stream(
             query=q,
             history=hist_dicts,
             top_k=k,
             session_id=session_id,
             user=user_dict,
             lang=eff_lang,
-        ),
+        ):
+            if chunk.startswith("data: "):
+                try:
+                    payload = json.loads(chunk[6:].strip())
+                    ev_type = payload.get("type")
+                    if ev_type == "token":
+                        accumulated_tokens.append(payload.get("token", ""))
+                    elif ev_type in ("done", "replace") and payload.get("answer"):
+                        final_answer = payload.get("answer")
+                except Exception:
+                    pass
+            yield chunk
+
+        answer_to_save = final_answer or "".join(accumulated_tokens)
+        if session_id and q and answer_to_save:
+            session_mgr.add_message(session_id, "user", q)
+            session_mgr.add_message(session_id, "assistant", answer_to_save)
+
+    return StreamingResponse(
+        stream_with_session_tracking(),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )

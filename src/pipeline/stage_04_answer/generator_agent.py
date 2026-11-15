@@ -340,6 +340,11 @@ class ResponseGeneratorAgent:
                 "10. DOMAIN DISAMBIGUATION:\n"
                 "   - 'Joining / Registration (الانتساب/التسجيل)': Refers to new graduate engineers joining the syndicate for membership.\n"
                 "   - NEVER require prior active membership or dues payment for someone applying to join or register! Ranks and active membership prerequisites belong strictly to existing member accreditation/promotions.\n"
+                "11. MEMBER SERVICES GUIDELINES:\n"
+                "   - Unified App First: If a service is available on the JEA Mobile App, direct the member to it.\n"
+                "   - Staff Escalation: When a personal financial status, pending claim, or unlisted policy requires human action, offer escalation to the designated syndicate department.\n"
+                "   - Security & Privacy: Never request passwords or full credit card numbers.\n"
+                "   - Emergencies: Medical emergencies are prioritized immediately; bereavement cases are addressed with compassionate brevity.\n"
             )
             if partial_evidence:
                 extra_rules += (
@@ -389,6 +394,11 @@ class ResponseGeneratorAgent:
                 "10. التمييز الدقيق بين المفاهيم النقابية (عدم الخلط):\n"
                 "   - 'الانتساب أو التسجيل بالنقابة': يقصد به دائماً انضمام المهندس الخريج الجديد للنقابة كعضو جديد (شهادة البكالوريوس، مصدقة الثانوية العامة، عدم محكومية، رسوم 136 ديناراً: 75 طلب + 61 اشتراك سنوي).\n"
                 "   - يُحظر تماماً اشتراط العضوية المسبقة أو تسديد الاشتراكات السنوية لمن يطلب الانتساب أو التسجيل لأول مرة! شروط 'أن يكون متمتعاً بعضوية سارية ومسدداً لاشتراكاته' أو 'المرتبة المطلوبة' تخص فقط ترقية المراتب الهندسية في نظام التأهيل والاعتماد المهني للأعضاء القدامى وليس الجدد.\n"
+                "11. قواعد سيناريوهات خدمات الأعضاء (دليل 2026):\n"
+                "   - التوجيه للتطبيق أولاً: إذا كانت الخدمة متاحة في تطبيق النقابة الموحد (JEA)، وجّه العضو إليها واذكر اسمها ومكانها.\n"
+                "   - التحويل للموظف: عند الحاجة لمتابعة معاملة شخصية، أو مبالغ معلقة، أو استثناءات، أو وفاة/عجز، أو غياب المعلومة في المصادر، اعرض تحويل الطلب للقسم المعني.\n"
+                "   - أمان البيانات: لا تطلب ولا تخزن كلمات المرور أو أرقام البطاقات المصرفية.\n"
+                "   - الحالات الطارئة والحساسة: الطوارئ الطبية تُعامل بفورية وتوجيه للمستشفى؛ وحالات الوفاة بلغة مواسية وبأقل عدد من الأسئلة.\n"
             )
             if partial_evidence:
                 extra_rules += (

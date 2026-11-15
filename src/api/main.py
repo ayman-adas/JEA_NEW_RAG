@@ -114,6 +114,7 @@ app.add_middleware(
 )
 
 app.include_router(chat_router, prefix="/api")
+app.include_router(chat_router)
 app.include_router(admin_router, prefix="/api/admin")
 app.include_router(admin_ui_router)
 app.include_router(voice_router)
@@ -756,6 +757,13 @@ HTML_CONTENT = r"""<!DOCTYPE html>
 
 <script>
     const DEFAULT_KEY = "{{DEFAULT_USER_KEY}}";
+    function getApiBase() {
+        const p = (window.location.pathname || '').toLowerCase();
+        if (p.startsWith('/rag')) {
+            return '/rag/api';
+        }
+        return '/api';
+    }
     let currentLang = 'ar';
     function newId() {
         return (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
@@ -1049,7 +1057,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
         let apiKey = localStorage.getItem('user_api_key') || DEFAULT_KEY;
 
         try {
-            let resp = await fetch('/api/chat/stream', {
+            let resp = await fetch(getApiBase() + '/chat/stream', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -1063,7 +1071,7 @@ HTML_CONTENT = r"""<!DOCTYPE html>
                 if (userEnteredKey) {
                     localStorage.setItem('user_api_key', userEnteredKey.trim());
                     apiKey = userEnteredKey.trim();
-                    resp = await fetch('/api/chat/stream', {
+                    resp = await fetch(getApiBase() + '/chat/stream', {
                         method: 'POST',
                         headers: {
                             'Content-Type': 'application/json',
