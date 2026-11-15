@@ -76,6 +76,43 @@ class TestMembershipScenarios:
         assert "جامعة أردنية" in condensed or "بنتسب" in condensed or "الانتساب" in condensed
         assert "الرسوم" in condensed
 
+    def test_mem_01_followup_fees_and_submission(self, qp, bm25):
+        """MEM-01: User asks 'شو الوثائق المطلوبة؟' then 'وكم الرسوم؟ وبقدر حدا يقدم عني؟'.
+        Must condense with registration context and retrieve MEM-01 chunks with 136 JOD and power of attorney."""
+        history = [
+            {"role": "user", "content": "شو الوثائق المطلوبة؟"},
+            {"role": "assistant", "content": "الوثائق المطلوبة لتسجيل المهندسين الأردنيين خريجي الجامعات الأردنية: 1- نسخة مصدقة عن هوية الأحوال... تقدم الطلب في المركز الرئيسي بالشميساني أو الفروع."},
+        ]
+        q = "وكم الرسوم؟ وبقدر حدا يقدم عني؟"
+        condensed = qp.condense_history(q, history=history)
+        assert "تسجيل المهندسين" in condensed or "الوثائق المطلوبة" in condensed
+        results = bm25.search(condensed, top_k=3)
+        assert len(results) > 0
+        combined = " ".join([r.get("text", "") for r in results])
+        assert "136" in combined
+        assert "وكالة عدلية" in combined or "يقدم الطلب" in combined
+
+    def test_mem_02_and_03_followup_egyptian_and_german(self, qp, bm25):
+        """MEM-02 & MEM-03: User asks 'شو الوثائق المطلوبة؟' then 'وصاحبي مصري، وصاحبي الثاني ألماني؟'.
+        Must condense with registration context, maintain indomain intent, and retrieve Arab & foreign registration requirements."""
+        history = [
+            {"role": "user", "content": "شو الوثائق المطلوبة؟"},
+            {"role": "assistant", "content": "الوثائق المطلوبة لتسجيل المهندسين الأردنيين خريجي الجامعات الأردنية..."},
+        ]
+        q = "وصاحبي مصري، وصاحبي الثاني ألماني؟"
+        condensed = qp.condense_history(q, history=history)
+        assert "تسجيل المهندسين" in condensed or "الوثائق المطلوبة" in condensed
+        assert "مصري" in condensed
+        assert "ألماني" in condensed
+
+        proc = qp.process(q, history=history)
+        assert "MEMBERSHIP" in proc["intent"] or "REGISTRATION_DOCS" in proc["intent"]
+
+        results = bm25.search(condensed, top_k=5)
+        assert len(results) > 0
+        combined = " ".join([r.get("text", "") for r in results])
+        assert "العرب" in combined or "غير الأردنيين" in combined or "الأجنبي" in combined or "أجنبية" in combined
+
 
 # =====================================================================
 # 2. Financial & Payment Scenarios (PAY-01 to PAY-06)

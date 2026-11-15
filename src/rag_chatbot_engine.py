@@ -256,7 +256,7 @@ class RAGChatbotEngine:
             candidates = self._rerank(query_obj, fused)
 
         conf_res = self.confidence_eval.evaluate(candidates, query_obj)
-        route_res = self.router.route(query_obj, conf_res)
+        route_res = self.router.route(query_obj, conf_res, candidates_count=len(candidates))
 
         correction_info: Dict[str, Any] = {"corrected": False, "reason": "not_attempted"}
         if route_res["route"] == "QUERY_EXPANSION":
@@ -265,13 +265,13 @@ class RAGChatbotEngine:
             if correction["corrected"]:
                 candidates = correction["candidates"]
                 conf_res = correction["confidence"]
-                route_res = self.router.route(query_obj, conf_res)
+                route_res = self.router.route(query_obj, conf_res, candidates_count=len(candidates))
 
         if conf_res.get("decision") != "HIGH" and not query_obj.get("_wording_added"):
             retry = self._msa_retry(user_query, query_obj, candidates, conf_res)
             if retry:
                 query_obj, candidates, conf_res = retry
-                route_res = self.router.route(query_obj, conf_res)
+                route_res = self.router.route(query_obj, conf_res, candidates_count=len(candidates))
                 correction_info = {"corrected": True, "reason": "standard_arabic_wording"}
 
         return {

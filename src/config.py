@@ -96,8 +96,8 @@ ARAT5_DEVICE = os.getenv("ARAT5_DEVICE", "cpu")
 # candidates whose cross-encoder score falls below CROSS_ENCODER_MIN_SCORE are
 # dropped before prompt assembly, so a weak query yields an empty context and
 # the system abstains instead of hallucinating.
-CROSS_ENCODER_MIN_SCORE = float(os.getenv("CROSS_ENCODER_MIN_SCORE", "0.10"))  # raw normalized score floor
-RELEVANCE_THRESHOLD = float(os.getenv("RELEVANCE_THRESHOLD", "0.10"))           # alias / minimum kept
+CROSS_ENCODER_MIN_SCORE = float(os.getenv("CROSS_ENCODER_MIN_SCORE", "0.05"))  # raw normalized score floor
+RELEVANCE_THRESHOLD = float(os.getenv("RELEVANCE_THRESHOLD", "0.05"))           # alias / minimum kept
 
 # Similarity percentages shown to the user (display only, clamped for sanity).
 RERANK_SCORE_FLOOR  = 0     # minimum % shown (real score can now reach 0)
@@ -124,8 +124,8 @@ MAX_API_TOP_K = int(os.getenv("MAX_API_TOP_K", "50"))        # server-side cap o
 # HIGH   -> answer directly from the retrieved context (grounded generation).
 # MEDIUM -> attempt a single query-expansion round-trip (paraphrase retrieval).
 # LOW    -> abstain: return the "not found" response without calling the LLM.
-CONFIDENCE_HIGH_THRESHOLD = float(os.getenv("CONFIDENCE_HIGH_THRESHOLD", "0.55"))
-CONFIDENCE_MEDIUM_THRESHOLD = float(os.getenv("CONFIDENCE_MEDIUM_THRESHOLD", "0.30"))
+CONFIDENCE_HIGH_THRESHOLD = float(os.getenv("CONFIDENCE_HIGH_THRESHOLD", "0.45"))
+CONFIDENCE_MEDIUM_THRESHOLD = float(os.getenv("CONFIDENCE_MEDIUM_THRESHOLD", "0.20"))
 # A topic-agreement bonus is added when >=2 candidates clear the min-score floor
 # and their scores are close to the top, capped so it never inflates a single
 # weak hit into a high-confidence decision.
