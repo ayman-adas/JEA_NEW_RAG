@@ -418,6 +418,28 @@ class JeaDataSyncService:
 
     # ─── 24-Hour Change Detection & Automated Re-Indexing ──────────────────────
 
+    @staticmethod
+    def _write_text_file(target_path: Path, content: str) -> None:
+        """Safely write text file with permission loosening and fallback for container volume mounts."""
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            if target_path.exists():
+                try:
+                    os.chmod(target_path, 0o666)
+                except Exception:
+                    pass
+            target_path.write_text(content, encoding="utf-8")
+        except PermissionError:
+            import tempfile
+            with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=str(target_path.parent), delete=False) as tf:
+                tf.write(content)
+                temp_name = tf.name
+            try:
+                os.chmod(temp_name, 0o666)
+            except Exception:
+                pass
+            os.replace(temp_name, str(target_path))
+
     def sync_all_if_changed(self) -> Dict[str, Any]:
         """Fetch external data, detect changes via SHA256, and update knowledge base.
 
@@ -445,12 +467,12 @@ class JeaDataSyncService:
             if new_hash != old_hash:
                 logger.info("[Sync] Engineering offices changed. Updating knowledge base...")
                 self._save_json(offices, "engineering_offices.json")
-                cached_hash_file.write_text(new_hash, encoding="utf-8")
+                self._write_text_file(cached_hash_file, new_hash)
 
                 # Generate and write markdown document
                 md_content = self.generate_offices_markdown(offices)
                 target_md = TEXTS_DIR / "دليل_المكاتب_الهندسية_المعتمدة.md"
-                target_md.write_text(md_content, encoding="utf-8")
+                self._write_text_file(target_md, md_content)
                 results["updated_files"].append(str(target_md.name))
                 results["offices_count"] = len(offices)
                 results["status"] = "updated"
@@ -469,11 +491,11 @@ class JeaDataSyncService:
             if new_hash != old_hash:
                 logger.info("[Sync] Medical network changed. Updating knowledge base...")
                 self._save_json(medical_entities, "medical_network.json")
-                cached_hash_file.write_text(new_hash, encoding="utf-8")
+                self._write_text_file(cached_hash_file, new_hash)
 
                 md_content = self.generate_medical_markdown(medical_entities)
                 target_md = TEXTS_DIR / "دليل_الجهات_الطبية_المعتمدة.md"
-                target_md.write_text(md_content, encoding="utf-8")
+                self._write_text_file(target_md, md_content)
                 results["updated_files"].append(str(target_md.name))
                 results["medical_count"] = len(medical_entities)
                 results["status"] = "updated"
