@@ -28,9 +28,11 @@ import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from dotenv import load_dotenv
 
-# إعداد مسار المشروع الرئيسي
+# إعداد مسار المشروع الرئيسي وتحميل متغيرات البيئة من .env
 BASE_DIR = Path(__file__).resolve().parent
+load_dotenv(BASE_DIR / ".env")
 sys.path.insert(0, str(BASE_DIR))
 
 # إعداد التسجيل (Logging)
