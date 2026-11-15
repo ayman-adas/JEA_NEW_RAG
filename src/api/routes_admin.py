@@ -91,13 +91,17 @@ async def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File
 async def delete_file(filename: str):
     try:
         docs = registry.list_documents()
-        doc = next((d for d in docs if d["source_id"] == filename), None)
+        doc = next(
+            (d for d in docs if d["source_id"] == filename or d.get("file_name") == filename),
+            None,
+        )
         if not doc:
             raise HTTPException(status_code=404, detail="File not found in knowledge base.")
 
+        target_source_id = doc["source_id"]
         # Removes the chunks from Chroma AND BM25 and bumps the KB version (cache invalidation).
-        get_pipeline().indexer.delete_document_chunks(filename)
-        registry.update_status(filename, "excluded")
+        get_pipeline().indexer.delete_document_chunks(target_source_id)
+        registry.update_status(target_source_id, "excluded")
         return {"status": "success", "message": f"File '{filename}' successfully removed from the knowledge base."}
     except HTTPException:
         raise

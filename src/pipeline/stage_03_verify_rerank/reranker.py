@@ -231,9 +231,6 @@ class PriorityReranker:
             return float(raw if raw is not None else c.get("final_score", 0.0))
 
         kept = [c for c in candidates if _relevance(c) >= floor]
-        # Preserve top candidates if candidates exist from retrieval so evidence is not lost
-        if not kept and candidates:
-            kept = candidates[:max(1, min(len(candidates), 5))]
         dropped = len(candidates) - len(kept)
         if dropped:
             logger.debug("Dropped %d/%d candidates below score floor %.3f",

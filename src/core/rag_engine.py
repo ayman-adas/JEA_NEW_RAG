@@ -118,7 +118,10 @@ class RAGChatbot:
         for turn in reversed(history or []):
             if isinstance(turn, dict) and turn.get("role") != "user":
                 content = turn.get("content", "")
-                return any(t("TICKET_OFFER", lang=lg)[:25] in content for lg in ("ar", "en"))
+                if any(t("TICKET_OFFER", lang=lg)[:25] in content for lg in ("ar", "en")):
+                    return True
+                if "تذكرة دعم" in content or "support ticket" in content.lower():
+                    return True
         return False
 
     def _ticket_flow(
@@ -146,35 +149,61 @@ class RAGChatbot:
         else:
             question = query
 
-        # A bare "open a ticket" with nothing to say yet: ask for the question.
-        if not question.strip() or (not user_turns and len(tokenize(query)) <= 3):
+        # Detect specific department for the ticket from query and history
+        from src.core.smalltalk import detect_target_department
+        dept = detect_target_department(query)
+        if not dept:
+            for turn in reversed(history):
+                dept = detect_target_department(turn.get("content", ""))
+                if dept:
+                    break
+
+        # A bare "open a ticket" with nothing to say yet: ask for the question (unless transferring to a known department)
+        if (not question.strip() or (not user_turns and len(tokenize(query)) <= 3)) and not dept:
             return self._ticket_reply(t("TICKET_NOTHING_TO_ESCALATE", lang=lang), lang)
+
+        if not question.strip() and dept:
+            question = f"طلب تحويل واستفسار موجه إلى {dept}"
 
         from src.cache_db.ticket_registry import ticket_registry
         existing = ticket_registry.find_open(session_id, question) if session_id else None
         if existing:
             ticket_id = existing.get("reference_id") or existing.get("id")
-            return self._ticket_reply(t("TICKET_CREATED_REPLY", lang=lang, ticket_id=ticket_id), lang,
-                                      escalated=True, ticket_id=ticket_id)
+            if dept and lang == "ar":
+                rep = f"تم فتح تذكرة دعم برقم مرجعي #{ticket_id} وتحويل طلبك إلى {dept}. سيتابع معك موظف مختص من النقابة."
+            elif dept and lang == "en":
+                rep = f"A support ticket has been opened with reference #{ticket_id} and transferred to {dept}. A staff member will follow up with you."
+            else:
+                rep = t("TICKET_CREATED_REPLY", lang=lang, ticket_id=ticket_id)
+            return self._ticket_reply(rep, lang, escalated=True, ticket_id=ticket_id)
 
         try:
             from src.services.backend_client import BackendTicketingClient
 
             default_user = "Beneficiary" if lang == "en" else "مستفيد"
             user_name = (user.get("name") if user else None) or default_user
+            ticket_title = f"طلب تحويل إلى {dept} - {user_name}" if dept else t("TICKET_TITLE", lang=lang, user_name=user_name)
+            ticket_content = f"طلب تحويل واستفسار موجه إلى {dept}:\n{question}" if dept else t("TICKET_CONTENT", lang=lang, query=question)
+
             result = BackendTicketingClient().create_internal_ticket(
-                title=t("TICKET_TITLE", lang=lang, user_name=user_name),
-                content=t("TICKET_CONTENT", lang=lang, query=question),
+                title=ticket_title,
+                content=ticket_content,
                 user_phone=user.get("phone") if user else None,
                 user_name=user_name,
                 session_id=session_id,
                 query=question,
                 priority="MEDIUM",
+                service_category_id=dept,
             )
             if result.get("success"):
                 ticket_id = result.get("ticket_id")
-                return self._ticket_reply(t("TICKET_CREATED_REPLY", lang=lang, ticket_id=ticket_id), lang,
-                                          escalated=True, ticket_id=ticket_id)
+                if dept and lang == "ar":
+                    rep = f"تم فتح تذكرة دعم برقم مرجعي #{ticket_id} وتحويل طلبك إلى {dept}. سيتابع معك موظف مختص من النقابة."
+                elif dept and lang == "en":
+                    rep = f"A support ticket has been opened with reference #{ticket_id} and transferred to {dept}. A staff member will follow up with you."
+                else:
+                    rep = t("TICKET_CREATED_REPLY", lang=lang, ticket_id=ticket_id)
+                return self._ticket_reply(rep, lang, escalated=True, ticket_id=ticket_id)
         except Exception as exc:  # noqa: BLE001
             logger.error("[Ticket Error] %s", exc)
         return self._ticket_reply(t("TICKET_FAILED", lang=lang), lang)

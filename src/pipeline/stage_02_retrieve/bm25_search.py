@@ -129,7 +129,24 @@ class BM25Indexer:
         """Distinct ``source_id`` values currently present in the sparse index."""
         return sorted({c.get("source_id", "") for c in self.corpus if c.get("source_id")})
 
+    def rebuild_from_corpus(self):
+        """Rebuild doc_len, doc_freqs, and the index directly from self.corpus."""
+        self.doc_len = []
+        self.doc_freqs = []
+        for chunk in self.corpus:
+            text = f"{chunk.get('doc_title', '')} {chunk.get('text', '')}"
+            tokens = tokenize_arabic(text)
+            self.doc_len.append(len(tokens))
+            freqs = {}
+            for t in tokens:
+                freqs[t] = freqs.get(t, 0) + 1
+            self.doc_freqs.append(freqs)
+        self._recalc_index()
+
     def _recalc_index(self):
+        if len(self.doc_freqs) != len(self.corpus) or len(self.doc_len) != len(self.corpus):
+            self.rebuild_from_corpus()
+            return
         N = len(self.corpus)
         if N == 0:
             self.avgdl = 0.0

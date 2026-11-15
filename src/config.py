@@ -63,8 +63,23 @@ CHROMA_COLLECTION_NAME = "guild_knowledge_base"
 # Embedding & Neural Rewriter Model Settings
 EMBEDDING_PROVIDER = os.getenv("EMBEDDING_PROVIDER", "qwen")  # "qwen" or "bge-m3"
 QWEN_EMBEDDING_MODEL_NAME = os.getenv("QWEN_EMBEDDING_MODEL_NAME", "Alibaba-NLP/gte-Qwen2-1.5B-instruct")
-BGE_M3_MODEL_NAME = str(Path(os.getenv("BGE_M3_MODEL_NAME", "BAAI/bge-m3"))) if (Path(os.getenv("BGE_M3_MODEL_NAME", "BAAI/bge-m3")).exists() and (Path(os.getenv("BGE_M3_MODEL_NAME", "BAAI/bge-m3")) / "config.json").exists()) else "BAAI/bge-m3"
-BGE_RERANKER_MODEL_NAME = str(Path(os.getenv("BGE_RERANKER_MODEL_NAME", "BAAI/bge-reranker-v2-m3"))) if (Path(os.getenv("BGE_RERANKER_MODEL_NAME", "BAAI/bge-reranker-v2-m3")).exists() and (Path(os.getenv("BGE_RERANKER_MODEL_NAME", "BAAI/bge-reranker-v2-m3")) / "config.json").exists()) else "BAAI/bge-reranker-v2-m3"
+def _resolve_model_path(env_key: str, dir_name: str, fallback_repo: str) -> str:
+    val = os.getenv(env_key, "").strip()
+    if val:
+        p = Path(val)
+        if not p.is_absolute():
+            p_base = (BASE_DIR / p).resolve()
+            if (p_base / "config.json").exists():
+                return str(p_base)
+        if (p / "config.json").exists():
+            return str(p.resolve())
+    local_p = (BASE_DIR / "models" / dir_name).resolve()
+    if (local_p / "config.json").exists():
+        return str(local_p)
+    return val or fallback_repo
+
+BGE_M3_MODEL_NAME = _resolve_model_path("BGE_M3_MODEL_NAME", "bge-m3", "BAAI/bge-m3")
+BGE_RERANKER_MODEL_NAME = _resolve_model_path("BGE_RERANKER_MODEL_NAME", "bge-reranker-v2-m3", "BAAI/bge-reranker-v2-m3")
 LOCAL_ARAT5_PATH = BASE_DIR / "araT5" / "models" / "arat5-dialect-msa"
 # Only a fine-tuned dialect->MSA checkpoint is usable. The generic
 # "UBC-NLP/AraT5-base" is NOT trained for this task and produces garbage, so

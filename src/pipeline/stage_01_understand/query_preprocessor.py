@@ -45,11 +45,19 @@ def expand_domain_synonyms(text: str) -> List[str]:
     variants: List[str] = []
 
     # 1. انتساب / الانتساب -> تسجيل المهندسين / التسجيل
+    # Do not inject "الاردنيين" if the query explicitly mentions foreign/Arab engineers
+    is_non_jordanian = bool(re.search(
+        r"\b(?:أجنبي|اجنبي|أجانب|اجانب|عربي|عرب|مصري|مصرية|سوري|عراقي|لبناني|وافد|وافدين|غير أردني|غير اردني)\b",
+        text,
+        re.IGNORECASE,
+    ))
+    jordanian_phrase = "تسجيل المهندسين" if is_non_jordanian else "تسجيل المهندسين الاردنيين"
+
     if re.search(r"\bالانتساب\b", text):
-        variants.append(re.sub(r"\bالانتساب\b", "تسجيل المهندسين الاردنيين", text))
+        variants.append(re.sub(r"\bالانتساب\b", jordanian_phrase, text))
         variants.append(re.sub(r"\bالانتساب\b", "التسجيل", text))
     elif re.search(r"\bانتساب\b", text):
-        variants.append(re.sub(r"\bانتساب\b", "تسجيل المهندسين الاردنيين", text))
+        variants.append(re.sub(r"\bانتساب\b", jordanian_phrase, text))
         variants.append(re.sub(r"\bانتساب\b", "تسجيل", text))
 
     # 2. أوراق / اوراق -> الوثائق المطلوبة

@@ -95,3 +95,15 @@ class TestPromptGrounding:
     def test_english_question_gets_english_prompt(self):
         prompt, _ = self.agent.build_prompt("What is the Hajj ceiling?", "x", SOURCES, "en")
         assert "Respond strictly in professional English" in prompt
+
+    def test_clean_formatting_strips_escalation_metadata(self):
+        from src.pipeline.stage_04_answer.generator_agent import clean_formatting
+        raw = (
+            "لم يُقبل تسجيل خريجي الهندسة المعمارية بنظام الثلاث سنوات.\n\n"
+            "⇢ التحويل إلى: قسم القبول والتسجيل\n"
+            "ما يرسل للموظف: خريج معماري من جامعة بريطانية (3 سنوات)؛ الاسم والهاتف"
+        )
+        cleaned = clean_formatting(raw)
+        assert "التحويل إلى" not in cleaned
+        assert "ما يرسل للموظف" not in cleaned
+        assert "الهندسة المعمارية" in cleaned

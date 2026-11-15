@@ -88,3 +88,20 @@ class TestTicketFlow:
         res = bot.answer_question("yes", history=history, session_id="s2")
         assert res["escalated"] is True
         assert "ticket has been opened" in res["answer"]
+
+    def test_transfer_to_registration_department_request(self, bot):
+        res = bot.answer_question("حولني لقسم التسجيل بدي أستفسر عن دراستي في بريطانيا", session_id="s3")
+        assert res["escalated"] is True
+        assert len(bot.created) == 1
+        assert bot.created[0]["service_category_id"] == "قسم القبول والتسجيل"
+        assert "قسم القبول والتسجيل" in res["answer"]
+
+    def test_transfer_offer_followed_by_yes_assigns_department(self, bot):
+        history = [
+            {"role": "user", "content": "أنا درست هندسة بنظام 3 سنوات"},
+            {"role": "assistant", "content": "فأستطيع تحويل ملفك إلى موظف القبول والتسجيل ليدرسه.\n\n" + t("TICKET_OFFER", "ar")},
+        ]
+        res = bot.answer_question("نعم", history=history, session_id="s4")
+        assert res["escalated"] is True
+        assert bot.created[0]["service_category_id"] == "قسم القبول والتسجيل"
+        assert "قسم القبول والتسجيل" in res["answer"]

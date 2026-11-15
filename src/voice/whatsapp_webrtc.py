@@ -12,15 +12,26 @@ import time
 from fractions import Fraction
 from typing import Any, Dict, Optional
 
-import av
 import httpx
-from aiortc import (
-    MediaStreamTrack,
-    RTCConfiguration,
-    RTCIceServer,
-    RTCPeerConnection,
-    RTCSessionDescription,
-)
+
+try:
+    import av
+    from aiortc import (
+        MediaStreamTrack,
+        RTCConfiguration,
+        RTCIceServer,
+        RTCPeerConnection,
+        RTCSessionDescription,
+    )
+    HAS_WEBRTC_AUDIO = True
+except (ImportError, ModuleNotFoundError):
+    av = None
+    MediaStreamTrack = object
+    RTCConfiguration = object
+    RTCIceServer = object
+    RTCPeerConnection = object
+    RTCSessionDescription = object
+    HAS_WEBRTC_AUDIO = False
 
 from src.config import (
     OPENAI_API_KEY,

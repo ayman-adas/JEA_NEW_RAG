@@ -51,6 +51,15 @@ DETERMINISTIC_MESSAGE = t("DETERMINISTIC_MESSAGE", "ar")
 
 # What the model itself says when the sources do not contain the answer.
 _ABSTENTION_PHRASES = ("لم أتمكن من العثور", "I couldn't find that information")
+_TRANSFER_PHRASES = (
+    "تحويل إلى", "تحويل الى", "تحويل ملفك", "تحويل حالتك", "تحويلك إلى", "تحويلك الى",
+    "احول ملفك", "احول حالتك", "احولك الى", "احولك إلى", "ساحول ملفك", "سأحول ملفك",
+    "ساحول حالتك", "سأحول حالتك", "موظف القبول والتسجيل", "موظف الشؤون النقابية",
+    "موظف التقاعد", "موظف التأمين", "قسم القبول والتسجيل", "دائرة الشؤون النقابية",
+    "صندوق التقاعد", "صندوق التأمين الصحي", "الدائرة المالية", "الدائرة العقارية",
+    "وحدة الشكاوى", "⇢ التحويل", "التحويل لموظف", "تحويل لموظف", "اسأل لك موظف",
+    "أسأل لك موظف",
+)
 
 _STRICT_NOTE = {
     "ar": "\nتنبيه: استخدم فقط الأرقام الواردة حرفياً في المصادر، وأشر فقط إلى أرقام مصادر موجودة. إن لم يرد الرقم فاذكر أنه غير متوفر.",
@@ -442,12 +451,17 @@ class RAGChatbotEngine:
         result = self._verify_or_retry(prompt, text, sources_used, lang, query=user_query)
         return {**result, "sources_used": sources_used, "flagged": flagged}
 
-    @staticmethod
-    def needs_ticket_offer(answer: str, verified: bool, llm_error: bool = False) -> bool:
-        """True when the user did not get a confirmed answer (so offer a ticket)."""
+    @classmethod
+    def needs_ticket_offer(cls, answer: str, verified: bool, llm_error: bool = False) -> bool:
+        """True when the user did not get a confirmed answer or when transfer/escalation is needed."""
         if llm_error:
             return False
-        return (not verified) or any(p in (answer or "") for p in _ABSTENTION_PHRASES)
+        ans = answer or ""
+        if (not verified) or any(p in ans for p in _ABSTENTION_PHRASES):
+            return True
+        if any(p in ans for p in _TRANSFER_PHRASES):
+            return True
+        return False
 
     def _finish(
         self,
@@ -589,7 +603,7 @@ class RAGChatbotEngine:
             answer_text, verified, flagged, citations, query_vec,
         )
 
-        profiler.record_stage("generation", profiler.stage_latencies["generation"], {
+        profiler.record_stage("generation", profiler.stage_latencies.get("generation", 0.0), {
             "route": route, "moderation_flagged": flagged, "crag_corrected": ctx["crag"]["corrected"],
         })
         report = profiler.generate_report()

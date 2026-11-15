@@ -7,6 +7,10 @@ import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+
+pytest.importorskip("av", reason="PyAV is required for WebRTC audio tests")
+pytest.importorskip("aiortc", reason="aiortc is required for WebRTC audio tests")
+
 from fastapi.testclient import TestClient
 
 from src.api.main import app

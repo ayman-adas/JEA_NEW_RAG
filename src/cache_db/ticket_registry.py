@@ -39,6 +39,7 @@ class TicketRegistry:
                     content TEXT NOT NULL,
                     priority TEXT DEFAULT 'MEDIUM',
                     status TEXT DEFAULT 'open',
+                    department TEXT,
                     user_phone TEXT,
                     user_name TEXT,
                     session_id TEXT,
@@ -47,6 +48,10 @@ class TicketRegistry:
                     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 );
             """)
+            try:
+                cursor.execute("ALTER TABLE support_tickets ADD COLUMN department TEXT;")
+            except Exception:
+                pass
             conn.commit()
 
     def create_ticket(
@@ -59,18 +64,20 @@ class TicketRegistry:
         user_name: Optional[str] = None,
         session_id: Optional[str] = None,
         query: Optional[str] = None,
+        department: Optional[str] = None,
     ) -> Dict[str, Any]:
         with self._lock, self._connection() as conn:
             cursor = conn.cursor()
             cursor.execute("""
                 INSERT INTO support_tickets
-                (reference_id, title, content, priority, status, user_phone, user_name, session_id, query)
-                VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?);
+                (reference_id, title, content, priority, status, department, user_phone, user_name, session_id, query)
+                VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?, ?);
             """, (
                 reference_id or "",
                 title,
                 content,
                 priority,
+                department,
                 user_phone,
                 user_name,
                 session_id,

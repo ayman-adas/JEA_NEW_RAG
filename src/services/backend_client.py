@@ -114,6 +114,7 @@ class BackendTicketingClient:
             user_name=user_name,
             session_id=session_id,
             query=query,
+            department=service_category_id,
         )
 
         try:

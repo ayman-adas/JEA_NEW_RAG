@@ -96,16 +96,27 @@ def validate_answer(
 
     contradictions: List[str] = []
     if query and _MEMBERSHIP_QUERY_RE.search(query):
-        if _CONTRADICTORY_MEMBERSHIP_RE.search(answer or ""):
+        # Allow home-country syndicate membership reference for Arab/foreign engineers
+        is_home_country_syndicate = bool(re.search(
+            r"عضوية(?:\s+سارية(?:\s+المفعول)?)?\s+(?:في\s+)?(?:نقابة(?:\s+المهندسين)?\s+في\s+)?بلد",
+            answer or "",
+            re.IGNORECASE
+        ))
+        if _CONTRADICTORY_MEMBERSHIP_RE.search(answer or "") and not is_home_country_syndicate:
             contradictions.append("membership_prerequisite_contradiction")
 
     # Strict Entity-Fee Binding check:
     ans_text = answer or ""
     q_text = query or ""
 
-    is_foreign_q = bool(re.search(r"\b(?:أجنبي|اجنبي|أجانب|اجانب|غير عربي|ألماني|الماني|أمريكي|امريكي|بريطاني|فرنسي)\b", q_text))
-    is_arab_q = bool(re.search(r"\b(?:مصري|سوري|لبناني|عراقي|فلسطيني|عربي|عرب)\b", q_text))
     is_jordanian_q = bool(re.search(r"\b(?:أردني|اردني|أردنيين|اردنيين)\b", q_text))
+    is_foreign_q = bool(re.search(r"\b(?:أجنبي|اجنبي|أجانب|اجانب|غير عربي|وافد|وافدين)\b", q_text))
+    if not is_jordanian_q and re.search(r"\b(?:ألماني|الماني|أمريكي|امريكي|بريطاني|فرنسي|تركي)\b", q_text):
+        is_foreign_q = True
+
+    is_arab_q = bool(re.search(r"\b(?:عربي|عرب)\b", q_text))
+    if not is_jordanian_q and re.search(r"\b(?:مصري|سوري|لبناني|عراقي|فلسطيني)\b", q_text):
+        is_arab_q = True
 
     if is_foreign_q and not is_jordanian_q and not is_arab_q:
         if re.search(r"\b136\b|\b75\b", ans_text):
@@ -247,12 +258,34 @@ class ReasoningStreamFilter:
         return remainder
 
 
+_INTERNAL_SCENARIO_CODE_RE = re.compile(
+    r"(?:حسب\s+وثيقة\s+|وفق\s+وثيقة\s+|في\s+وثيقة\s+|وثيقة\s+)?\b[A-Z]{3}-\d{2}\b(?:\s*:\s*)?",
+    re.IGNORECASE,
+)
+_STATUS_TAG_RE = re.compile(
+    r"\[\s*(?:تحويل\s+لموظف|منشور\s+على\s+الموقع|يلزم\s+تأكيد\s+النقابة|يحتاج\s+توضيحاً)\s*\]",
+    re.IGNORECASE,
+)
+_ESCALATION_METADATA_RE = re.compile(
+    r"(?:⇢\s*)?التحويل\s+(?:إلى|الى)\s*:[^\n]*",
+    re.IGNORECASE,
+)
+_ESCALATION_STAFF_PAYLOAD_RE = re.compile(
+    r"ما\s*(?:يُرسَل|يرسل)\s*للموظف\s*:[^\n]*",
+    re.IGNORECASE,
+)
+
+
 def clean_formatting(text: str) -> str:
     if not text:
         return ""
     cleaned = strip_reasoning(text)
     cleaned = _FLAG_PAIR_RE.sub('', cleaned)
     cleaned = _FLAG_TAG_RE.sub('', cleaned)
+    cleaned = _STATUS_TAG_RE.sub('', cleaned)
+    cleaned = _INTERNAL_SCENARIO_CODE_RE.sub('', cleaned)
+    cleaned = _ESCALATION_METADATA_RE.sub('', cleaned)
+    cleaned = _ESCALATION_STAFF_PAYLOAD_RE.sub('', cleaned)
     cleaned = re.sub(r'\*+', '', cleaned)
     cleaned = re.sub(r'^#+\s*', '', cleaned, flags=re.MULTILINE)
     # When citations are enabled we KEEP the [المصدر N] markers (they are the
@@ -373,6 +406,9 @@ class ResponseGeneratorAgent:
                 "   - Staff Escalation: When a personal financial status, pending claim, or unlisted policy requires human action, offer escalation to the designated syndicate department.\n"
                 "   - Security & Privacy: Never request passwords or full credit card numbers.\n"
                 "   - Emergencies: Medical emergencies are prioritized immediately; bereavement cases are addressed with compassionate brevity.\n"
+                "13. PROHIBITED ARTIFACTS: Never mention internal scenario codes (like MEM-01, HLT-02) or administrative tags like '[تحويل لموظف]'. "
+                "Never output administrative routing metadata lines such as '⇢ التحويل إلى: ...' or 'ما يرسل للموظف: ...' in the user-facing text. "
+                "When an inquiry requires staff follow-up, state naturally that you can transfer the request to the designated department/employee for review, and the system will automatically handle the escalation ticket.\n"
             )
             if partial_evidence:
                 extra_rules += (
@@ -433,6 +469,9 @@ class ResponseGeneratorAgent:
                 "   - التحويل للموظف: عند الحاجة لمتابعة معاملة شخصية، أو مبالغ معلقة، أو استثناءات، أو وفاة/عجز، أو غياب المعلومة في المصادر، اعرض تحويل الطلب للقسم المعني.\n"
                 "   - أمان البيانات: لا تطلب ولا تخزن كلمات المرور أو أرقام البطاقات المصرفية.\n"
                 "   - الحالات الطارئة والحساسة: الطوارئ الطبية تُعامل بفورية وتوجيه للمستشفى؛ وحالات الوفاة بلغة مواسية وبأقل عدد من الأسئلة.\n"
+                "13. يُحظر تماماً ذكر رموز السيناريوهات الداخلية مثل (MEM-01, HLT-02, APP-03) أو تصنيفاتها مثل (تحويل لموظف, منشور على الموقع) أو قول 'حسب وثيقة كذا'، "
+                "كما يُحظر تماماً نقل أسطر التوجيه الإداري مثل (⇢ التحويل إلى: ...) أو (ما يرسل للموظف: ...) في نص الإجابة للمستخدم. "
+                "إذا تطلبت الحالة متابعة موظف، وضّح بمهنية أنك تستطيع تحويل ملفه أو طلبه إلى القسم المعني ليدرسه، وسيقوم النظام بعرض تذكرة الدعم للمتابعة.\n"
             )
             if partial_evidence:
                 extra_rules += (
