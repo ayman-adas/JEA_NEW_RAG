@@ -204,7 +204,7 @@ TABLE_UPSCALE_FACTOR = 2.0
 TABLE_CROP_PADDING = 10
 OLLAMA_KEEP_ALIVE = -1 if os.getenv("OLLAMA_KEEP_ALIVE", "-1") == "-1" else os.getenv("OLLAMA_KEEP_ALIVE")
 
-REQUEST_TIMEOUT = int(os.getenv("REQUEST_TIMEOUT", "300"))
+REQUEST_TIMEOUT = int(os.getenv("REQUEST_TIMEOUT", "360"))
 NUM_CTX = int(os.getenv("NUM_CTX", "8192"))
 NUM_PREDICT = int(os.getenv("NUM_PREDICT", "1280"))
 
