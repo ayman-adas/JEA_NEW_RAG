@@ -1,0 +1,27 @@
+{
+  "file": "تقرير_لجنة_معادلة_الأساس.pdf",
+  "pages": 16,
+  "model": "gpt-6-luna",
+  "provider": "openai",
+  "second_pass": true,
+  "pages_to_review": [
+    {
+      "page": 8,
+      "reasons": [
+        "the two readings differ (similarity 0.62)",
+        "the two readings disagree on numbers",
+        "contains unreadable parts"
+      ],
+      "similarity": 0.6235,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [
+        "2",
+        "5"
+      ],
+      "flagged": false,
+      "resolved_by": "manual check against page image"
+    }
+  ],
+  "tokens_in": 108616,
+  "tokens_out": 61567
+}

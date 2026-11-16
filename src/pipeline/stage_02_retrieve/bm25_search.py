@@ -24,6 +24,13 @@ def tokenize_arabic(text: str) -> List[str]:
     """
     return stem_tokens(text)
 
+
+def _searchable_text(chunk: Dict[str, Any]) -> str:
+    # Title and section heading are searchable too, so "منفعة الحج" finds a chunk
+    # whose body never repeats the title.
+    return f"{chunk.get('doc_title', '')} {chunk.get('section', '')} {chunk.get('text', '')}"
+
+
 class BM25Indexer:
     def __init__(self, index_path: Path = BM25_INDEX_PATH, k1: float = 1.5, b: float = 0.75):
         self.index_path = Path(index_path)
@@ -87,10 +94,7 @@ class BM25Indexer:
                 self.doc_freqs = [self.doc_freqs[i] for i in keep]
 
         for chunk in chunks:
-            # The document title is searchable too, so "منفعة الحج" finds a chunk
-            # whose body never repeats the title.
-            text = f"{chunk.get('doc_title', '')} {chunk.get('text', '')}"
-            tokens = tokenize_arabic(text)
+            tokens = tokenize_arabic(_searchable_text(chunk))
             self.corpus.append(chunk)
             self.doc_len.append(len(tokens))
             freqs = {}
@@ -134,8 +138,7 @@ class BM25Indexer:
         self.doc_len = []
         self.doc_freqs = []
         for chunk in self.corpus:
-            text = f"{chunk.get('doc_title', '')} {chunk.get('text', '')}"
-            tokens = tokenize_arabic(text)
+            tokens = tokenize_arabic(_searchable_text(chunk))
             self.doc_len.append(len(tokens))
             freqs = {}
             for t in tokens:

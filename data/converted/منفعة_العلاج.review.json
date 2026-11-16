@@ -1,0 +1,10 @@
+{
+  "file": "منفعة_العلاج.pdf",
+  "pages": 1,
+  "model": "gpt-6-luna",
+  "provider": "openai",
+  "second_pass": true,
+  "pages_to_review": [],
+  "tokens_in": 5933,
+  "tokens_out": 2949
+}

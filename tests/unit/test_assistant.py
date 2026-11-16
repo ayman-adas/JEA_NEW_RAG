@@ -1,0 +1,321 @@
+"""The assistant pipeline pieces: flows parsing/search, verification and the engine's decisions.
+
+Model calls are replaced by fakes, so these tests check the logic around the model:
+what is verified, what is shown, when a ticket is created.
+"""
+from unittest.mock import MagicMock
+
+import pytest
+
+from src.assistant import engine as engine_mod
+from src.assistant.composer import Composition, parse_composition
+from src.assistant.flows import FlowLibrary, parse_flowbook
+from src.assistant.retrieval import Evidence, EvidencePack
+from src.assistant.understanding import SubQuestion, Understanding
+from src.assistant.verifier import check, numbers_in, quote_supported, word_numbers
+from src.config import FLOWS_DIR
+
+FLOWBOOK = """# دليل السيناريوهات
+
+## قواعد يلتزم بها المساعد
+لا يعطي بيانات عضو لغير صاحبها.
+يحول للموظف عند الحاجة.
+
+## فهرس الأقسام
+| 1 | القبول | MEM-01 … MEM-02 | 2 |
+
+## 1. قسم القبول والتسجيل
+تقدم هذه الخدمات في المبنى الرئيسي.
+المصادر: دليل الخدمات
+
+### MEM-01   كم رسوم الانتساب؟   [منشور على الموقع]
+
+- **العضو:** : كم رسوم الانتساب؟
+- **المساعد الذكي:** : الرسوم 136 ديناراً: 75 ديناراً رسوم دراسة الطلب و61 ديناراً الاشتراك السنوي.
+
+### MEM-02   خريج ثانوية إدارة معلوماتية   [تحويل لموظف]
+
+- **العضو:** : أنا توجيهي إدارة معلوماتية، بنفع أنتسب؟
+- **المساعد الذكي:** : الحكم يعتمد على علاماتك فسأحول حالتك.
+⇢ التحويل إلى: قسم القبول والتسجيل
+ما يُرسَل للموظف: سنة التخرج؛ العلامات
+
+### MEM-03   عرض غير مؤكد   [يلزم تأكيد النقابة]
+
+- **العضو:** : في عرض جديد؟
+- **المساعد الذكي:** : سأتأكد لك.
+
+## ملاحظات على جودة المصادر
+هذا القسم لا يدخل.
+"""
+
+
+# --------------------------------------------------------------------------- #
+@pytest.mark.unit
+class TestFlowBook:
+    def test_parses_rules_statuses_turns_and_handoff(self):
+        book = parse_flowbook(FLOWBOOK)
+        assert "لغير صاحبها" in book.rules
+        dialogues = {f.code: f for f in book.flows if f.kind == "dialogue"}
+        assert set(dialogues) == {"MEM-01", "MEM-02", "MEM-03"}
+        assert dialogues["MEM-01"].citable and not dialogues["MEM-03"].citable
+        assert dialogues["MEM-01"].turns[0] == ("member", "كم رسوم الانتساب؟")
+        assert dialogues["MEM-02"].handoff_to == "قسم القبول والتسجيل"
+        assert "سنة التخرج" in dialogues["MEM-02"].handoff_payload
+        assert book.departments() == ["قسم القبول والتسجيل"]
+        assert book.routing() == ["قسم القبول والتسجيل — الحالات: خريج ثانوية إدارة معلوماتية"]
+
+    def test_section_text_is_reference_only_and_appendix_is_skipped(self):
+        book = parse_flowbook(FLOWBOOK)
+        refs = [f for f in book.flows if f.kind == "reference"]
+        assert refs and all(not f.citable for f in refs)
+        assert not any("لا يدخل" in f.render() for f in book.flows)
+
+    def test_lexical_search_finds_the_right_flow(self, tmp_path):
+        (tmp_path / "flows.md").write_text(FLOWBOOK, encoding="utf-8")
+        lib = FlowLibrary(flows_dir=tmp_path, use_dense=False)
+        top = lib.search(["رسوم الانتساب"], k=1)
+        assert top[0][0].code == "MEM-01"
+        assert all(f.code != "MEM-01" for f, _ in lib.search(["رسوم الانتساب"], k=3, exclude=("MEM-01",)))
+
+    def test_real_scenarios_file_parses(self):
+        files = sorted(FLOWS_DIR.glob("*.md"))
+        if not files:
+            pytest.skip("no flows file")
+        book = parse_flowbook(files[0].read_text(encoding="utf-8"))
+        dialogues = [f for f in book.flows if f.kind == "dialogue"]
+        assert len(dialogues) >= 190
+        assert all(f.turns for f in dialogues)
+        assert book.rules
+
+
+# --------------------------------------------------------------------------- #
+def _pack():
+    return EvidencePack(evidence=[
+        Evidence(n=1, kind="official", title="شروط تسجيل الأردنيين",
+                 text="رسوم دراسة الطلب 75 ديناراً والاشتراك السنوي 61 ديناراً، المجموع 136 ديناراً."),
+        Evidence(n=2, kind="official", title="منفعة الحج", text="سقف التمويل 2,500 دينار تسدد على 24 شهراً."),
+    ], best_relevance=0.8)
+
+
+@pytest.mark.unit
+class TestVerifier:
+    def test_numbers_are_canonical(self):
+        assert numbers_in("2,500 و ٢٥٠٠ و 21.50") == {"2500", "21.5"}
+
+    def test_number_words_in_sources(self):
+        src = ("بإكمال سن الستين سنة للمهندس و سن الخامسة والخمسين للمهندسة، إلى أن يصبح "
+               "اثنين وستين سنة، الثامنة عشرة من العمر، ثلاثمائة دينار، ثلاثة آلاف")
+        found = word_numbers(src)
+        assert {"60", "55", "62", "18", "300", "3000"} <= found
+        assert "54" not in found
+
+    def test_number_written_in_words_is_supported(self):
+        pack = EvidencePack(evidence=[Evidence(n=1, kind="official", title="نظام التقاعد",
+                                               text="وذلك بإكمال سن الستين سنة، إلى أن يصبح اثنين وستين سنة")])
+        comp = Composition(action="answer", answer="سن الإحالة 60 ويرتفع إلى 62 سنة [المصدر 1]",
+                           claims=[{"source": 1, "quote": "وذلك بإكمال سن الستين سنة"}])
+        assert check(comp, pack, "متى أتقاعد؟").ok
+
+    def test_quote_matching(self):
+        src = "رسوم دراسة الطلب 75 ديناراً والاشتراك السنوي 61 ديناراً"
+        assert quote_supported("رسوم دراسة الطلب 75 ديناراً", src)
+        assert not quote_supported("رسوم دراسة الطلب 57 ديناراً", src)
+
+    def test_grounded_answer_passes(self):
+        comp = Composition(action="answer", answer="الرسوم 136 ديناراً [المصدر 1]",
+                           claims=[{"source": 1, "quote": "المجموع 136 ديناراً"}])
+        v = check(comp, _pack(), "كم الرسوم؟")
+        assert v.ok and v.cited == [1]
+
+    def test_invented_number_fails(self):
+        comp = Composition(action="answer", answer="الرسوم 150 ديناراً [المصدر 1]",
+                           claims=[{"source": 1, "quote": "المجموع 136 ديناراً"}])
+        v = check(comp, _pack(), "كم الرسوم؟")
+        assert not v.ok and any("150" in p for p in v.problems)
+
+    def test_number_from_an_uncited_source_fails(self):
+        comp = Composition(action="answer", answer="الرسوم 136 والسقف 2500 [المصدر 1]",
+                           claims=[{"source": 1, "quote": "المجموع 136 ديناراً"}])
+        v = check(comp, _pack(), "")
+        assert not v.ok and any("did not cite" in p for p in v.problems)
+
+    def test_fake_quote_and_missing_source_fail(self):
+        comp = Composition(action="answer", answer="نص [المصدر 9]",
+                           claims=[{"source": 1, "quote": "الانتساب مجاني لجميع الخريجين"}])
+        v = check(comp, _pack(), "")
+        assert not v.ok and len(v.problems) >= 2
+
+    def test_member_numbers_may_be_repeated(self):
+        comp = Composition(action="clarify", answer="ذكرت أنك تخرجت عام 2019، هل الجامعة أردنية؟")
+        assert check(comp, _pack(), "تخرجت 2019").ok
+
+    def test_facts_without_sources_are_rejected(self):
+        comp = Composition(action="answer", answer="الرسوم 136", claims=[])
+        assert not check(comp, EvidencePack(), "").ok
+
+    def test_parse_composition_normalizes(self):
+        c = parse_composition({"action": "weird", "answer": " x ", "claims": [{"source": "2", "quote": "q"}, {"quote": ""}],
+                               "transfer": {"department": "قسم القبول", "priority": "??"}})
+        assert c.action == "answer" and c.answer == "x"
+        assert c.claims == [{"source": 2, "quote": "q"}]
+        assert c.transfer["priority"] == "normal" and c.transfer["request_kind"] == "استفسار"
+
+
+# --------------------------------------------------------------------------- #
+def _engine(monkeypatch, understanding, compositions, pack=None):
+    """An engine whose model steps return the given understanding and compositions in order."""
+    monkeypatch.setattr(engine_mod, "understand", lambda *a, **k: understanding)
+    queue = list(compositions)
+    calls = []
+
+    def fake_compose(u, p, history, **kwargs):
+        calls.append(kwargs.get("feedback"))
+        return queue.pop(0) if queue else Composition(action="not_found", answer="لم أجد")
+
+    monkeypatch.setattr(engine_mod, "compose", fake_compose)
+    flows = MagicMock()
+    flows.book.departments.return_value = ["قسم القبول والتسجيل"]
+    flows.book.routing.return_value = ["قسم القبول والتسجيل"]
+    flows.book.rules = ""
+    evidence = MagicMock()
+    evidence.gather.return_value = pack if pack is not None else _pack()
+    cache = MagicMock()
+    cache.get.return_value = None
+    eng = engine_mod.AssistantEngine(evidence=evidence, flows=flows, cache=cache, review_enabled=False)
+    tickets = []
+    monkeypatch.setattr(eng, "_create_ticket",
+                        lambda transfer, u, history, sid, user: tickets.append(transfer) or (True, 501))
+    monkeypatch.setattr(eng, "_log_unanswered", lambda u, action: None)
+    return eng, calls, tickets, cache
+
+
+def _u(**kw):
+    base = dict(message="كم رسوم الانتساب؟", standalone_question="كم رسوم الانتساب؟",
+                sub_questions=[SubQuestion("كم رسوم الانتساب؟", ["رسوم الانتساب"])])
+    base.update(kw)
+    return Understanding(**base)
+
+
+GOOD = Composition(action="answer", answer="الرسوم 136 ديناراً [المصدر 1]",
+                   claims=[{"source": 1, "quote": "المجموع 136 ديناراً"}])
+BAD = Composition(action="answer", answer="الرسوم 150 ديناراً [المصدر 1]",
+                  claims=[{"source": 1, "quote": "المجموع 136 ديناراً"}])
+
+
+@pytest.mark.unit
+class TestEngine:
+    def test_verified_answer_is_returned_and_cached(self, monkeypatch):
+        eng, calls, _, cache = _engine(monkeypatch, _u(), [GOOD])
+        res = eng.respond("كم رسوم الانتساب؟", session_id="s1")
+        assert res["action"] == "answer" and "136" in res["answer"]
+        assert res["verification"]["ok"] and res["verification"]["rounds"] == 1
+        assert res["sources"]
+        cache.put.assert_called_once()
+
+    def test_cache_hit_skips_the_model_and_follow_ups_bypass_it(self, monkeypatch):
+        eng, calls, _, cache = _engine(monkeypatch, _u(), [GOOD])
+        cache.get.return_value = {"answer": "الرسوم 136 ديناراً [المصدر 1]", "sources": []}
+        monkeypatch.setattr(engine_mod, "understand", MagicMock(side_effect=AssertionError("model called")))
+        res = eng.respond("كم  رسوم الانتساب؟")
+        assert res["cache_hit"] and "136" in res["answer"]
+
+        cache.reset_mock()
+        monkeypatch.setattr(engine_mod, "understand", lambda *a, **k: _u())
+        eng.respond("كم رسوم الانتساب؟", history=[{"role": "user", "content": "مرحبا"}])
+        cache.get.assert_not_called()
+        cache.put.assert_not_called()
+
+    def test_wrong_number_is_repaired(self, monkeypatch):
+        eng, calls, _, _ = _engine(monkeypatch, _u(), [BAD, GOOD])
+        res = eng.respond("كم رسوم الانتساب؟")
+        assert "136" in res["answer"] and "150" not in res["answer"]
+        assert res["verification"]["rounds"] == 2
+        assert calls[1] and any("150" in p for p in calls[1])   # the problem is fed back to the model
+
+    def test_unverifiable_reply_is_never_shown(self, monkeypatch):
+        eng, _, tickets, cache = _engine(monkeypatch, _u(department="قسم القبول والتسجيل"), [BAD, BAD, BAD])
+        res = eng.respond("كم رسوم الانتساب؟", session_id="s2")
+        assert "150" not in res["answer"]
+        assert res["action"] == "offer_transfer" and res["can_escalate"]
+        assert not tickets                      # offered, not created
+        cache.put.assert_not_called()
+
+    def test_ticket_only_after_consent(self, monkeypatch):
+        offer = Composition(action="offer_transfer", answer="هل تريد أن أحول سؤالك؟",
+                            transfer={"department": "قسم القبول والتسجيل", "summary": "ثانوية إدارة معلوماتية",
+                                      "priority": "normal", "request_kind": "استفسار"})
+        eng, _, tickets, _ = _engine(monkeypatch, _u(), [offer])
+        first = eng.respond("أنا توجيهي إدارة معلوماتية، بنفع أنتسب؟", session_id="s3")
+        assert first["action"] == "offer_transfer" and not tickets
+
+        monkeypatch.setattr(engine_mod, "understand", lambda *a, **k: _u(
+            message="نعم", intent="transfer_reply", transfer_reply="accept"))
+        second = eng.respond("نعم", session_id="s3")
+        assert second["action"] == "transfer_now" and second["ticket_id"] == 501 and second["escalated"]
+        assert tickets[0]["department"] == "قسم القبول والتسجيل"
+        assert tickets[0]["summary"] == "ثانوية إدارة معلوماتية"
+
+    def test_details_given_for_an_offer_reach_the_ticket(self, monkeypatch):
+        offer = Composition(action="offer_transfer", answer="سأحوّلها للدائرة المالية. ما تاريخ العمليتين؟",
+                            transfer={"department": "قسم القبول والتسجيل", "summary": "خصم مزدوج",
+                                      "priority": "high", "request_kind": "شكوى"})
+        eng, _, tickets, _ = _engine(monkeypatch, _u(), [offer])
+        eng.respond("انخصم المبلغ مرتين", session_id="s5")
+        monkeypatch.setattr(engine_mod, "understand", lambda *a, **k: _u(
+            message="5 تشرين الأول، البطاقة آخرها 4417", intent="transfer_reply", transfer_reply="accept",
+            case_summary="خصم مزدوج بتاريخ 5 تشرين الأول، البطاقة تنتهي بـ 4417"))
+        res = eng.respond("5 تشرين الأول، البطاقة آخرها 4417", session_id="s5")
+        assert res["action"] == "transfer_now" and "4417" in tickets[0]["summary"]
+        assert tickets[0]["priority"] == "high"
+
+    def test_follow_up_ticket_links_to_the_first(self, monkeypatch):
+        from src.cache_db import ticket_registry as registry_mod
+        from src.services import backend_client
+
+        sent = []
+
+        class FakeClient:
+            def create_internal_ticket(self, **kw):
+                sent.append(kw)
+                return {"success": True, "ticket_id": f"T{len(sent)}"}
+
+        monkeypatch.setattr(backend_client, "BackendTicketingClient", FakeClient)
+        monkeypatch.setattr(registry_mod.ticket_registry, "find_open", lambda *a: None)
+        eng = engine_mod.AssistantEngine(evidence=MagicMock(), flows=MagicMock(), cache=MagicMock())
+        transfer = {"department": "الموافقات الطبية", "summary": "حالة طارئة", "priority": "immediate"}
+        assert eng._create_ticket(transfer, _u(), [], "s6", None) == (True, "T1")
+        details = {**transfer, "summary": "مستشفى الأمل، 0770000000"}
+        assert eng._create_ticket(details, _u(message="مستشفى الأمل"), [], "s6", None) == (True, "T2")
+        assert "#T1" in sent[1]["title"] and "#T1" in sent[1]["content"] and "مستشفى الأمل" in sent[1]["content"]
+        assert "#T" not in sent[0]["title"]
+
+    def test_declined_offer_creates_nothing(self, monkeypatch):
+        offer = Composition(action="offer_transfer", answer="هل تريد أن أحول سؤالك؟",
+                            transfer={"department": "قسم القبول والتسجيل", "summary": "s"})
+        eng, _, tickets, _ = _engine(monkeypatch, _u(), [offer, Composition(action="smalltalk", answer="تمام")])
+        eng.respond("سؤال", session_id="s4")
+        monkeypatch.setattr(engine_mod, "understand", lambda *a, **k: _u(
+            message="لا شكراً", intent="transfer_reply", transfer_reply="decline"))
+        eng.respond("لا شكراً", session_id="s4")
+        assert not tickets and eng._take_offer("s4") is None
+
+    def test_urgent_case_is_transferred_immediately(self, monkeypatch):
+        now = Composition(action="transfer_now", answer="سأحول حالتك فوراً.",
+                          transfer={"department": "صندوق التأمين الصحي", "summary": "حالة طارئة",
+                                    "priority": "immediate"})
+        eng, _, tickets, _ = _engine(monkeypatch, _u(intent="case", urgency="immediate"), [now])
+        res = eng.respond("أبي بالمستشفى والتأمين رافض")
+        assert res["escalated"] and res["ticket_id"] == 501 and "#501" in res["answer"]
+        assert tickets[0]["priority"] == "immediate"
+
+    def test_model_unavailable_gives_an_error_not_a_guess(self, monkeypatch):
+        eng, _, _, _ = _engine(monkeypatch, _u(), [Composition(error="LLM is not configured")])
+        res = eng.respond("كم رسوم الانتساب؟")
+        assert res["action"] == "error" and "136" not in res["answer"]
+
+    def test_stream_replays_the_verified_reply(self, monkeypatch):
+        eng, _, _, _ = _engine(monkeypatch, _u(), [GOOD])
+        events = list(eng.respond_stream("كم رسوم الانتساب؟"))
+        assert events[0]["type"] == "meta" and events[-1]["type"] == "done"
+        assert "".join(e["token"] for e in events if e["type"] == "token") == events[-1]["answer"]

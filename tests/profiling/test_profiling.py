@@ -5,10 +5,6 @@ import pytest
 from src.monitoring.diagnostic_report import DiagnosticAnalyzer
 from src.monitoring.profiler import PipelineProfiler
 
-chromadb = pytest.importorskip("chromadb", reason="chromadb not installed")
-
-from src.rag_chatbot_engine import RAGChatbotEngine  # noqa: E402
-
 # Canonical pipeline stages the profiler must always expose.
 CANONICAL_STAGES = (
     "cache", "normalization", "dialect_rewrite", "dense_search",
@@ -74,17 +70,15 @@ class TestPipelineProfiling:
         assert any("Reranker latency high" in d for d in diagnostics)
         assert any("CRAG Overuse" in d for d in diagnostics)
 
-    def test_full_pipeline_profiling_benchmark(self, sample_queries):
-        engine = RAGChatbotEngine()
-        query = sample_queries["registration_msa"]
+    def test_full_pipeline_timings(self, sample_queries):
+        pytest.importorskip("chromadb", reason="chromadb not installed")
+        from src.assistant.engine import get_engine
+        from src.llm import get_llm
 
-        start_time = time.perf_counter()
-        res = engine.process_query(query)
-        end_time = time.perf_counter()
-
-        elapsed_total_ms = (end_time - start_time) * 1000.0
-
-        assert "profiling" in res
-        profiling = res["profiling"]
-        assert profiling["total_latency_ms"] > 0
-        assert profiling["total_latency_ms"] <= elapsed_total_ms + 10.0
+        if not get_llm().configured:
+            pytest.skip("LLM not configured")
+        start = time.perf_counter()
+        res = get_engine().respond(sample_queries["registration_msa"], use_cache=False)
+        elapsed_ms = (time.perf_counter() - start) * 1000.0
+        assert 0 < res["timings"]["total"] <= elapsed_ms + 10.0
+        assert "understand" in res["timings"]

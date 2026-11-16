@@ -26,6 +26,7 @@ from src.config import (
     JEA_PORTAL_URL,
     JEA_RETIREMENT_EXT,
     JEA_SUBSCRIBERS_EXT,
+    PERSONAL_DATA_REQUIRE_AUTH,
 )
 
 logger = logging.getLogger("jea_user_query_service")
@@ -52,6 +53,15 @@ USER_TYPE_MAP = {
     "ضيف": 0,
     "guest": 0,
     "0": 0,
+}
+
+# Personal-data lookups the assistant can run: intent -> (Arabic, English) description.
+PERSONAL_DATA_TOOLS = {
+    "financial": ("الذمم المالية والمستحقات والاشتراك السنوي", "your dues, balances and annual fee status"),
+    "health_card": ("بطاقة التأمين الصحي والمستفيدين", "your health-insurance card and beneficiaries"),
+    "pension_statement": ("كشف مسددات صندوق التقاعد", "your pension-fund payment statement"),
+    "experience": ("الخبرات الهندسية المعتمدة", "your accredited engineering experience"),
+    "profile": ("بياناتك النقابية المسجلة", "your registered membership data"),
 }
 
 USER_TYPE_NAMES = {
@@ -164,92 +174,6 @@ class JeaUserQueryService:
                 phone = phone_m.group(1).strip()
 
         return num, type_code, phone
-
-    def detect_inquiry_intent(self, query: str) -> Optional[str]:
-        """Classifies if query is asking for personal account/service data."""
-        if not query:
-            return None
-        q = query.lower()
-
-        # 1. Financial Inquiry
-        fin_keywords = [
-            "استعلام مالي",
-            "وضعي المالي",
-            "ذممي",
-            "ذمم",
-            "الذمم المالية",
-            "كم علي التزامات",
-            "كم علي فلوس",
-            "مستحقاتي",
-            "المستحقات",
-            "اشتراكي السنوي",
-            "رسوم النقابة",
-            "المبالغ المطلوبة",
-            "كشف الحساب المالي",
-            "financial inquiry",
-            "my dues",
-            "my balance",
-        ]
-        if any(k in q for k in fin_keywords):
-            return "financial"
-
-        # 2. Health Cards
-        health_keywords = [
-            "بطاقة التأمين",
-            "بطاقة التأمين الصحي",
-            "كرت التأمين",
-            "تأميني الصحي",
-            "المستفيدين بالتأمين",
-            "سقف التأمين",
-            "أفراد عائلتي بالتأمين",
-            "صلاحية التأمين",
-            "health card",
-            "insurance card",
-        ]
-        if any(k in q for k in health_keywords):
-            return "health_card"
-
-        # 3. Pension Statement
-        pension_keywords = [
-            "مسددات التقاعد",
-            "كشف التقاعد",
-            "كم مسدد للتقاعد",
-            "المبالغ المسددة للتقاعد",
-            "اشتراكات التقاعد",
-            "مسددات صندوق التقاعد",
-            "pension statement",
-            "historical pension",
-        ]
-        if any(k in q for k in pension_keywords):
-            return "pension_statement"
-
-        # 4. Experience View
-        exp_keywords = [
-            "عرض خبراتي",
-            "خبراتي",
-            "خبراتي المعتمدة",
-            "سنوات الخبرة",
-            "الخبرات المعتمدة",
-            "خبراتي المسجلة",
-            "accredited experience",
-            "my experience",
-        ]
-        if any(k in q for k in exp_keywords):
-            return "experience"
-
-        # 5. User Profile / Registration info
-        profile_keywords = [
-            "بياناتي النقابية",
-            "ملفي الشخصي",
-            "معلوماتي المسجلة",
-            "رقمي في النقابة",
-            "رقم هاتفي المسجل",
-            "my profile",
-        ]
-        if any(k in q for k in profile_keywords):
-            return "profile"
-
-        return None
 
     # ─── API Callers & Data Formatters ─────────────────────────────────────────
 
@@ -482,34 +406,36 @@ class JeaUserQueryService:
         user_context: Optional[Dict[str, Any]] = None,
         history: Optional[List[Dict[str, str]]] = None,
         lang: str = "ar",
+        intent: Optional[str] = None,
     ) -> Optional[Dict[str, Any]]:
-        """Handles a chat message if it relates to personal service data."""
-        intent = self.detect_inquiry_intent(query)
-        if not intent:
+        """Answer a request for the member's own data; ``intent`` is one of ``PERSONAL_DATA_TOOLS``."""
+        if intent not in PERSONAL_DATA_TOOLS:
             return None
 
-        eng_key, user_type, phone = self.extract_identity(user_context, query, history)
+        if PERSONAL_DATA_REQUIRE_AUTH:
+            # Only the identity the backend authenticated may be used: a number typed
+            # in the chat could belong to someone else.
+            eng_key, user_type, phone = self.extract_identity(user_context, "", None)
+        else:
+            eng_key, user_type, phone = self.extract_identity(user_context, query, history)
 
-        # If number is missing, prompt the user specifically for their number
         if not eng_key:
-            inquiry_names = {
-                "financial": "الاستعلام المالي وجلب كشف الذمم والمستحقات",
-                "health_card": "استعراض بيانات بطاقة التأمين الصحي والمستفيدين",
-                "pension_statement": "استخراج كشف مسددات واشتراكات صندوق التقاعد",
-                "experience": "عرض سجل الخبرات الهندسية المعتمدة",
-                "profile": "استعراض بياناتك النقابية المسجلة",
-            }
-            target_service = inquiry_names.get(intent, "إتمام الاستعلام")
-            prompt_msg = (
-                f"لإتمام **{target_service}** المباشر من أنظمة النقابة، "
-                "يرجى تزويدي بـ **الرقم الهندسي** (أو رقم العضوية).\n\n"
-                "*مثال:* يمكنك كتابة `رقمي 12345` أو اختيار نوع الدخول (مهندس، مكتب، مستفيد)."
-            )
-            return {
-                "answer": prompt_msg,
-                "type": "missing_number_prompt",
-                "sources": [],
-            }
+            service = PERSONAL_DATA_TOOLS[intent][0 if lang == "ar" else 1]
+            if PERSONAL_DATA_REQUIRE_AUTH:
+                msg = (
+                    f"لعرض {service} يجب أن تكون مسجلاً الدخول بحسابك في تطبيق النقابة أو البوابة الإلكترونية، "
+                    "حتى أتحقق من هويتك قبل عرض أي بيانات شخصية. سجّل الدخول ثم أعد السؤال."
+                    if lang == "ar" else
+                    f"To show {service} you need to be signed in to the JEA app or portal, so your identity "
+                    "is verified before any personal data is shown. Please sign in and ask again."
+                )
+            else:
+                msg = (
+                    f"لعرض {service} من أنظمة النقابة أحتاج رقمك الهندسي (رقم العضوية)."
+                    if lang == "ar" else
+                    f"To show {service} I need your engineering (membership) number."
+                )
+            return {"answer": msg, "type": "missing_number_prompt", "sources": []}
 
         logger.info(
             "Executing personal inquiry '%s' for user #%s (type: %d)",

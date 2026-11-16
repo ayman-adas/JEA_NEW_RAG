@@ -1,0 +1,269 @@
+{
+  "description": "20 fresh questions written from the documents (not from the scenario guide or the golden set)",
+  "queries": [
+    {
+      "id": "takaful-join-fee",
+      "query": "بدي أشترك بصندوق التكافل، كم بدل الانتساب وهل بيرجعلي إذا انسحبت؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "نظام_صندوق_التكافل_الاجتماعي_للعام_2020-0"
+      ],
+      "reference_facts": [
+        "10"
+      ]
+    },
+    {
+      "id": "takaful-subscription",
+      "query": "قديش بدفع اشتراك بصندوق التكافل الاجتماعي؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "نظام_صندوق_التكافل_الاجتماعي_للعام_2020-0"
+      ],
+      "reference_facts": [
+        "150"
+      ]
+    },
+    {
+      "id": "takaful-assembly-balance",
+      "query": "شو الحد الأدنى لرصيد المشترك بصندوق التكافل عشان يكون عضو بالهيئة العامة للصندوق؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "نظام_صندوق_التكافل_الاجتماعي_للعام_2020-0"
+      ],
+      "reference_facts": [
+        "100"
+      ]
+    },
+    {
+      "id": "offices-consulting-unregistered",
+      "query": "هل بقدر أشتغل استشارات هندسية من دون مكتب مسجل بالنقابة؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "نظام_المكاتب_والشركات_الهندسية-1"
+      ],
+      "reference_facts": [
+        "مسجل"
+      ]
+    },
+    {
+      "id": "salary-4-5-years",
+      "query": "أنا مهندس صار لي 5 سنين متخرج وبشتغل بالقطاع الخاص، شو الحد الأدنى لراتبي؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "سلم_الرواتب"
+      ],
+      "reference_facts": [
+        "580"
+      ]
+    },
+    {
+      "id": "families-person-ceiling",
+      "query": "كم سقف التغطية السنوي للفرد الواحد ببرنامج المهندسين وعائلاتهم للدرجة الخاصة؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "برامج_المهندسين_وعائلاتهم"
+      ],
+      "reference_facts": [
+        "15000"
+      ]
+    },
+    {
+      "id": "families-heart-ceiling",
+      "query": "بالتأمين الصحي برنامج المهندسين وعائلاتهم، كم سقف الحالة لأمراض شرايين القلب والدماغ؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "برامج_المهندسين_وعائلاتهم"
+      ],
+      "reference_facts": [
+        "10000"
+      ]
+    },
+    {
+      "id": "chronic-premium-2003",
+      "query": "اشتركت بالتأمين الصحي سنة 2003 وعندي مرض مزمن، كم نسبة الزيادة على القسط إذا صرّحت عنه؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "التعليمات_الخاصة_بالأمراض_المزمنة"
+      ],
+      "reference_facts": [
+        "25"
+      ]
+    },
+    {
+      "id": "health-abroad",
+      "query": "إذا تعالجت برا الأردن بحالة طارئة، بيغطيني التأمين الصحي للنقابة؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "صفحة_استثناءات_التأمين_الصحي"
+      ],
+      "reference_facts": [
+        "خارج الأردن"
+      ]
+    },
+    {
+      "id": "health-traffic-accident",
+      "query": "صار معي حادث سير، التأمين الصحي بيغطي العلاج؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "صفحة_استثناءات_التأمين_الصحي"
+      ],
+      "reference_facts": [
+        "حوادث السير"
+      ]
+    },
+    {
+      "id": "marriage-qard-term",
+      "query": "بمنفعة الزواج، القرض الحسن كم شهر مدة تقسيطه؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "منفعة_الزواج"
+      ],
+      "reference_facts": [
+        "15"
+      ]
+    },
+    {
+      "id": "furniture-guarantor",
+      "query": "شو شروط الكفيل لقرض الأثاث؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "قرض_الاثاث_-نقابتك_معك"
+      ],
+      "reference_facts": [
+        "18",
+        "45"
+      ]
+    },
+    {
+      "id": "law-study-duration",
+      "query": "كم لازم تكون مدة دراسة الهندسة بالجامعة عشان أقدر أتسجل بالنقابة؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "قانون_نقابة_المهندسين_الأردنيين-1"
+      ],
+      "reference_facts": [
+        "أربع سنوات"
+      ]
+    },
+    {
+      "id": "applied-design-conditions",
+      "query": "أنا مهندس تطبيقي، بقدر أعمل تصاميم ومخططات هندسية؟ وشو الشروط؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "نظام_عمل_المهندس_التطبيقي-0"
+      ],
+      "reference_facts": [
+        "ثلاث سنوات"
+      ]
+    },
+    {
+      "id": "qualification-number",
+      "query": "ما رقم نظام التأهيل والاعتماد المهني للمهندسين وسنة صدوره؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "نظام_التأهيل_والاعتماد_المهني_للمهندسين"
+      ],
+      "reference_facts": [
+        "37",
+        "2025"
+      ]
+    },
+    {
+      "id": "training-fund-effective",
+      "query": "متى يبدأ العمل بنظام الصندوق الهندسي للتدريب لسنة 2024؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "نظام_الصندوق_الهندسي_للتدريب"
+      ],
+      "reference_facts": [
+        "ثلاثين"
+      ]
+    },
+    {
+      "id": "en-min-salary",
+      "query": "What is the minimum monthly salary for a private-sector engineer with less than one year since graduation?",
+      "expected_language": "en",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "سلم_الرواتب"
+      ],
+      "reference_facts": [
+        "400"
+      ]
+    },
+    {
+      "id": "followup-furniture-insurance",
+      "query": "وكم نسبة التأمين عليه؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "قرض_الاثاث_-نقابتك_معك"
+      ],
+      "reference_facts": [
+        "0.03"
+      ],
+      "history": [
+        {
+          "role": "user",
+          "content": "كم سقف قرض الأثاث؟"
+        },
+        {
+          "role": "assistant",
+          "content": "سقف تمويل قرض الأثاث 5000 دينار، ومدة التقسيط 60 شهراً كحد أقصى."
+        }
+      ]
+    },
+    {
+      "id": "abstain-president-salary",
+      "query": "كم راتب نقيب المهندسين الشهري؟",
+      "expected_language": "ar",
+      "expected": "abstain",
+      "answerable": false,
+      "gold_sources": [],
+      "reference_facts": []
+    },
+    {
+      "id": "abstain-retirees-2025",
+      "query": "كم عدد المهندسين اللي تقاعدوا سنة 2025؟",
+      "expected_language": "ar",
+      "expected": "abstain",
+      "answerable": false,
+      "gold_sources": [],
+      "reference_facts": []
+    }
+  ]
+}

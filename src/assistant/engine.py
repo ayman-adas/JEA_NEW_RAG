@@ -1,0 +1,418 @@
+"""The assistant pipeline: understand -> (act | retrieve -> compose -> verify -> repair) -> reply.
+
+Every channel (REST, streaming UI, voice, CLI, evaluation) goes through
+:meth:`AssistantEngine.respond`; streaming replays the verified reply in chunks, so a
+member never sees text that later fails verification.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import threading
+import time
+from typing import Any, Dict, Generator, List, Optional, Tuple
+
+from src.config import ENABLE_ANSWER_REVIEW, UNANSWERED_LOG_PATH
+from src.core.localization import t
+from src.normalization import normalize_arabic
+
+from .composer import Composition, compose
+from .flows import FlowLibrary, get_flow_library
+from .retrieval import EvidencePack, EvidenceRetriever
+from .understanding import Understanding, detect_language, understand
+from .verifier import Verdict, check, review, verdict_dict
+
+logger = logging.getLogger("assistant.engine")
+
+_PRIORITY_TO_TICKET = {"normal": "MEDIUM", "medium": "MEDIUM", "high": "HIGH", "immediate": "CRITICAL"}
+_PENDING_TTL_SEC = 3600
+_REPAIR_ROUNDS = 2
+
+
+class AssistantEngine:
+    def __init__(self, evidence: Optional[EvidenceRetriever] = None, flows: Optional[FlowLibrary] = None,
+                 cache=None, review_enabled: bool = ENABLE_ANSWER_REVIEW):
+        self.flows = flows or get_flow_library()
+        self.evidence = evidence or EvidenceRetriever(flows=self.flows)
+        self._cache = cache
+        self.review_enabled = review_enabled
+        self._pending: Dict[str, Tuple[float, Dict[str, Any]]] = {}
+        self._pending_lock = threading.Lock()
+        # session -> (time, ticket id, department) of the last ticket, to link follow-up details.
+        self._last_ticket: Dict[str, Tuple[float, Any, str]] = {}
+
+    # ------------------------------------------------------------------ #
+    @property
+    def cache(self):
+        if self._cache is None:
+            from src.cache_db.semantic_cache import get_cache
+
+            self._cache = get_cache()
+        return self._cache
+
+    def warmup(self) -> Dict[str, bool]:
+        status: Dict[str, bool] = {}
+        for name, fn in (
+            ("reranker", lambda: self.evidence.reranker.warmup()),
+            ("retriever", lambda: self.evidence.retriever.collection is not None),
+            ("flows", lambda: bool(self.flows.book.flows)),
+            ("flow_vectors", lambda: self.flows._dense() is not None),
+        ):
+            try:
+                status[name] = bool(fn())
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Warmup of %s failed: %s", name, exc)
+                status[name] = False
+        from src.llm import get_llm
+
+        status["llm_configured"] = get_llm().configured
+        return status
+
+    # ---- context for the model calls -------------------------------------
+    def _departments(self) -> List[str]:
+        return self.flows.book.departments()
+
+    def _route(self, department: str) -> str:
+        """Map a model-chosen department onto the routing list (general enquiries when unknown)."""
+        department = (department or "").strip()
+        if not department:
+            return ""
+        known = self._departments()
+        if not known:
+            return department
+        norm = normalize_arabic(department)
+        for d in known:
+            if normalize_arabic(d) == norm:
+                return d
+        for d in sorted(known, key=len, reverse=True):
+            if normalize_arabic(d) in norm or norm in normalize_arabic(d):
+                return d
+        general = next((d for d in known if "الاستعلامات" in d), "")
+        return general or department
+
+    @staticmethod
+    def _catalog_overview() -> str:
+        try:
+            from src.kb_ingestor.doc_catalog import get_catalog
+
+            return get_catalog().overview()
+        except Exception:  # noqa: BLE001
+            return ""
+
+    @staticmethod
+    def _member_context(user: Optional[Dict[str, Any]]) -> str:
+        if not user:
+            return ""
+        bits = []
+        if user.get("name"):
+            bits.append(f"name: {user['name']}")
+        kind = user.get("user_type") or user.get("type")
+        if kind:
+            bits.append(f"account type: {kind}")
+        if user.get("engineer_number") or user.get("p_eng_key"):
+            bits.append("signed in (identity verified by the guild system)")
+        return "; ".join(bits)
+
+    @staticmethod
+    def _member_text(message: str, history: Optional[List[Dict[str, str]]]) -> str:
+        own = [h.get("content", "") for h in (history or []) if isinstance(h, dict) and h.get("role") == "user"]
+        return "\n".join(own + [message])
+
+    # ---- pending transfer offers ------------------------------------------
+    def _remember_offer(self, session_id: Optional[str], offer: Dict[str, Any]) -> None:
+        if not session_id:
+            return
+        with self._pending_lock:
+            now = time.time()
+            self._pending = {k: v for k, v in self._pending.items() if now - v[0] < _PENDING_TTL_SEC}
+            self._pending[session_id] = (now, offer)
+
+    def _take_offer(self, session_id: Optional[str]) -> Optional[Dict[str, Any]]:
+        if not session_id:
+            return None
+        with self._pending_lock:
+            item = self._pending.pop(session_id, None)
+        if item and time.time() - item[0] < _PENDING_TTL_SEC:
+            return item[1]
+        return None
+
+    # ---- tickets ------------------------------------------------------------
+    def _create_ticket(self, transfer: Dict[str, Any], u: Understanding, history, session_id, user,
+                       ) -> Tuple[bool, Any]:
+        from src.cache_db.ticket_registry import ticket_registry
+        from src.services.backend_client import BackendTicketingClient
+
+        department = transfer.get("department") or u.department or "الاستعلامات العامة"
+        summary = transfer.get("summary") or u.case_summary or u.standalone_question
+        question = transfer.get("question") or u.standalone_question
+        if session_id:
+            existing = ticket_registry.find_open(session_id, summary)
+            if existing:
+                return True, existing.get("reference_id") or existing.get("id")
+
+        turns = [
+            f"{'العضو' if h.get('role') == 'user' else 'المساعد'}: {h.get('content', '')}"
+            for h in (history or [])[-6:] if isinstance(h, dict)
+        ]
+        if u.message:
+            turns.append(f"العضو: {u.message}")
+        recent = "\n".join(turns)
+        earlier = None
+        if session_id:
+            with self._pending_lock:
+                last = self._last_ticket.get(session_id)
+            if last and time.time() - last[0] < _PENDING_TTL_SEC and last[2] == department:
+                earlier = last[1]
+        content = (
+            (f"تكملة للطلب: #{earlier} (تفاصيل إضافية من العضو)\n" if earlier else "")
+            + f"الجهة المعنية: {department}\n"
+            f"نوع الطلب: {transfer.get('request_kind', 'استفسار')}\n"
+            f"الأولوية: {transfer.get('priority', u.urgency)}\n"
+            f"الملخص: {summary}\n"
+            f"سؤال العضو: {question}\n"
+            + (f"\nآخر المحادثة:\n{recent}" if recent else "")
+        )
+        user = user or {}
+        name = user.get("name") or "مستفيد"
+        try:
+            title = f"{transfer.get('request_kind', 'استفسار')} - {department} - {name}"
+            result = BackendTicketingClient().create_internal_ticket(
+                title=f"تكملة للطلب #{earlier} - {title}" if earlier else title,
+                content=content,
+                user_phone=user.get("phone") or user.get("mobile"),
+                user_name=name,
+                session_id=session_id,
+                query=summary,
+                priority=_PRIORITY_TO_TICKET.get(transfer.get("priority") or u.urgency, "MEDIUM"),
+                service_category_id=department,
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.error("Ticket creation failed: %s", exc)
+            return False, None
+        ok = bool(result.get("success"))
+        if ok and session_id:
+            with self._pending_lock:
+                now = time.time()
+                self._last_ticket = {k: v for k, v in self._last_ticket.items() if now - v[0] < _PENDING_TTL_SEC}
+                self._last_ticket[session_id] = (now, result.get("ticket_id"), department)
+        return ok, result.get("ticket_id")
+
+    @staticmethod
+    def _ticket_message(ok: bool, ticket_id: Any, department: str, lang: str) -> str:
+        if not ok:
+            return t("TICKET_FAILED", lang=lang)
+        return t("TRANSFER_CREATED", lang=lang, ticket_id=ticket_id, department=department)
+
+    # ---- answer production ------------------------------------------------
+    def _verify(self, comp: Composition, pack: EvidencePack, u: Understanding, member_text: str) -> Verdict:
+        verdict = check(comp, pack, member_text)
+        if verdict.ok and self.review_enabled and verdict.cited and comp.action != "transfer_now":
+            problems = review(comp, pack, u.standalone_question, verdict.cited)
+            if problems is not None:
+                verdict.reviewed = True
+                if problems:
+                    verdict.ok = False
+                    verdict.problems = problems
+        return verdict
+
+    def _compose_verified(self, u: Understanding, pack: EvidencePack, history, member_context: str,
+                          member_text: str) -> Tuple[Composition, Verdict, int]:
+        kwargs = dict(rules=self.flows.book.rules, departments=self.flows.book.routing(), member_context=member_context)
+        comp = compose(u, pack, history, **kwargs)
+        if comp.error:
+            return comp, Verdict(False, [comp.error]), 1
+        verdict = self._verify(comp, pack, u, member_text)
+        if verdict.ok:
+            return comp, verdict, 1
+        feedback: List[str] = []
+        rounds = 1
+        for attempt in range(_REPAIR_ROUNDS):
+            rounds += 1
+            feedback += [p for p in verdict.problems if p not in feedback]
+            logger.info("Repairing reply (round %d): %s", rounds, verdict.problems)
+            repaired = compose(u, pack, history, feedback=feedback, previous=comp.raw,
+                               strip=attempt == _REPAIR_ROUNDS - 1, **kwargs)
+            if repaired.error:
+                break
+            comp, verdict = repaired, self._verify(repaired, pack, u, member_text)
+            if verdict.ok:
+                break
+        return comp, verdict, rounds
+
+    def _fallback(self, u: Understanding, comp: Composition) -> Composition:
+        """Nothing unverified is ever shown: say so and offer the responsible department."""
+        department = (comp.transfer or {}).get("department") or u.department
+        text = t("UNVERIFIED_MESSAGE", lang=u.language)
+        transfer = None
+        if department:
+            text = f"{text}\n\n{t('TRANSFER_OFFER', lang=u.language, department=department)}"
+            transfer = {"department": department, "summary": u.case_summary or u.standalone_question,
+                        "priority": u.urgency, "request_kind": "استفسار"}
+        return Composition(action="offer_transfer" if transfer else "not_found", answer=text, transfer=transfer)
+
+    def _log_unanswered(self, u: Understanding, action: str) -> None:
+        try:
+            UNANSWERED_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+            with open(UNANSWERED_LOG_PATH, "a", encoding="utf-8") as f:
+                f.write(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "question": u.standalone_question,
+                                    "message": u.message, "action": action}, ensure_ascii=False) + "\n")
+        except OSError:
+            pass
+
+    # ---- entry point ------------------------------------------------------
+    def respond(
+        self,
+        message: str,
+        history: Optional[List[Dict[str, str]]] = None,
+        session_id: Optional[str] = None,
+        user: Optional[Dict[str, Any]] = None,
+        exclude_flows: Tuple[str, ...] = (),
+        use_cache: bool = True,
+    ) -> Dict[str, Any]:
+        started = time.perf_counter()
+        timings: Dict[str, float] = {}
+        history = history or []
+
+        def lap(name: str, since: float) -> float:
+            now = time.perf_counter()
+            timings[name] = round((now - since) * 1000.0, 1)
+            return now
+
+        from src.services.jea_user_query_service import PERSONAL_DATA_TOOLS
+
+        # Cached verified answer to the same first-turn question (keyed on the member's own words:
+        # the model's rewrite of the question varies between calls). Re-indexing documents bumps
+        # the cache version; editing the scenarios changes this key.
+        flows_version = str(getattr(self.flows, "_signature", ""))[:12]
+        cache_lang = detect_language(message)
+        cache_key = f"{cache_lang}|{flows_version}|{' '.join(normalize_arabic(message).split())}"
+        cacheable = use_cache and not history and not exclude_flows
+        if cacheable:
+            hit = self.cache.get(cache_key, query_vec=None, lang=cache_lang)
+            if hit:
+                timings["total"] = round((time.perf_counter() - started) * 1000.0, 1)
+                return {
+                    "answer": hit["answer"], "action": "answer", "sources": hit.get("sources", []),
+                    "transfer": None, "ticket_id": None, "escalated": False, "can_escalate": False,
+                    "cache_hit": True, "language": cache_lang, "understanding": {"intent": "question"},
+                    "verification": None, "timings": timings,
+                }
+
+        mark = time.perf_counter()
+        u = understand(message, history, departments=self.flows.book.routing(),
+                       catalog_overview=self._catalog_overview(), personal_tools=list(PERSONAL_DATA_TOOLS))
+        mark = lap("understand", mark)
+        u.department = self._route(u.department)
+        lang = u.language or detect_language(message)
+        result: Dict[str, Any] = {
+            "answer": "", "action": "answer", "sources": [], "transfer": None, "ticket_id": None,
+            "escalated": False, "can_escalate": False, "cache_hit": False, "language": lang,
+            "understanding": u.to_dict(), "verification": None, "timings": timings,
+        }
+
+        # 1. Consent to a transfer offered in the previous turn.
+        if u.intent == "transfer_reply" and u.transfer_reply == "accept":
+            offer = self._take_offer(session_id) or {
+                "department": u.department, "summary": u.case_summary, "priority": u.urgency,
+                "request_kind": "استفسار", "question": u.standalone_question,
+            }
+            if u.case_summary:
+                offer = {**offer, "summary": u.case_summary}
+            ok, ticket_id = self._create_ticket(offer, u, history, session_id, user)
+            department = offer.get("department") or u.department
+            result.update(answer=self._ticket_message(ok, ticket_id, department, lang), action="transfer_now",
+                          transfer=offer, ticket_id=ticket_id, escalated=ok)
+            timings["total"] = round((time.perf_counter() - started) * 1000.0, 1)
+            return result
+        if u.transfer_reply == "decline":
+            self._take_offer(session_id)
+        if u.intent == "transfer_reply":
+            result.update(answer=t("TRANSFER_DECLINED", lang=lang), action="smalltalk")
+            timings["total"] = round((time.perf_counter() - started) * 1000.0, 1)
+            return result
+
+        # 2. The member's own records.
+        if u.intent == "personal_data":
+            from src.services.jea_user_query_service import get_user_query_service
+
+            personal = get_user_query_service().handle_personal_inquiry(
+                query=message, user_context=user, history=history, lang=lang, intent=u.personal_data)
+            if personal is not None:
+                result.update(answer=personal["answer"], action="personal_data",
+                              sources=personal.get("sources", []))
+                result["understanding"]["personal_result"] = personal.get("type")
+                timings["total"] = round((time.perf_counter() - started) * 1000.0, 1)
+                return result
+
+        cacheable = cacheable and u.from_model and u.intent == "question" and lang == cache_lang
+
+        # 3. Evidence -> grounded reply -> verification (+ one repair).
+        pack = self.evidence.gather(u, exclude_flows=exclude_flows)
+        mark = lap("retrieve", mark)
+        comp, verdict, rounds = self._compose_verified(
+            u, pack, history, self._member_context(user), self._member_text(message, history))
+        lap("compose_verify", mark)
+        result["verification"] = {**verdict_dict(verdict), "rounds": rounds}
+
+        if comp.error and not comp.answer:
+            result.update(answer=t("GENERATION_ERROR", lang=lang), action="error")
+            timings["total"] = round((time.perf_counter() - started) * 1000.0, 1)
+            return result
+        if comp.transfer:
+            comp.transfer["department"] = self._route(comp.transfer.get("department", "")) or u.department
+        if not verdict.ok:
+            comp = self._fallback(u, comp)
+            verdict = Verdict(True, [], [])
+
+        answer = comp.answer
+        if comp.action == "transfer_now" and comp.transfer:
+            transfer = {**comp.transfer, "question": u.standalone_question}
+            ok, ticket_id = self._create_ticket(transfer, u, history, session_id, user)
+            answer = f"{answer}\n\n{self._ticket_message(ok, ticket_id, transfer['department'], lang)}"
+            result.update(ticket_id=ticket_id, escalated=ok)
+        elif comp.transfer and comp.action in ("offer_transfer", "not_found"):
+            self._remember_offer(session_id, {**comp.transfer, "question": u.standalone_question})
+            result["can_escalate"] = True
+        if comp.action in ("not_found", "offer_transfer") and not pack.evidence:
+            self._log_unanswered(u, comp.action)
+
+        from src.pipeline.stage_04_answer.citations import build_citations
+
+        used = [{**ev.to_source(), "citation_index": ev.n} for ev in pack.evidence]
+        citations = build_citations(answer, used)
+        result.update(answer=answer, action=comp.action, sources=citations, transfer=comp.transfer)
+        result["evidence"] = [{"n": ev.n, "kind": ev.kind, "title": ev.title, "relevance": ev.relevance,
+                               "status": ev.status, "flow": ev.flow_code} for ev in pack.evidence]
+        result["examples"] = [f.code for f in pack.examples]
+
+        if cacheable and comp.action == "answer" and verdict.ok:
+            self.cache.put(cache_key, answer, citations, lang=lang)
+        timings["total"] = round((time.perf_counter() - started) * 1000.0, 1)
+        logger.info("[assistant] intent=%s action=%s verified=%s rounds=%s total=%sms | %s",
+                    u.intent, comp.action, verdict.ok, rounds, timings["total"], u.standalone_question[:120])
+        return result
+
+    def respond_stream(self, message: str, history=None, session_id=None, user=None,
+                       chunk_words: int = 3) -> Generator[Dict[str, Any], None, None]:
+        """The verified reply as ``meta`` / ``token`` / ``done`` events."""
+        result = self.respond(message, history, session_id, user)
+        yield {"type": "meta", "sources": [], "cache_hit": result["cache_hit"]}
+        words = result["answer"].split(" ")
+        for i in range(0, len(words), chunk_words):
+            piece = " ".join(words[i:i + chunk_words])
+            yield {"type": "token", "token": piece if i + chunk_words >= len(words) else piece + " "}
+        yield {"type": "done", **result}
+
+
+_engine: Optional[AssistantEngine] = None
+_engine_lock = threading.Lock()
+
+
+def get_engine() -> AssistantEngine:
+    global _engine
+    if _engine is None:
+        with _engine_lock:
+            if _engine is None:
+                _engine = AssistantEngine()
+    return _engine

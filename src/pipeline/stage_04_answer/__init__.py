@@ -1,31 +1,5 @@
-"""Stage 04: Answer Routing & Dynamic RAG LLM Generation.
+"""Stage 04: citation cards for verified answers (composition lives in ``src.assistant``)."""
 
-Lazy attribute access (PEP 562) so lightweight helpers (``AnswerRouter``) import
-without pulling in ``requests`` / the generator's heavier imports.
-"""
-from typing import Any
+from src.pipeline.stage_04_answer.citations import best_snippet, build_citations, cited_numbers
 
-_LAZY_IMPORTS = {
-    "AnswerRouter": ".answer_router",
-    "ResponseGeneratorAgent": ".generator_agent",
-    "strip_reasoning": ".generator_agent",
-    "clean_formatting": ".generator_agent",
-}
-
-__all__ = list(_LAZY_IMPORTS.keys())
-
-
-def __getattr__(name: str) -> Any:
-    module_path = _LAZY_IMPORTS.get(name)
-    if module_path is None:
-        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    import importlib
-
-    module = importlib.import_module(module_path, __name__)
-    value = getattr(module, name)
-    globals()[name] = value
-    return value
-
-
-def __dir__():
-    return sorted(list(globals().keys()) + list(_LAZY_IMPORTS.keys()))
+__all__ = ["best_snippet", "build_citations", "cited_numbers"]

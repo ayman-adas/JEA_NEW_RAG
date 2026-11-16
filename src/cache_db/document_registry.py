@@ -129,6 +129,7 @@ class AdminManager:
 
     def exclude_document(self, source_id: str):
         self.pipeline.indexer.delete_document_chunks(source_id)
+        self.pipeline.catalog.remove(source_id)
         self.registry.update_status(source_id, "excluded")
 
     def list_documents(self) -> List[Dict[str, Any]]:

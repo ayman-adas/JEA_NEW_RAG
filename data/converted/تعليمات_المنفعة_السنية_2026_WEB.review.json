@@ -1,0 +1,325 @@
+{
+  "file": "تعليمات_المنفعة_السنية_2026_WEB.pdf",
+  "pages": 24,
+  "model": "gpt-6-luna",
+  "provider": "openai",
+  "second_pass": true,
+  "pages_to_review": [
+    {
+      "page": 2,
+      "reasons": [
+        "the two readings differ (similarity 0.88)"
+      ],
+      "similarity": 0.8785,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "flagged": false,
+      "resolved_by": "manual check against page image"
+    },
+    {
+      "page": 3,
+      "reasons": [
+        "the two readings differ (similarity 0.92)"
+      ],
+      "similarity": 0.9208,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "2"
+      ],
+      "flagged": false,
+      "resolved_by": "manual check against page image"
+    },
+    {
+      "page": 4,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "3"
+      ],
+      "flagged": false,
+      "advisory": true
+    },
+    {
+      "page": 5,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9995,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "4"
+      ],
+      "flagged": false,
+      "advisory": true
+    },
+    {
+      "page": 7,
+      "reasons": [
+        "the two readings differ (similarity 0.49)",
+        "contains unreadable parts"
+      ],
+      "similarity": 0.4932,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "flagged": false,
+      "resolved_by": "manual check against page image"
+    },
+    {
+      "page": 8,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9996,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "7"
+      ],
+      "flagged": false,
+      "advisory": true
+    },
+    {
+      "page": 9,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9934,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "8"
+      ],
+      "flagged": false,
+      "advisory": true
+    },
+    {
+      "page": 10,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9941,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "9"
+      ],
+      "flagged": false,
+      "advisory": true
+    },
+    {
+      "page": 11,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9964,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "10"
+      ],
+      "flagged": false,
+      "advisory": true
+    },
+    {
+      "page": 12,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.993,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "11"
+      ],
+      "flagged": false,
+      "advisory": true
+    },
+    {
+      "page": 13,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9937,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "12"
+      ],
+      "flagged": false,
+      "advisory": true
+    },
+    {
+      "page": 14,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9963,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "79811811"
+      ],
+      "numbers_only_in_text_layer": [
+        "13",
+        "798111811"
+      ],
+      "flagged": false,
+      "advisory": true
+    },
+    {
+      "page": 15,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9843,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "14"
+      ],
+      "flagged": false,
+      "advisory": true
+    },
+    {
+      "page": 16,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9938,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "15"
+      ],
+      "flagged": false,
+      "advisory": true
+    },
+    {
+      "page": 17,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9968,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "16"
+      ],
+      "flagged": false,
+      "advisory": true
+    },
+    {
+      "page": 18,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9987,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "17"
+      ],
+      "flagged": false,
+      "advisory": true
+    },
+    {
+      "page": 19,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9971,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "18"
+      ],
+      "flagged": false,
+      "advisory": true
+    },
+    {
+      "page": 20,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9904,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "79641649"
+      ],
+      "numbers_only_in_text_layer": [
+        "19",
+        "796464649"
+      ],
+      "flagged": false,
+      "advisory": true
+    },
+    {
+      "page": 21,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9968,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "20"
+      ],
+      "flagged": false,
+      "advisory": true
+    },
+    {
+      "page": 22,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9964,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "21"
+      ],
+      "flagged": false,
+      "advisory": true
+    },
+    {
+      "page": 23,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "22"
+      ],
+      "flagged": false,
+      "advisory": true
+    }
+  ],
+  "tokens_in": 154296,
+  "tokens_out": 73217
+}

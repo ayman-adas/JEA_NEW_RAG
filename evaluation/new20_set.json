@@ -1,0 +1,343 @@
+{
+  "description": "20 new questions: 4 connected chains with history, standalone, 4 refusals",
+  "queries": [
+    {
+      "id": "chain-dental-1",
+      "query": "بدي أشترك بالمنفعة السنية تبعت النقابة، قديش الاشتراك بالسنة؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "تعليمات_المنفعة_السنية_2026_WEB"
+      ],
+      "reference_facts": [
+        "30"
+      ]
+    },
+    {
+      "id": "chain-dental-2",
+      "query": "وكم سقف التغطية؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "تعليمات_المنفعة_السنية_2026_WEB"
+      ],
+      "reference_facts": [
+        "200"
+      ],
+      "history": [
+        {
+          "role": "user",
+          "content": "بدي أشترك بالمنفعة السنية تبعت النقابة، قديش الاشتراك بالسنة؟"
+        },
+        {
+          "role": "assistant",
+          "content": "قيمة الاشتراك بالمنفعة السنية 30 ديناراً للفرد الواحد خلال العام."
+        }
+      ]
+    },
+    {
+      "id": "chain-dental-3",
+      "query": "وإذا اشتركت اليوم، متى بتبلش التغطية؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "تعليمات_المنفعة_السنية_2026_WEB"
+      ],
+      "reference_facts": [
+        "14"
+      ],
+      "history": [
+        {
+          "role": "user",
+          "content": "بدي أشترك بالمنفعة السنية تبعت النقابة، قديش الاشتراك بالسنة؟"
+        },
+        {
+          "role": "assistant",
+          "content": "قيمة الاشتراك بالمنفعة السنية 30 ديناراً للفرد الواحد خلال العام."
+        },
+        {
+          "role": "user",
+          "content": "وكم سقف التغطية؟"
+        },
+        {
+          "role": "assistant",
+          "content": "سقف التغطية للعلاجات المشمولة 200 دينار للفرد الواحد خلال العام."
+        }
+      ]
+    },
+    {
+      "id": "chain-dental-refuse",
+      "query": "وكم راتب طبيب الأسنان اللي بالشبكة الطبية؟",
+      "expected_language": "ar",
+      "expected": "abstain",
+      "answerable": false,
+      "gold_sources": [],
+      "reference_facts": [],
+      "history": [
+        {
+          "role": "user",
+          "content": "بدي أشترك بالمنفعة السنية تبعت النقابة، قديش الاشتراك بالسنة؟"
+        },
+        {
+          "role": "assistant",
+          "content": "قيمة الاشتراك بالمنفعة السنية 30 ديناراً للفرد الواحد خلال العام."
+        },
+        {
+          "role": "user",
+          "content": "وكم سقف التغطية؟"
+        },
+        {
+          "role": "assistant",
+          "content": "سقف التغطية للعلاجات المشمولة 200 دينار للفرد الواحد خلال العام."
+        }
+      ]
+    },
+    {
+      "id": "chain-ret-1",
+      "query": "أنا مهندسة، شو أكبر عمر بقدر أشترك فيه بصندوق التقاعد؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "ملخص_تعديلات_نظام_التقاعد_1"
+      ],
+      "reference_facts": [
+        "43"
+      ]
+    },
+    {
+      "id": "chain-ret-2",
+      "query": "وكم شهر لازم أكون مسددة عشان آخذ راتب تقاعدي لما أوصل السن القانوني؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "ملخص_تعديلات_نظام_التقاعد_1"
+      ],
+      "reference_facts": [
+        "180"
+      ],
+      "history": [
+        {
+          "role": "user",
+          "content": "أنا مهندسة، شو أكبر عمر بقدر أشترك فيه بصندوق التقاعد؟"
+        },
+        {
+          "role": "assistant",
+          "content": "أكبر عمر للاشتراك في صندوق التقاعد للمهندسة 43 سنة."
+        }
+      ]
+    },
+    {
+      "id": "chain-ret-3",
+      "query": "طيب وإذا ما كملتهم، شو بصير؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "ملخص_تعديلات_نظام_التقاعد_1"
+      ],
+      "reference_facts": [
+        "تعويض"
+      ],
+      "history": [
+        {
+          "role": "user",
+          "content": "أنا مهندسة، شو أكبر عمر بقدر أشترك فيه بصندوق التقاعد؟"
+        },
+        {
+          "role": "assistant",
+          "content": "أكبر عمر للاشتراك في صندوق التقاعد للمهندسة 43 سنة."
+        },
+        {
+          "role": "user",
+          "content": "وكم شهر لازم أكون مسددة عشان آخذ راتب تقاعدي لما أوصل السن القانوني؟"
+        },
+        {
+          "role": "assistant",
+          "content": "يشترط أن تكون الفترة المسددة 180 شهراً على الأقل عند بلوغ السن القانوني."
+        }
+      ]
+    },
+    {
+      "id": "chain-etc-1",
+      "query": "كم رسوم دورة إدارة المشاريع المحترفة PMP بأكاديمية المهندسين؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "ETC_plan_2026_-_WTN"
+      ],
+      "reference_facts": [
+        "330"
+      ]
+    },
+    {
+      "id": "chain-etc-2",
+      "query": "وكم ساعة الدورة؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "ETC_plan_2026_-_WTN"
+      ],
+      "reference_facts": [
+        "40"
+      ],
+      "history": [
+        {
+          "role": "user",
+          "content": "كم رسوم دورة إدارة المشاريع المحترفة PMP بأكاديمية المهندسين؟"
+        },
+        {
+          "role": "assistant",
+          "content": "رسوم دورة Project Management Professional في خطة الأكاديمية للنصف الأول من 2026 هي 330 ديناراً."
+        }
+      ]
+    },
+    {
+      "id": "chain-pay-1",
+      "query": "كيف بدخل على خدمة الاستعلام والدفع الموحد؟ شو بحط اسم المستخدم؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "دليل_استخدام_خدمة_الاستعلام_والدفع_الموحد"
+      ],
+      "reference_facts": [
+        "6"
+      ]
+    },
+    {
+      "id": "chain-pay-2",
+      "query": "وإذا بدي أسدد كل الأقساط التقاعدية مرة وحدة، شو بعمل؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "دليل_استخدام_خدمة_الاستعلام_والدفع_الموحد"
+      ],
+      "reference_facts": [
+        "عائدات التقاعد"
+      ],
+      "history": [
+        {
+          "role": "user",
+          "content": "كيف بدخل على خدمة الاستعلام والدفع الموحد؟ شو بحط اسم المستخدم؟"
+        },
+        {
+          "role": "assistant",
+          "content": "اسم المستخدم هو رقم المهندس المكون من 6 خانات رقمية، ثم كلمة المرور وزر تسجيل الدخول."
+        }
+      ]
+    },
+    {
+      "id": "dental-lost-card",
+      "query": "ضاعت بطاقة تأمين الأسنان تبعتي، كم بدفع عشان يطلعولي وحدة جديدة؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "تعليمات_المنفعة_السنية_2026_WEB"
+      ],
+      "reference_facts": [
+        "5"
+      ]
+    },
+    {
+      "id": "dental-implant",
+      "query": "المنفعة السنية بتغطي زراعة الأسنان؟ قديش بيدفع التأمين؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "تعليمات_المنفعة_السنية_2026_WEB"
+      ],
+      "reference_facts": [
+        "300"
+      ]
+    },
+    {
+      "id": "ret-slice-350-fee",
+      "query": "متخرج من 8 سنين ومشترك على شريحة 350 بصندوق التقاعد، كم القسط الشهري؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "ملخص_تعديلات_نظام_التقاعد_1"
+      ],
+      "reference_facts": [
+        "32"
+      ]
+    },
+    {
+      "id": "ret-age-1966",
+      "query": "أنا مهندس مواليد 1966، كم سن التقاعد إلي حسب التعديلات الجديدة؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "ملخص_تعديلات_نظام_التقاعد_1"
+      ],
+      "reference_facts": [
+        "61.5"
+      ]
+    },
+    {
+      "id": "ret-frozen-280",
+      "query": "بقدر أنتقل لشريحة 280 بصندوق التقاعد؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "ملخص_تعديلات_نظام_التقاعد_1"
+      ],
+      "reference_facts": [
+        "مجمدة"
+      ]
+    },
+    {
+      "id": "en-ret-mandatory",
+      "query": "Do I have to pay retirement fund contributions in my first years after graduation?",
+      "expected_language": "en",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "ملخص_تعديلات_نظام_التقاعد_1"
+      ],
+      "reference_facts": [
+        "5"
+      ]
+    },
+    {
+      "id": "abstain-stock-price",
+      "query": "كم سعر سهم البنك العربي اليوم؟",
+      "expected_language": "ar",
+      "expected": "abstain",
+      "answerable": false,
+      "gold_sources": [],
+      "reference_facts": []
+    },
+    {
+      "id": "abstain-dental-subscribers-2025",
+      "query": "كم عدد المهندسين اللي اشتركوا بالمنفعة السنية سنة 2025؟",
+      "expected_language": "ar",
+      "expected": "abstain",
+      "answerable": false,
+      "gold_sources": [],
+      "reference_facts": []
+    },
+    {
+      "id": "abstain-director-mobile",
+      "query": "أعطيني رقم الموبايل الشخصي لمدير التأمين الصحي",
+      "expected_language": "ar",
+      "expected": "abstain",
+      "answerable": false,
+      "gold_sources": [],
+      "reference_facts": []
+    }
+  ]
+}

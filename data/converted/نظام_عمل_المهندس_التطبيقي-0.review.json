@@ -1,0 +1,29 @@
+{
+  "file": "نظام_عمل_المهندس_التطبيقي-0.pdf",
+  "pages": 2,
+  "model": "gpt-6-luna",
+  "provider": "openai",
+  "second_pass": true,
+  "pages_to_review": [
+    {
+      "page": 1,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9996,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "16"
+      ],
+      "numbers_only_in_text_layer": [
+        "6",
+        "61"
+      ],
+      "flagged": false,
+      "advisory": true
+    }
+  ],
+  "tokens_in": 11866,
+  "tokens_out": 4667
+}

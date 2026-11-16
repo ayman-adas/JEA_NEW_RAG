@@ -1,0 +1,41 @@
+{
+  "file": "الخدمات_النقابية.pdf",
+  "pages": 14,
+  "model": "gpt-6-luna",
+  "provider": "openai",
+  "second_pass": true,
+  "pages_to_review": [
+    {
+      "page": 13,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9996,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "26"
+      ],
+      "flagged": false,
+      "advisory": true
+    },
+    {
+      "page": 14,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "27"
+      ],
+      "flagged": false,
+      "advisory": true
+    }
+  ],
+  "tokens_in": 83062,
+  "tokens_out": 33849
+}

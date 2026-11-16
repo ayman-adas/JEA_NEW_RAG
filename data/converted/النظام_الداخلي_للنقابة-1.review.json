@@ -1,0 +1,10 @@
+{
+  "file": "النظام_الداخلي_للنقابة-1.pdf",
+  "pages": 27,
+  "model": "gpt-6-luna",
+  "provider": "openai",
+  "second_pass": true,
+  "pages_to_review": [],
+  "tokens_in": 163167,
+  "tokens_out": 80839
+}

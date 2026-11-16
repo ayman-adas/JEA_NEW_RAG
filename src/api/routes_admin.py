@@ -11,7 +11,7 @@ from src.api.dependencies import verify_admin_key
 from src.cache_db.document_registry import DocumentRegistry
 from src.cache_db.semantic_cache import get_cache
 from src.cache_db.ticket_registry import ticket_registry
-from src.config import NEW_UPLOADS_DIR, PARSED_OUTPUT_DIR, PDFS_DIR, TEXTS_DIR
+from src.config import NEW_UPLOADS_DIR, PDFS_DIR, TEXTS_DIR
 
 logger = logging.getLogger("routes_admin")
 
@@ -54,11 +54,17 @@ def process_file_background(file_path: Path):
         with _ingest_lock:
             logger.info("Starting processing for %s", file_path)
             pipeline = get_pipeline()
-            # Drop the old chunks first so a shorter re-ingested document leaves nothing behind.
-            prefix = "pdf_" if file_path.suffix.lower() == ".pdf" else "text_"
-            pipeline.indexer.delete_document_chunks(f"{prefix}{file_path.stem}")
+            # The knowledge base is data/texts: keep uploaded Markdown/text there so a full
+            # re-index includes it (PDFs are converted and copied there by process_file).
+            if file_path.suffix.lower() in (".md", ".txt") and file_path.parent.resolve() != TEXTS_DIR.resolve():
+                target = TEXTS_DIR / file_path.name
+                shutil.copy2(file_path, target)
+                file_path = target
             result = pipeline.process_file(file_path)
             registry.register_document(result["document"], file_path, status="active")
+            if result.get("pages_to_review"):
+                logger.warning("%s ingested; pages %s need a human check against the PDF",
+                               file_path.name, result["pages_to_review"])
             logger.info("Finished processing for %s", file_path)
     except Exception as e:
         logger.error("Failed processing %s: %s", file_path, e)
@@ -100,8 +106,16 @@ async def delete_file(filename: str):
 
         target_source_id = doc["source_id"]
         # Removes the chunks from Chroma AND BM25 and bumps the KB version (cache invalidation).
-        get_pipeline().indexer.delete_document_chunks(target_source_id)
+        pipeline = get_pipeline()
+        pipeline.indexer.delete_document_chunks(target_source_id)
+        pipeline.catalog.remove(target_source_id)
         registry.update_status(target_source_id, "excluded")
+        # Move the text out of the knowledge base so a full re-index does not bring it back.
+        kb_file = TEXTS_DIR / Path(doc.get("file_name") or "").name
+        if kb_file.is_file():
+            excluded_dir = TEXTS_DIR.parent / "excluded"
+            excluded_dir.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(kb_file), str(excluded_dir / kb_file.name))
         return {"status": "success", "message": f"File '{filename}' successfully removed from the knowledge base."}
     except HTTPException:
         raise
@@ -110,7 +124,7 @@ async def delete_file(filename: str):
 
 @router.post("/files/re-ingest", dependencies=[Depends(verify_admin_key)], status_code=202)
 async def reingest_files(req: ReingestRequest, background_tasks: BackgroundTasks):
-    directories_to_scan = [PDFS_DIR, TEXTS_DIR, PARSED_OUTPUT_DIR, NEW_UPLOADS_DIR]
+    directories_to_scan = [TEXTS_DIR, PDFS_DIR, NEW_UPLOADS_DIR]
     files_to_process = []
 
     # The admin page sends source ids; accept those as well as plain file names.

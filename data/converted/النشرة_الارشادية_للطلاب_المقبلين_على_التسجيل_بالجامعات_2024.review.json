@@ -1,0 +1,44 @@
+{
+  "file": "النشرة_الارشادية_للطلاب_المقبلين_على_التسجيل_بالجامعات_2024.pdf",
+  "pages": 4,
+  "model": "gpt-6-luna",
+  "provider": "openai",
+  "second_pass": true,
+  "pages_to_review": [
+    {
+      "page": 1,
+      "reasons": [
+        "the two readings differ (similarity 0.85)"
+      ],
+      "similarity": 0.8467,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "flagged": false,
+      "resolved_by": "manual check against page image"
+    },
+    {
+      "page": 4,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "5000",
+        "5676933",
+        "6",
+        "6",
+        "900",
+        "962",
+        "962"
+      ],
+      "numbers_only_in_text_layer": [],
+      "flagged": false,
+      "resolved_by": "second+third readings agree",
+      "advisory": true
+    }
+  ],
+  "tokens_in": 32660,
+  "tokens_out": 17766
+}

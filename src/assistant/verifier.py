@@ -1,0 +1,253 @@
+"""Answer verification: mechanical quote/number checks, then an optional model review.
+
+Mechanical checks (no model):
+  * every claim cites an existing source and its quote really occurs in that source;
+  * every number in the answer occurs in a cited source or in the member's own words;
+  * every ``[المصدر N]`` marker points at a supplied source;
+  * a factual answer ("answer") carries at least one verified claim.
+
+Model review (``ENABLE_ANSWER_REVIEW``): a second call checks that each statement is
+supported by the cited text *and applies to the case asked about* (the mistake the
+mechanical check cannot see: a correct number from the wrong category).
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional, Set
+
+from src.normalization import normalize_arabic, tokenize
+
+from .composer import Composition
+from .retrieval import EvidencePack
+
+logger = logging.getLogger("assistant.verifier")
+
+_CITE_RE = re.compile(r"\[\s*(?:المصدر|Source)\s*(\d+)\s*\]", re.IGNORECASE)
+_NUM_RE = re.compile(r"\d+(?:[.,]\d+)*")
+_LIST_NUM_RE = re.compile(r"^\s*\d{1,2}[.)\-]\s", re.MULTILINE)
+_QUOTE_COVERAGE = 0.85
+
+
+def _canon_number(raw: str) -> str:
+    s = raw
+    # "34,136" -> thousands separator; "21,5" -> decimal comma
+    s = re.sub(r",(?=\d{3}(?:\D|$))", "", s).replace(",", ".")
+    if "." in s:
+        head, _, tail = s.partition(".")
+        tail = tail.replace(".", "").rstrip("0")
+        s = f"{head}.{tail}" if tail else head
+    return s.lstrip("0") or "0"
+
+
+def numbers_in(text: str) -> Set[str]:
+    text = normalize_arabic(text or "").replace("٫", ".").replace("٬", ",")
+    return {_canon_number(n) for n in _NUM_RE.findall(text)}
+
+
+def _number_words() -> Dict[str, int]:
+    """Normalised Arabic number words (cardinal and ordinal forms) -> value."""
+    units = {
+        1: "واحد واحده احد احدي الاول الاولي الحادي الحاديه",
+        2: "اثنان اثنين اثنتان اثنتين اثني اثنا اثنتا اثنتي الثاني الثانيه",
+        3: "ثلاث ثلاثه الثالث الثالثه", 4: "اربع اربعه الرابع الرابعه",
+        5: "خمس خمسه الخامس الخامسه", 6: "ست سته السادس السادسه",
+        7: "سبع سبعه السابع السابعه", 8: "ثمان ثماني ثمانيه الثامن الثامنه",
+        9: "تسع تسعه التاسع التاسعه", 10: "عشر عشره العاشر العاشره",
+    }
+    words: Dict[str, int] = {}
+    for value, forms in units.items():
+        for w in forms.split():
+            words[w] = value
+            words[w[2:] if w.startswith("ال") else w] = value
+    for value, stem in ((20, "عشر"), (30, "ثلاث"), (40, "اربع"), (50, "خمس"),
+                        (60, "ست"), (70, "سبع"), (80, "ثمان"), (90, "تسع")):
+        words[stem + "ون"] = words[stem + "ين"] = value
+    for value, stem in ((3, "ثلاث"), (4, "اربع"), (5, "خمس"), (6, "ست"),
+                        (7, "سبع"), (8, "ثمان"), (9, "تسع")):
+        words[stem + "مائه"] = words[stem + "مئه"] = value * 100
+    for w in ("مائه", "مئه", "مايه"):
+        words[w] = 100
+    for w in ("مائتان", "مائتين", "مائتي", "مئتان", "مئتين", "مئتي"):
+        words[w] = 200
+    words["الفان"] = words["الفين"] = 2000
+    return words
+
+
+_NUMBER_WORDS = _number_words()
+_THOUSAND_WORDS = {"الف", "الاف"}
+
+
+def _word_value(token: str):
+    """(value, joined_with_waw) for a number word, else None."""
+    for waw in (False, True):
+        if waw:
+            if not token.startswith("و"):
+                break
+            token = token[1:]
+        for prefix in ("", "ال", "بال", "لل"):
+            if prefix and not token.startswith(prefix):
+                continue
+            word = token[len(prefix):]
+            if word in _NUMBER_WORDS:
+                return _NUMBER_WORDS[word], waw
+            if word in _THOUSAND_WORDS:
+                return 1000, waw
+    return None
+
+
+def word_numbers(text: str) -> Set[str]:
+    """Numbers written in Arabic words ("اثنين وستين" -> 62, "الثامنة عشرة" -> 18)."""
+    found: Set[str] = set()
+    total = current = 0
+    prev_unit = False
+    in_run = False
+
+    def flush():
+        if in_run and total + current:
+            found.add(str(total + current))
+
+    for token in tokenize(text or ""):
+        hit = _word_value(token)
+        if hit is None:
+            flush()
+            total = current = 0
+            in_run = prev_unit = False
+            continue
+        value, waw = hit
+        found.add(str(value))
+        in_run = True
+        if value == 1000:
+            total += (current or 1) * 1000
+            current = 0
+        elif value == 10 and prev_unit and not waw:
+            current += 10
+        else:
+            current += value
+        prev_unit = 1 <= value <= 9
+    flush()
+    return found
+
+
+def source_numbers(text: str) -> Set[str]:
+    return numbers_in(text) | word_numbers(text)
+
+
+def _squash(text: str) -> str:
+    return " ".join(tokenize(text or ""))
+
+
+def quote_supported(quote: str, source_text: str) -> bool:
+    q, s = _squash(quote), _squash(source_text)
+    if not q:
+        return False
+    if q in s:
+        return True
+    q_tokens = q.split()
+    if len(q_tokens) < 3:
+        return False
+    s_tokens = set(s.split())
+    coverage = sum(1 for t in q_tokens if t in s_tokens) / len(q_tokens)
+    return coverage >= _QUOTE_COVERAGE and numbers_in(quote) <= numbers_in(source_text)
+
+
+@dataclass
+class Verdict:
+    ok: bool
+    problems: List[str] = field(default_factory=list)
+    cited: List[int] = field(default_factory=list)
+    reviewed: bool = False
+
+
+def check(comp: Composition, pack: EvidencePack, member_text: str) -> Verdict:
+    problems: List[str] = []
+    answer = comp.answer or ""
+    if not answer.strip():
+        return Verdict(False, ["The reply is empty."])
+
+    valid_claims = 0
+    cited: List[int] = []
+    for claim in comp.claims:
+        ev = pack.by_number(claim["source"])
+        if ev is None:
+            problems.append(f"Claim cites [المصدر {claim['source']}], which does not exist.")
+            continue
+        if not quote_supported(claim["quote"], ev.text):
+            problems.append(f"The quote «{claim['quote'][:120]}» is not in [المصدر {ev.n}]; copy it exactly.")
+            continue
+        valid_claims += 1
+        if ev.n not in cited:
+            cited.append(ev.n)
+
+    for m in _CITE_RE.finditer(answer):
+        n = int(m.group(1))
+        if pack.by_number(n) is None:
+            problems.append(f"The reply cites [المصدر {n}], which does not exist.")
+        elif n not in cited:
+            cited.append(n)
+
+    if comp.action == "answer" and pack.evidence and valid_claims == 0:
+        problems.append("A factual answer must include at least one claim with an exact quote.")
+    if comp.action == "answer" and not pack.evidence:
+        problems.append("There are no sources, so the reply cannot state facts: use not_found.")
+
+    allowed = numbers_in(member_text)
+    for n in cited:
+        ev = pack.by_number(n)
+        if ev:
+            allowed |= source_numbers(ev.text)
+    body = _LIST_NUM_RE.sub(" ", _CITE_RE.sub(" ", answer))
+    unsupported = sorted(numbers_in(body) - allowed)
+    if unsupported:
+        everywhere = set()
+        for ev in pack.evidence:
+            everywhere |= source_numbers(ev.text)
+        for num in unsupported:
+            if num in everywhere:
+                problems.append(f"The number {num} is in a source you did not cite: cite that source with a quote.")
+            else:
+                problems.append(f"The number {num} is not in any source: remove it.")
+    return Verdict(not problems, problems, cited)
+
+
+_REVIEW_SYSTEM = """You check a reply written by the member-services assistant of the Jordan Engineers Association.
+You get the member's request, the reply and the sources it cites. Find statements in the reply that are:
+(a) not supported by the cited source text, or
+(b) taken from a passage about a DIFFERENT case than the one asked (another nationality, membership type, program, fund, year, age band ...), or
+(c) presented as current although the source is marked old/superseded or draft, or
+(d) contradicted by another of the given sources (except: published website content takes precedence over official documents, so following a website source against an older document is correct).
+Report ONLY problems that would give this member wrong or misleading information for their case.
+Do NOT report: paraphrases that keep the meaning, small wording differences, shortened lists, missing
+caveats that do not change the answer, or a generalisation that is harmless for the member's case.
+Ignore style. Ignore statements that only say information was not found, offers to transfer, and questions to the member.
+Return ONLY JSON: {"ok": true|false, "problems": ["short description of each problem, quoting the wrong statement"]}"""
+
+
+def review(comp: Composition, pack: EvidencePack, request: str, cited: List[int]) -> Optional[List[str]]:
+    """Model review; returns the problems found, ``[]`` when fine, ``None`` when unavailable."""
+    from src.llm import LLMError, get_llm
+
+    if not cited:
+        return []
+    sources = "\n\n".join(
+        f"[المصدر {ev.n}] {ev.header()}\n{ev.text}" for ev in pack.evidence if ev.n in cited
+    )
+    user = f"MEMBER REQUEST:\n{request}\n\nREPLY:\n{comp.answer}\n\nCITED SOURCES:\n{sources}"
+    try:
+        data = get_llm().chat_json(
+            [{"role": "system", "content": _REVIEW_SYSTEM}, {"role": "user", "content": user}],
+            fast=True, max_tokens=2000,
+        )
+    except LLMError as exc:
+        logger.warning("Answer review unavailable: %s", exc)
+        return None
+    problems = [str(p) for p in (data.get("problems") or []) if str(p).strip()]
+    if data.get("ok") is True and not problems:
+        return []
+    return problems or ([] if data.get("ok") is not False else ["The reviewer rejected the reply."])
+
+
+def verdict_dict(v: Verdict) -> Dict[str, object]:
+    return {"ok": v.ok, "problems": list(v.problems), "cited": list(v.cited), "reviewed": v.reviewed}

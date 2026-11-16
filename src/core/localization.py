@@ -55,6 +55,18 @@ MESSAGES: Dict[str, Dict[str, str]] = {
         "ar": "تم إنشاء تذكرة دعم برقم مرجعي #{ticket_id}. سيتابع معك موظف مختص من النقابة.",
         "en": "A support ticket has been opened with reference #{ticket_id}. A staff member will follow up with you.",
     },
+    "TRANSFER_CREATED": {
+        "ar": "حوّلت طلبك إلى {department} برقم مرجعي #{ticket_id}، وأرسلت معه ملخص حالتك حتى لا تضطر لإعادة الشرح. سيتواصل معك الموظف المختص.",
+        "en": "I've passed your request to {department} with reference #{ticket_id}, including a summary so you won't need to explain again. A staff member will contact you.",
+    },
+    "TRANSFER_OFFER": {
+        "ar": "هل تريد أن أحوّل سؤالك إلى {department} ليتابعه موظف مختص؟",
+        "en": "Would you like me to pass your question to {department} so a staff member can follow up?",
+    },
+    "TRANSFER_DECLINED": {
+        "ar": "تمام، لن أحوّل الطلب. إذا احتجت أي معلومة أخرى عن خدمات النقابة اسألني.",
+        "en": "Alright, I won't pass it on. Ask me anytime if you need other information about the Association's services.",
+    },
     "TICKET_FAILED": {
         "ar": "تعذر إنشاء التذكرة الآن. يرجى المحاولة لاحقاً أو التواصل مع النقابة عبر البوابة (jea.org.jo).",
         "en": "I couldn't create the ticket right now. Please try again later or contact the Association via the portal (jea.org.jo).",

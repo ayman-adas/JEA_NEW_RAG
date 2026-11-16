@@ -1,0 +1,26 @@
+{
+  "file": "نظام_صندوق_التكافل_الاجتماعي_للعام_2020-0.pdf",
+  "pages": 11,
+  "model": "gpt-6-luna",
+  "provider": "openai",
+  "second_pass": true,
+  "pages_to_review": [
+    {
+      "page": 2,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "9"
+      ],
+      "numbers_only_in_text_layer": [],
+      "flagged": false,
+      "advisory": true
+    }
+  ],
+  "tokens_in": 68239,
+  "tokens_out": 34416
+}

@@ -1,0 +1,184 @@
+"""Query understanding: one model call that turns the message + conversation into a plan."""
+
+from __future__ import annotations
+
+import datetime as _dt
+import logging
+import re
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional
+
+from src.config import HISTORY_PROMPT_CHARS, HISTORY_PROMPT_TURNS
+
+logger = logging.getLogger("assistant.understanding")
+
+INTENTS = (
+    "question",          # information about the guild: rules, fees, procedures, benefits, services, contacts
+    "case",              # the member's own case/transaction/complaint that staff must handle or decide
+    "personal_data",     # the member's own records that a lookup tool can show
+    "transfer_request",  # explicitly asks for a human / staff / ticket
+    "transfer_reply",    # answers the assistant's previous offer to pass the case to staff
+    "smalltalk",         # greeting, thanks, goodbye, questions about the assistant itself
+    "out_of_scope",      # not related to the guild or engineering-profession services
+    "unclear",           # too vague to know what is asked
+)
+URGENCY = ("normal", "medium", "high", "immediate")
+
+_ARABIC = re.compile(r"[\u0600-\u06FF]")
+
+_SYSTEM = """You are the query-understanding step of the member-services assistant of the Jordan Engineers Association (نقابة المهندسين الأردنيين, JEA).
+Read the conversation and the member's new message and return ONLY a JSON object with this shape:
+{
+  "language": "ar" or "en" (the language the member wrote the new message in),
+  "intent": one of %(intents)s,
+  "standalone_question": "the member's request rewritten as ONE complete, self-contained request in the member's language (Modern Standard Arabic if Arabic). Resolve every reference to earlier turns (pronouns, 'and for him?', 'what about the second one', a bare category answering a clarifying question) so it can be understood without the conversation. Keep every concrete detail: nationality, university country, specialisation, program names, ages, dates, amounts, numbers.",
+  "sub_questions": [
+    {"question": "one information need, self-contained", "search_queries": ["2-3 short Modern Standard ARABIC search queries using the vocabulary of official guild documents (e.g. 'رسوم الانتساب للمهندسين العرب', 'شروط تسجيل المهندسين الأجانب الوثائق المطلوبة')"]}
+  ],
+  "personal_data": one of %(tools)s or "" - only when the member asks you to SHOW them, now, their own records and one of these tools returns exactly those records (balance, dues, card, pension statement, experience, profile). Use "" (and intent "question") when they ask WHERE or HOW to see or get something ("وين بشوف شريحتي؟"), ask for a document or certificate to be issued (tax statement, clearance, salary certificate), or ask about records no tool covers,
+  "department": the guild department that handles this request, chosen from the routing list below, or "",
+  "urgency": one of %(urgency)s ("immediate" when someone needs care or a decision right now: a patient in hospital / an operation or treatment happening now, an emergency; "high" for late pension payments, double deductions, deaths, other time-sensitive money problems; otherwise "normal"/"medium"),
+  "wants_old_versions": true only if the member explicitly asks about an old edition, a previous year, a draft or a proposal,
+  "transfer_reply": "accept" | "decline" | "none" - "accept"/"decline" ONLY when the assistant's last message offered to pass the case to staff / open a ticket and the new message answers that offer,
+  "case_summary": "for case / transfer_request / transfer_reply: 1-2 sentences for the staff member: what the member needs and the details given so far (in Arabic)"
+}
+Rules:
+- Split a request with several parts or several subjects (e.g. fees for an Egyptian AND a German engineer) into separate sub_questions (max 4). One clear need = one sub_question.
+- Every request about the guild gets sub_questions (also for case, transfer_request and personal_data: search for the governing rule/procedure). smalltalk, out_of_scope, unclear and transfer_reply may have an empty list.
+- Search queries are ALWAYS in Arabic, even for an English message; never invent facts or numbers in them.
+- intent "transfer_reply" only when the message just answers the transfer offer ("yes", "ok go ahead", "no thanks"). If it also asks something new, use the intent of the new request and still set transfer_reply.
+- Giving the details the assistant asked for in order to send the case (date, numbers, amount, hospital, phone ...) is "accept": intent "transfer_reply", and put those details in case_summary. "decline" only when the member clearly refuses to be transferred ("لا شكراً", "ما بدي"); a "no" that answers a factual question in the same message (e.g. "لا، ولا إشعار" to "did you get a notification?") is not a decline.
+- "department": pick the department whose listed cases (after "الحالات:") match the KIND of case most closely (the kind of case decides, not only the topic or fund it mentions), and copy only its name (the text before " — ") exactly; use "" when none fits.
+- Do not answer the question.
+
+Today's date: %(today)s
+Guild departments (routing list):
+%(departments)s
+%(catalog)s"""
+
+
+@dataclass
+class SubQuestion:
+    question: str
+    search_queries: List[str] = field(default_factory=list)
+
+
+@dataclass
+class Understanding:
+    message: str
+    language: str = "ar"
+    intent: str = "question"
+    standalone_question: str = ""
+    sub_questions: List[SubQuestion] = field(default_factory=list)
+    personal_data: str = ""
+    department: str = ""
+    urgency: str = "normal"
+    wants_old_versions: bool = False
+    transfer_reply: str = "none"
+    case_summary: str = ""
+    from_model: bool = True
+
+    @property
+    def needs_search(self) -> bool:
+        return bool(self.sub_questions) and self.intent not in ("smalltalk", "transfer_reply")
+
+    def all_queries(self) -> List[str]:
+        out: List[str] = []
+        for sq in self.sub_questions:
+            for q in [sq.question] + sq.search_queries:
+                if q and q not in out:
+                    out.append(q)
+        return out
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "language": self.language, "intent": self.intent, "standalone_question": self.standalone_question,
+            "sub_questions": [{"question": s.question, "search_queries": s.search_queries} for s in self.sub_questions],
+            "personal_data": self.personal_data, "department": self.department, "urgency": self.urgency,
+            "wants_old_versions": self.wants_old_versions, "transfer_reply": self.transfer_reply,
+            "case_summary": self.case_summary, "from_model": self.from_model,
+        }
+
+
+def format_history(history: Optional[List[Dict[str, str]]], turns: int = HISTORY_PROMPT_TURNS,
+                   chars: int = HISTORY_PROMPT_CHARS) -> str:
+    lines = []
+    for h in (history or [])[-turns:]:
+        if not isinstance(h, dict) or not h.get("content"):
+            continue
+        role = "Member" if h.get("role") == "user" else "Assistant"
+        text = re.sub(r"\s+", " ", str(h["content"])).strip()
+        if len(text) > chars:
+            text = text[:chars] + " …"
+        lines.append(f"{role}: {text}")
+    return "\n".join(lines)
+
+
+def detect_language(text: str, hint: Optional[str] = None) -> str:
+    if hint in ("ar", "en"):
+        return hint
+    return "ar" if _ARABIC.search(text or "") else "en"
+
+
+def _fallback(message: str, lang: str) -> Understanding:
+    return Understanding(
+        message=message, language=lang, intent="question", standalone_question=message,
+        sub_questions=[SubQuestion(message, [message])], from_model=False,
+    )
+
+
+def understand(
+    message: str,
+    history: Optional[List[Dict[str, str]]] = None,
+    *,
+    departments: Optional[List[str]] = None,
+    catalog_overview: str = "",
+    personal_tools: Optional[List[str]] = None,
+) -> Understanding:
+    from src.llm import LLMError, get_llm
+
+    lang = detect_language(message, None)
+    llm = get_llm()
+    if not llm.configured:
+        return _fallback(message, lang)
+
+    tools = list(personal_tools or [])
+    system = _SYSTEM % {
+        "intents": list(INTENTS),
+        "tools": tools,
+        "urgency": list(URGENCY),
+        "today": _dt.date.today().isoformat(),
+        "departments": "\n".join(f"- {d}" for d in (departments or [])) or "- (none listed)",
+        "catalog": f"Documents in the knowledge base (title: topics):\n{catalog_overview}" if catalog_overview else "",
+    }
+    convo = format_history(history)
+    user = (f"Conversation so far:\n{convo}\n\n" if convo else "") + f"New member message:\n{message}"
+    try:
+        data = llm.chat_json([{"role": "system", "content": system}, {"role": "user", "content": user}],
+                             fast=True, max_tokens=2500)
+    except LLMError as exc:
+        logger.warning("Understanding failed, using the raw message: %s", exc)
+        return _fallback(message, lang)
+
+    u = Understanding(message=message)
+    u.language = data.get("language") if data.get("language") in ("ar", "en") else lang
+    u.intent = data.get("intent") if data.get("intent") in INTENTS else "question"
+    u.standalone_question = str(data.get("standalone_question") or message).strip()
+    for sq in (data.get("sub_questions") or [])[:4]:
+        if not isinstance(sq, dict) or not str(sq.get("question") or "").strip():
+            continue
+        queries = [str(q).strip() for q in (sq.get("search_queries") or []) if str(q).strip()][:3]
+        u.sub_questions.append(SubQuestion(str(sq["question"]).strip(), queries))
+    if not u.sub_questions and u.intent in ("question", "case", "transfer_request", "personal_data", "unclear"):
+        u.sub_questions = [SubQuestion(u.standalone_question, [])]
+    u.personal_data = data.get("personal_data") if data.get("personal_data") in tools else ""
+    u.department = str(data.get("department") or "").strip()
+    u.urgency = data.get("urgency") if data.get("urgency") in URGENCY else "normal"
+    u.wants_old_versions = bool(data.get("wants_old_versions"))
+    u.transfer_reply = data.get("transfer_reply") if data.get("transfer_reply") in ("accept", "decline") else "none"
+    u.case_summary = str(data.get("case_summary") or "").strip()
+    if u.intent == "transfer_reply" and u.transfer_reply == "none":
+        u.intent = "question"
+    if u.intent == "personal_data" and not u.personal_data:
+        u.intent = "case"
+    return u

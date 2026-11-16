@@ -19,8 +19,7 @@ if str(BASE_DIR) not in sys.path:
 from src.config import (  # noqa: E402
     CHILD_CHUNK_TOKENS,
     CHUNKING_LOGS_DIR,
-    MARKDOWNS_DIR,
-    OUTPUT_DIR,
+    CONVERTED_DIR,
     PARENT_CHUNK_TOKENS,
     TEXTS_DIR,
 )
@@ -29,9 +28,9 @@ from .ingestion import TextChunker, clean_document_text  # noqa: E402
 
 
 def list_available_parsed_files() -> List[Path]:
-    """Finds all parsed text and markdown files in markdowns, texts, and output directories."""
+    """Knowledge-base files (data/texts) and converted files awaiting review (data/converted)."""
     files = []
-    for d in (MARKDOWNS_DIR, TEXTS_DIR, OUTPUT_DIR):
+    for d in (TEXTS_DIR, CONVERTED_DIR):
         if d.exists():
             files.extend(list(d.rglob("*.txt")) + list(d.rglob("*.md")))
     # Filter out individual page markdown files
@@ -123,7 +122,7 @@ def interactive_menu():
     """Interactive mode to pick specific files for chunking inspection."""
     files = list_available_parsed_files()
     if not files:
-        print("ℹ️ No parsed text files found in 'data/markdowns/', 'data/texts/', or 'data/output_dir/'.")
+        print("No files found in 'data/texts/' or 'data/converted/'.")
         path_in = input("Enter custom file path to inspect: ").strip()
         if path_in:
             inspect_file_chunking(Path(path_in))

@@ -45,33 +45,24 @@ class TestUserIdentityExtraction:
 
 
 @pytest.mark.unit
-class TestInquiryIntentDetection:
-    """Test intent classification for personal service inquiries."""
+class TestPersonalDataRouting:
+    """The understanding model names the tool; the service only runs known tools."""
 
     def setup_method(self):
         self.service = JeaUserQueryService()
 
-    def test_financial_intent(self):
-        assert self.service.detect_inquiry_intent("بدي استعلام مالي") == "financial"
-        assert self.service.detect_inquiry_intent("كم ذممي المالية؟") == "financial"
-        assert self.service.detect_inquiry_intent("كم علي فلوس للنقابة؟") == "financial"
+    def test_unknown_or_missing_tool_is_not_handled(self):
+        ctx = {"engineer_number": "12345", "user_type": "2"}
+        assert self.service.handle_personal_inquiry("ما هي شروط التقاعد؟", ctx, intent=None) is None
+        assert self.service.handle_personal_inquiry("x", ctx, intent="weather") is None
 
-    def test_health_card_intent(self):
-        assert self.service.detect_inquiry_intent("استعلام عن بطاقة التأمين الصحي") == "health_card"
-        assert self.service.detect_inquiry_intent("من هم أفراد عائلتي بالتأمين؟") == "health_card"
-
-    def test_pension_statement_intent(self):
-        assert self.service.detect_inquiry_intent("كشف مسددات التقاعد") == "pension_statement"
-        assert self.service.detect_inquiry_intent("كم مسدد للتقاعد تاريخيا؟") == "pension_statement"
-
-    def test_experience_intent(self):
-        assert self.service.detect_inquiry_intent("عرض خبراتي المعتمدة") == "experience"
-        assert self.service.detect_inquiry_intent("سنوات الخبرة المسجلة لي") == "experience"
-
-    def test_general_query_returns_none(self):
-        # General non-personalized queries should fall back to standard RAG
-        assert self.service.detect_inquiry_intent("ما هي شروط التقاعد المبكر؟") is None
-        assert self.service.detect_inquiry_intent("أين يقع مقر النقابة في عمان؟") is None
+    @patch("src.services.jea_user_query_service.JeaUserQueryService.get_experiences", return_value=[])
+    @patch("src.services.jea_user_query_service.JeaUserQueryService.format_experiences", return_value="خبرات")
+    def test_known_tool_runs_for_the_signed_in_member(self, mock_fmt, mock_get):
+        res = self.service.handle_personal_inquiry(
+            "عرض خبراتي", {"engineer_number": "12345", "user_type": "2"}, intent="experience")
+        assert res["type"] == "experience" and res["answer"] == "خبرات"
+        mock_get.assert_called_once_with("12345")
 
 
 @pytest.mark.unit
@@ -136,20 +127,27 @@ class TestFinancialInquiryFormatting:
 
 
 @pytest.mark.unit
-class TestMissingNumberPrompt:
-    """Test that asking for personal services without a number prompts for it."""
+class TestPersonalDataNeedsSignIn:
+    """A member's records are shown only for the identity the backend authenticated."""
 
-    def test_missing_number_prompts_clearly(self):
-        service = JeaUserQueryService()
-        res = service.handle_personal_inquiry(
-            query="كم ذممي المالية؟",
-            user_context=None,
-            history=[],
-        )
-        assert res is not None
+    def test_anonymous_member_is_asked_to_sign_in(self):
+        res = JeaUserQueryService().handle_personal_inquiry(
+            query="كم ذممي المالية؟", user_context=None, history=[], intent="financial")
         assert res["type"] == "missing_number_prompt"
-        assert "الرقم الهندسي" in res["answer"]
-        assert "12345" in res["answer"]
+        assert "تسجيل الدخول" in res["answer"] or "سجّل الدخول" in res["answer"]
+
+    @patch("src.services.jea_user_query_service.JeaUserQueryService.get_financial_inquiry")
+    def test_number_typed_in_chat_is_not_used(self, mock_fin):
+        res = JeaUserQueryService().handle_personal_inquiry(
+            query="رقمي الهندسي 88990 كم علي ذمم؟", user_context=None,
+            history=[{"role": "user", "content": "أنا رقمي 54321"}], intent="financial")
+        assert res["type"] == "missing_number_prompt"
+        mock_fin.assert_not_called()
+
+    def test_english_message(self):
+        res = JeaUserQueryService().handle_personal_inquiry(
+            query="my dues", user_context=None, lang="en", intent="financial")
+        assert "sign in" in res["answer"]
 
 
 @pytest.mark.unit
@@ -185,28 +183,32 @@ class TestHealthCardsFormatting:
 
 @pytest.mark.unit
 class TestRAGChatbotPersonalIntegration:
-    """Test RAGChatbot integration with personal service inquiries."""
+    """RAGChatbot -> AssistantEngine routes a personal-data request to the member's records."""
 
     @patch("src.services.jea_user_query_service.JeaUserQueryService.get_financial_inquiry")
-    def test_chatbot_answers_financial_inquiry_with_context(self, mock_fin):
+    def test_chatbot_answers_financial_inquiry_with_context(self, mock_fin, monkeypatch):
+        from src.assistant import engine as engine_mod
+        from src.assistant.understanding import Understanding
+        from src.core import rag_engine
+
         mock_fin.return_value = {
             "basic": {"V_ENG_NAME": "طارق علي", "V_ENG_MOMARES": "ممارس", "V_CURR_SLICE": "180"},
-            "receivables": [],
-            "retirement": [],
-            "deposits": [],
-            "receivables_sum": 50.0,
-            "retirement_sum": 0.0,
-            "deposits_sum": 0.0,
-            "net_dues": 50.0,
+            "receivables": [], "retirement": [], "deposits": [],
+            "receivables_sum": 50.0, "retirement_sum": 0.0, "deposits_sum": 0.0, "net_dues": 50.0,
         }
+        monkeypatch.setattr(engine_mod, "understand", lambda *a, **k: Understanding(
+            message="كم علي ذمم مالية؟", intent="personal_data", personal_data="financial",
+            standalone_question="كم علي ذمم مالية؟"))
+        flows = MagicMock()
+        flows.book.departments.return_value = []
+        evidence = MagicMock()
+        engine = engine_mod.AssistantEngine(evidence=evidence, flows=flows, cache=MagicMock(**{"get.return_value": None}))
+        monkeypatch.setattr(rag_engine.ChatEngineHolder, "get", classmethod(lambda cls: engine))
 
-        chatbot = RAGChatbot()
-        resp = chatbot.answer_question(
-            query="كم علي ذمم مالية؟",
-            user={"engineer_number": "44332", "user_type": "2"},
-        )
+        resp = RAGChatbot().answer_question(
+            query="كم علي ذمم مالية؟", user={"engineer_number": "44332", "user_type": "2"})
         assert "طارق علي" in resp["answer"]
         assert "44332" in resp["answer"]
         assert "50.0 د.أ" in resp["answer"]
         assert resp["cache_hit"] is False
-
+        evidence.gather.assert_not_called()       # no document search for personal records

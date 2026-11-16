@@ -1,26 +1,15 @@
 """
-Jordan Engineers Association â€” Unified Multi-Mode CLI Entry Point
-===================================================================
+Jordan Engineers Association - CLI entry point
+==============================================
 
-Execution Modes:
+  python main.py                         # web server on port 8000 (same as: python main.py serve)
+  python main.py chat                    # chat in the terminal
 
-1. Web Chatbot UI Server:
-   python main.py                              # Default: Launch server on http://localhost:8000
-   python main.py serve --port 8000            # Specify custom port
-
-2. Ingest Text Files Only (texts/):
-   python main.py ingest-texts                 # Clean, chunk & embed texts/ into ChromaDB
-   python main.py ingest-texts --no-reset-db   # Append texts/ without resetting existing DB
-
-3. Ingest PDF Files Only (pdfs/):
-   python main.py ingest-pdfs                  # GPU Vision parse & embed pdfs/ into ChromaDB
-   python main.py ingest-pdfs --no-reset-db    # Append pdfs/ without resetting existing DB
-
-4. Ingest Pre-parsed Markdown Files Only (output_dir/):
-   python main.py ingest-markdown              # Index output_dir/ markdown files
-
-5. Ingest All Sources (texts/ + output_dir/ + pdfs/):
-   python main.py ingest-all                   # Full end-to-end ingestion
+Knowledge base (official documents = data/texts, expected behaviour = data/flows):
+  python main.py ingest-texts            # reset the index and index data/texts
+  python main.py ingest-texts --no-reset-db   # incremental (unchanged files are skipped)
+  python main.py ingest-pdfs             # convert official PDFs (vision model) -> review -> promote -> index
+  python main.py inspect-chunks -f FILE  # show how a document is chunked
 """
 
 import argparse
@@ -99,188 +88,73 @@ def resolve_dir(dir_arg, config_default: Path) -> Path:
     if not dir_arg:
         return config_default
     p = Path(dir_arg)
-    if p.is_absolute():
-        return p
-    # Check relative to workspace root vs config_default
-    if (BASE_DIR / p).exists():
-        return (BASE_DIR / p).resolve()
-    return config_default.resolve()
+    return p if p.is_absolute() else (BASE_DIR / p).resolve()
 
 
 def run_ingest_texts(args):
-    """Ingests text files from data/texts/ directory into vector database."""
+    """Index the official knowledge base (data/texts)."""
     from src.cache_db.document_registry import DocumentRegistry
     from src.config import TEXTS_DIR
     from src.kb_ingestor.batch_ingest import index_texts_directory, reset_storage_db
     from src.kb_ingestor.ingestion import IngestionPipeline
 
-    texts_dir_path = resolve_dir(getattr(args, "texts_dir", None), TEXTS_DIR)
-
-    print("\n" + "=" * 65)
-    print(" ًں“‌ INGESTING TEXT KNOWLEDGE BASE (data/texts/)")
-    print(f"  - Source Directory: {texts_dir_path}")
-    print(f"  - Reset DB:         {not args.no_reset_db and not args.dry_run}")
-    print(f"  - Dry Run:          {args.dry_run}")
-    print("=" * 65 + "\n")
-
-    if not args.no_reset_db and not args.dry_run:
+    texts_dir = resolve_dir(getattr(args, "texts_dir", None), TEXTS_DIR)
+    reset = not args.no_reset_db and not args.dry_run
+    print(f"Indexing {texts_dir} (reset: {reset}, dry run: {args.dry_run})")
+    if reset:
         reset_storage_db()
-
-    pipeline = IngestionPipeline()
-    registry = DocumentRegistry()
-    count = index_texts_directory(texts_dir_path, pipeline, registry, dry_run=args.dry_run)
-    print(f"\nâœ… Text ingestion finished ({count} files processed).")
+    count = index_texts_directory(texts_dir, IngestionPipeline(), DocumentRegistry(), dry_run=args.dry_run)
+    print(f"Done: {count} files indexed.")
 
 
 def run_ingest_pdfs(args):
-    """Vision parses and ingests PDF files from data/pdfs/ directory into vector database."""
-    from src.cache_db.document_registry import DocumentRegistry
-    from src.config import PDFS_DIR
-    from src.kb_ingestor.batch_ingest import parse_remaining_pdfs_gpu, reset_storage_db
-    from src.kb_ingestor.ingestion import IngestionPipeline
+    """Convert the official PDFs, promote the files without open review issues, index them."""
+    import importlib.util
 
-    pdfs_dir_path = resolve_dir(getattr(args, "pdfs_dir", None), PDFS_DIR)
+    spec = importlib.util.spec_from_file_location("convert_pdfs", BASE_DIR / "tools" / "convert_pdfs.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    convert_main = module.main
 
-    print("\n" + "=" * 65)
-    print(" ًں“„ INGESTING PDF DOCUMENTS (data/pdfs/) WITH VISION VLM")
-    print(f"  - Source Directory: {pdfs_dir_path}")
-    print(f"  - Reset DB:         {not args.no_reset_db and not args.dry_run}")
-    print(f"  - Dry Run:          {args.dry_run}")
-    print("=" * 65 + "\n")
-
-    if not args.no_reset_db and not args.dry_run:
-        reset_storage_db()
-
-    pipeline = IngestionPipeline()
-    registry = DocumentRegistry()
-    parse_remaining_pdfs_gpu(pdfs_dir_path, pipeline, registry, indexed_stems=set(), dry_run=args.dry_run)
-    print("\nâœ… PDF Vision ingestion finished.")
-
-
-def run_ingest_markdown(args):
-    """Indexes pre-parsed Markdown files from data/output_dir/ & data/storage/pdf_parsed_results/ into vector database."""
-    from src.cache_db.document_registry import DocumentRegistry
-    from src.config import OUTPUT_DIR
-    from src.kb_ingestor.batch_ingest import index_preparsed_markdown_files, reset_storage_db
-    from src.kb_ingestor.ingestion import IngestionPipeline
-
-    out_dir_path = resolve_dir(getattr(args, "output_dir", None), OUTPUT_DIR)
-
-    print("\n" + "=" * 65)
-    print(" ًں“‘ INGESTING PRE-PARSED MARKDOWN FILES (data/output_dir/)")
-    print(f"  - Source Directory: {out_dir_path}")
-    print(f"  - Reset DB:         {not args.no_reset_db and not args.dry_run}")
-    print(f"  - Dry Run:          {args.dry_run}")
-    print("=" * 65 + "\n")
-
-    if not args.no_reset_db and not args.dry_run:
-        reset_storage_db()
-
-    pipeline = IngestionPipeline()
-    registry = DocumentRegistry()
-    stems = index_preparsed_markdown_files(out_dir_path, pipeline, registry, dry_run=args.dry_run)
-    print(f"\nâœ… Markdown ingestion finished ({len(stems)} files indexed).")
-
-
-def run_ingest_kb(args):
-    """Ingests texts/ and pre-parsed Markdown files into vector database (skips pdfs/)."""
-    from src.cache_db.document_registry import DocumentRegistry
-    from src.config import OUTPUT_DIR, TEXTS_DIR
-    from src.kb_ingestor.batch_ingest import index_preparsed_markdown_files, index_texts_directory, reset_storage_db
-    from src.kb_ingestor.ingestion import IngestionPipeline
-
-    texts_dir_path = resolve_dir(getattr(args, "texts_dir", None), TEXTS_DIR)
-    out_dir_path = resolve_dir(getattr(args, "output_dir", None), OUTPUT_DIR)
-
-    print("\n" + "=" * 65)
-    print(" ًں“ڑ INGESTING KNOWLEDGE BASE (data/texts/ + Markdown)")
-    print(f"  - Texts Directory:   {texts_dir_path}")
-    print(f"  - Markdown Directory:{out_dir_path}")
-    print(f"  - Reset DB:         {not args.no_reset_db and not args.dry_run}")
-    print(f"  - Dry Run:          {args.dry_run}")
-    print("=" * 65 + "\n")
-
-    if not args.no_reset_db and not args.dry_run:
-        reset_storage_db()
-
-    pipeline = IngestionPipeline()
-    registry = DocumentRegistry()
-
-    # 1. Texts
-    count = index_texts_directory(texts_dir_path, pipeline, registry, dry_run=args.dry_run)
-    # 2. Markdown
-    stems = index_preparsed_markdown_files(out_dir_path, pipeline, registry, dry_run=args.dry_run)
-
-    print(f"\nâœ… Knowledge base ingestion finished ({count} text files + {len(stems)} pre-parsed markdown files indexed).")
-
-
-def run_ingest_all(args):
-    """Runs complete ingestion (data/texts/ + data/output_dir/ + data/pdfs/)."""
-    from src.cache_db.document_registry import DocumentRegistry
-    from src.config import OUTPUT_DIR, PDFS_DIR, TEXTS_DIR
-    from src.kb_ingestor.batch_ingest import (
-        index_preparsed_markdown_files,
-        index_texts_directory,
-        parse_remaining_pdfs_gpu,
-        reset_storage_db,
-    )
-    from src.kb_ingestor.ingestion import IngestionPipeline
-
-    texts_dir_path = resolve_dir(getattr(args, "texts_dir", None), TEXTS_DIR)
-    out_dir_path = resolve_dir(getattr(args, "output_dir", None), OUTPUT_DIR)
-    pdfs_dir_path = resolve_dir(getattr(args, "pdfs_dir", None), PDFS_DIR)
-
-
-    print("\n" + "=" * 65)
-    print(" âڑ، FULL END-TO-END INGESTION PIPELINE (texts + markdown + pdfs)")
-    print("=" * 65 + "\n")
-
-    if not args.no_reset_db and not args.dry_run:
-        reset_storage_db()
-
-    pipeline = IngestionPipeline()
-    registry = DocumentRegistry()
-
-    # 1. Texts
-    index_texts_directory(texts_dir_path, pipeline, registry, dry_run=args.dry_run)
-
-    # 2. Markdown
-    indexed_stems = index_preparsed_markdown_files(out_dir_path, pipeline, registry, dry_run=args.dry_run)
-
-    # 3. PDFs
-    parse_remaining_pdfs_gpu(pdfs_dir_path, pipeline, registry, indexed_stems=indexed_stems, dry_run=args.dry_run)
-    print("\nâœ… Full end-to-end ingestion completed.")
+    convert_args = ["--dry-run"] if args.dry_run else []
+    if getattr(args, "pdfs_dir", None):
+        convert_args += ["--pdf-dir", str(resolve_dir(args.pdfs_dir, BASE_DIR))]
+    code = convert_main(convert_args)
+    if args.dry_run or code == 2:
+        return
+    convert_main(["--promote"])
+    args.no_reset_db = True
+    run_ingest_texts(args)
 
 
 def run_terminal_chat(args=None):
-    """Runs interactive terminal CLI chat directly in the console using RAGChatbotEngine."""
-    from src.rag_chatbot_engine import RAGChatbotEngine
-    print("\n" + "=" * 65)
-    print(" ًں¤– ENG-GUILD CHATBOT â€” INTERACTIVE TERMINAL ENGINE")
-    print(" Type your question and press Enter. Type 'exit' or 'q' to quit.")
-    print("=" * 65 + "\n")
+    """Chat with the assistant in the terminal (keeps the conversation history)."""
+    from src.assistant.engine import get_engine
 
-    engine = RAGChatbotEngine()
-
+    engine = get_engine()
+    history = []
+    print("Type your question (exit / q to quit).")
     while True:
         try:
-            user_input = input("\nًں‘¤ ط³ط¤ط§ظ„ظƒ (User) > ").strip()
-            if not user_input:
-                continue
-            if user_input.lower() in ["exit", "quit", "q", "ط®ط±ظˆط¬"]:
-                print("\nًں‘‹ Goodbye!")
-                break
-
-            res = engine.process_query(user_input)
-            print("\nًں¤– [Answer]:\n" + res["answer"])
-            print("\nًں“ٹ [Performance & 13-Stage Latency Breakdown]:")
-            print(res["text_breakdown"])
-
+            user_input = input("\n> ").strip()
         except (KeyboardInterrupt, EOFError):
-            print("\n\nًں‘‹ Interrupted. Goodbye!")
+            print()
             break
-        except Exception as e:
-            print(f"\nâ‌Œ Error processing query: {e}")
+        if not user_input:
+            continue
+        if user_input.lower() in ("exit", "quit", "q", "خروج"):
+            break
+        try:
+            res = engine.respond(user_input, history=history, session_id="terminal")
+        except Exception as exc:  # noqa: BLE001
+            print(f"Error: {exc}")
+            continue
+        print("\n" + res["answer"])
+        for s in res.get("sources", []):
+            print(f"  [{s.get('n')}] {s.get('title')} {('p.' + str(s['page'])) if s.get('page') else ''}")
+        u = res.get("understanding") or {}
+        print(f"  ({u.get('intent')} -> {res.get('action')}, {res.get('timings', {}).get('total')} ms)")
+        history += [{"role": "user", "content": user_input}, {"role": "assistant", "content": res["answer"]}]
 
 
 def run_inspect_chunks(args):
@@ -295,87 +169,48 @@ def run_inspect_chunks(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="Jordan Engineers Association â€” Arabic PDF Parser & RAG Chatbot CLI",
-        formatter_class=argparse.RawTextHelpFormatter
-    )
+    parser = argparse.ArgumentParser(description="Jordan Engineers Association assistant CLI",
+                                     formatter_class=argparse.RawTextHelpFormatter)
+    sub = parser.add_subparsers(dest="command")
+    sub.add_parser("chat", help="chat in the terminal")
+    serve = sub.add_parser("serve", help="web server (default)")
+    serve.add_argument("--port", type=int, default=8000)
 
-    subparsers = parser.add_subparsers(dest="command", help="Command to execute")
+    for name, aliases, help_text in (
+        ("ingest-texts", ["ingest-kb", "ingest-all", "ingest", "ingest-markdown", "ingest-markdowns"],
+         "index the official knowledge base (data/texts)"),
+        ("ingest-pdfs", [], "convert official PDFs with the vision model, promote, index"),
+    ):
+        p = sub.add_parser(name, aliases=aliases, help=help_text)
+        p.add_argument("--texts-dir", type=str)
+        p.add_argument("--pdfs-dir", type=str)
+        p.add_argument("--no-reset-db", action="store_true", help="incremental: keep the index")
+        p.add_argument("--dry-run", action="store_true")
 
-    # Interactive Terminal Chat
-    subparsers.add_parser("chat", help="Launch interactive Terminal CLI chat directly in the console")
+    inspect_parser = sub.add_parser("inspect-chunks", aliases=["inspect-chunking"], help="show document chunking")
+    inspect_parser.add_argument("--file", "-f", type=str)
 
-    # 1. Serve command
-    serve_parser = subparsers.add_parser("serve", help="Launch FastAPI Web Chatbot UI (Default)")
-    serve_parser.add_argument("--port", type=int, default=8000, help="Server port number (default: 8000)")
+    cron_parser = sub.add_parser("cron", help="periodic maintenance tasks")
+    cron_parser.add_argument("--run-once", action="store_true")
+    cron_parser.add_argument("--task", type=str)
+    cron_parser.add_argument("--daemon", action="store_true")
+    cron_parser.add_argument("--status", action="store_true")
+    cron_parser.add_argument("--list", action="store_true")
 
-    # 2. Ingest Knowledge Base (data/texts/ + data/markdowns/)
-    ingest_kb_parser = subparsers.add_parser("ingest-kb", help="Ingest knowledge base from data/texts/ and data/markdowns/ (skips un-parsed pdfs/)")
-    ingest_kb_parser.add_argument("--texts-dir", type=str, help="Path to texts directory")
-    ingest_kb_parser.add_argument("--markdowns-dir", type=str, help="Path to markdowns directory")
-    ingest_kb_parser.add_argument("--no-reset-db", action="store_true", help="Do not reset vector database before indexing (Append mode)")
-    ingest_kb_parser.add_argument("--dry-run", action="store_true", help="Preview file plan without modifying storage")
-
-    # 3. Ingest Texts Only
-    ingest_texts_parser = subparsers.add_parser("ingest-texts", help="Ingest text knowledge base files from data/texts/ directory only")
-    ingest_texts_parser.add_argument("--texts-dir", type=str, help="Path to texts directory")
-    ingest_texts_parser.add_argument("--no-reset-db", action="store_true", help="Do not reset vector database before indexing (Append mode)")
-    ingest_texts_parser.add_argument("--dry-run", action="store_true", help="Preview file plan without modifying storage")
-
-    # 4. Ingest Markdowns Only
-    ingest_md_parser = subparsers.add_parser("ingest-markdowns", aliases=["ingest-markdown"], help="Index pre-parsed Markdown files from data/markdowns/ directory only")
-    ingest_md_parser.add_argument("--markdowns-dir", type=str, help="Path to markdowns directory")
-    ingest_md_parser.add_argument("--no-reset-db", action="store_true", help="Do not reset vector database before indexing (Append mode)")
-    ingest_md_parser.add_argument("--dry-run", action="store_true", help="Preview file plan without modifying storage")
-
-    # 5. Ingest PDFs Only
-    ingest_pdfs_parser = subparsers.add_parser("ingest-pdfs", help="Vision parse and ingest PDF files from data/pdfs/ directory only")
-    ingest_pdfs_parser.add_argument("--pdfs-dir", type=str, help="Path to pdfs directory")
-    ingest_pdfs_parser.add_argument("--no-reset-db", action="store_true", help="Do not reset vector database before indexing (Append mode)")
-    ingest_pdfs_parser.add_argument("--dry-run", action="store_true", help="Preview file plan without modifying storage")
-
-    # 6. Ingest All
-    ingest_all_parser = subparsers.add_parser("ingest-all", aliases=["ingest"], help="Run full end-to-end ingestion (data/texts/ + data/markdowns/ + data/pdfs/)")
-    ingest_all_parser.add_argument("--texts-dir", type=str, help="Path to texts directory")
-    ingest_all_parser.add_argument("--markdowns-dir", type=str, help="Path to markdowns directory")
-    ingest_all_parser.add_argument("--pdfs-dir", type=str, help="Path to pdfs directory")
-    ingest_all_parser.add_argument("--no-reset-db", action="store_true", help="Do not reset vector database before indexing (Append mode)")
-    ingest_all_parser.add_argument("--dry-run", action="store_true", help="Preview file plan without modifying storage")
-
-    # 7. Inspect Chunking
-    inspect_parser = subparsers.add_parser("inspect-chunks", aliases=["inspect-chunking"], help="Inspect document Parent-Child chunking and save report to data/chunking_logs/")
-    inspect_parser.add_argument("--file", "-f", type=str, help="Path to text or markdown file to inspect")
-
-    # 8. Core Cron Scheduler
-    cron_parser = subparsers.add_parser("cron", help="Run periodic core maintenance tasks (sync indexes, clean cache, etc.)")
-    cron_parser.add_argument("--run-once", action="store_true", help="Run all tasks once and exit (ideal for Linux crontab)")
-    cron_parser.add_argument("--task", type=str, help="Run a specific task by name")
-    cron_parser.add_argument("--daemon", action="store_true", help="Run scheduler continuously as background daemon")
-    cron_parser.add_argument("--status", action="store_true", help="Print status of all cron tasks")
-    cron_parser.add_argument("--list", action="store_true", help="List registered cron tasks")
-
-    # Default if no arguments specified: `python main.py` -> `run_server()`
     if len(sys.argv) == 1:
         run_server(port=8000)
         return
-
     args = parser.parse_args()
 
     if args.command == "chat":
         run_terminal_chat(args)
     elif args.command == "serve":
         run_server(port=args.port)
-    elif args.command == "ingest-kb":
-        run_ingest_kb(args)
-    elif args.command == "ingest-texts":
+    elif args.command in ("ingest-texts", "ingest-kb", "ingest-all", "ingest", "ingest-markdown", "ingest-markdowns"):
         run_ingest_texts(args)
-    elif args.command in ["ingest-markdowns", "ingest-markdown"]:
-        run_ingest_markdown(args)
     elif args.command == "ingest-pdfs":
         run_ingest_pdfs(args)
-    elif args.command in ["ingest-all", "ingest"]:
-        run_ingest_all(args)
-    elif args.command in ["inspect-chunks", "inspect-chunking"]:
+    elif args.command in ("inspect-chunks", "inspect-chunking"):
         run_inspect_chunks(args)
     elif args.command == "cron":
         from src.core.cronjob import get_cron_scheduler
@@ -412,7 +247,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-
-
-

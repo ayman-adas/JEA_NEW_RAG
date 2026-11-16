@@ -1,0 +1,102 @@
+{
+  "file": "نظام-إجراءات-الرقابة-والتفتيش-على-أعمال-الاعمار-لسنة-2020.pdf",
+  "pages": 6,
+  "model": "gpt-6-luna",
+  "provider": "openai",
+  "second_pass": true,
+  "pages_to_review": [
+    {
+      "page": 1,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "2020",
+        "2020"
+      ],
+      "numbers_only_in_text_layer": [
+        "0202",
+        "0202"
+      ],
+      "flagged": false,
+      "advisory": true
+    },
+    {
+      "page": 2,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9995,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "10"
+      ],
+      "numbers_only_in_text_layer": [
+        "0",
+        "12"
+      ],
+      "flagged": false,
+      "advisory": true
+    },
+    {
+      "page": 3,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "2"
+      ],
+      "numbers_only_in_text_layer": [
+        "0"
+      ],
+      "flagged": false,
+      "advisory": true
+    },
+    {
+      "page": 4,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9968,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "2"
+      ],
+      "numbers_only_in_text_layer": [
+        "0"
+      ],
+      "flagged": false,
+      "advisory": true
+    },
+    {
+      "page": 5,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9978,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "10",
+        "5000"
+      ],
+      "numbers_only_in_text_layer": [
+        "11",
+        "5222"
+      ],
+      "flagged": false,
+      "resolved_by": "second+third readings agree",
+      "advisory": true
+    }
+  ],
+  "tokens_in": 40563,
+  "tokens_out": 22735
+}

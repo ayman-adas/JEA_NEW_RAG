@@ -1,0 +1,10 @@
+{
+  "file": "لجان_الارتباط_2024.pdf",
+  "pages": 11,
+  "model": "gpt-6-luna",
+  "provider": "openai",
+  "second_pass": true,
+  "pages_to_review": [],
+  "tokens_in": 52507,
+  "tokens_out": 10169
+}

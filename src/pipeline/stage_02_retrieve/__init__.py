@@ -5,7 +5,6 @@
 from typing import Any
 
 _LAZY_IMPORTS = {
-    "BM25Retriever": ".bm25_retriever",
     "BM25Indexer": ".bm25_search",
     "RetrieverAgent": ".retriever_agent",
     "RRFFusion": ".rrf_fusion",

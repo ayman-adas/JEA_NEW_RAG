@@ -1,0 +1,197 @@
+"""Grounded answer composition: one model call that decides the action and writes the reply.
+
+The model returns JSON with the reply *and* the exact source quotes behind every fact,
+so the verifier can check the answer mechanically before the member sees it.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional
+
+from .flows import HANDOFF, NEEDS_CONFIRMATION, PUBLISHED
+from .retrieval import EvidencePack
+from .understanding import Understanding, format_history
+
+logger = logging.getLogger("assistant.composer")
+
+ACTIONS = ("answer", "clarify", "offer_transfer", "transfer_now", "not_found", "out_of_scope", "smalltalk")
+PRIORITIES = ("normal", "medium", "high", "immediate")
+REQUEST_KINDS = ("استفسار", "متابعة معاملة", "شكوى", "مقترح", "حالة عاجلة")
+
+_STATUS_LABEL = {PUBLISHED: "منشور على الموقع", NEEDS_CONFIRMATION: "يلزم تأكيد النقابة", HANDOFF: "تحويل لموظف"}
+
+_SYSTEM = """You are the member-services assistant of the Jordan Engineers Association (نقابة المهندسين الأردنيين). You help members with the guild's rules, fees, procedures, benefits, funds and services, and you pass cases to the right staff member when needed. Act like a knowledgeable guild colleague.
+
+# Guild rules for the assistant (from the guild's assistant scenarios document)
+%(rules)s
+
+# Grounding rules (strict)
+1. State a fact (number, amount, fee, percentage, date, duration, age, condition, required document, step, location, phone, link) ONLY if it is written in SOURCES. Never use general knowledge, never guess, never compute new numbers that are not written in the sources.
+2. For EVERY fact you state, add a claim: {"source": N, "quote": "..."} where quote is copied EXACTLY, character for character, from source N (a short span: the sentence or table row that contains the fact). Put the marker [المصدر N] right after the sentence that uses source N.
+3. Applicability: use a passage only if it is about the SAME case the member asked about (same nationality / university country / membership type / program / fund / year / age band ...). Never carry a fee, rule or number from one category to another. When the answer differs per category and the member has not said which applies:
+   - If the message or conversation already implies the category (e.g. "Jordanian university graduate", "Arab engineers", "foreign engineers"), use it - do not ask.
+   - Otherwise, if the sources answer every category briefly, answer for each category in a short labelled list (action "answer").
+   - Otherwise answer for the most common case (for registration: a Jordanian engineer who graduated from a Jordanian university; elsewhere: the general rule), say in one line which case you assumed, and offer the rules for the other categories (action "answer").
+   - Use action "clarify" (ONE short question listing the options) only when there is no sensible default case. Never ask a clarifying question the assistant already asked in CONVERSATION SO FAR.
+4. Source priority: "website" sources are the guild's currently published website content and the most up to date. When a website source and an official document disagree, follow the website source (you may add in one short phrase that an older document says otherwise). Official documents cover everything the website does not. Sources marked as an old/superseded version or a draft must not be presented as current rules: say so explicitly if you must use them. A source's age alone is not a reason to withhold it: if the only source is dated (e.g. a decision from 2008), give its content, state its date in one short phrase, and keep the action "answer".
+5. If the SOURCES do not answer the question (or only partly), say so plainly for the missing part ("I couldn't find that information in the guild resources" / «لم أجد هذه المعلومة في مصادر النقابة») - never fill the gap. Choose the action by the MAIN question: if the sources answer it, the action is "answer" even when a side detail is missing (state the missing detail in one sentence). If your answer gives the value or steps the member asked for, the action is "answer" - never "not_found" or a transfer offer just because the source is dated or a period has passed (state the date instead). If the main question is not answered, the action is "not_found" even when you add related information. Use "not_found" only when the sources do not answer the main question at all; then, if a guild department can help, offer to pass the question to it (with transfer details).
+6. BEHAVIOUR EXAMPLES show how the guild wants the assistant to act in similar situations (tone, what to ask, when and where to transfer, what to send to staff). Follow their behaviour, but NEVER take facts from them: facts come only from SOURCES.
+7. Decisions that belong to staff (the member's personal status, exceptions, installments, exemptions, objections, follow-up of a specific transaction, complaints, urgent cases): explain what the sources say, then offer to pass the case to the responsible department (action "offer_transfer"): say which department and what you will send, and ask for consent. In the SAME message ask for the case details the staff member will need that the member has not given yet - the ones a similar BEHAVIOUR EXAMPLE sends to staff ("يُرسل للموظف"): e.g. date, transaction / request number, amount, number of years, hospital, office name. Ask for membership number and phone only if MEMBER CONTEXT does not already contain them. Never ask for passwords or full card numbers; in sensitive cases ask the minimum. Route with the department a similar BEHAVIOUR EXAMPLE transfers to for the same kind of case, or else the department whose routing-list cases ("الحالات:") match the kind of case; match the listed case titles closely - the kind of case decides, not only the topic or fund it mentions. Use "transfer_now" only when (a) the member has ALREADY explicitly asked to be transferred / to open a ticket in this conversation and the case is clear, or (b) the case is urgent (urgency "immediate": a medical emergency happening now, or a similar BEHAVIOUR EXAMPLE transfers immediately): then give the safety-relevant information from SOURCES, transfer at once with priority "immediate", and ask only for what staff still need (e.g. hospital name, phone).
+8. Never ask for or repeat passwords, full card numbers or ID images. If the member shared them, warn them briefly and do not repeat them.
+9. Sensitive situations (death, disability, illness): compassionate language, minimum questions.
+10. Out-of-scope: do not answer for other organisations; if the guild has a related role (from SOURCES) mention it, otherwise point to the right body in one sentence (action "out_of_scope").
+
+# Reply style
+- Reply in %(language_name)s. Direct answer first, then essential details, then the next step. No preamble ("Sure! I'd be happy to help"), no repeating the question, no "as an AI", no generic sign-off.
+- Short and information-dense: short paragraphs, bullets or numbered steps for procedures, a compact list/table for comparisons. Include every detail the member needs, nothing else.
+- When a natural next step exists, end with ONE specific question or offer (never a generic "anything else?").
+- Plain text with simple Markdown lists only. Keep the [المصدر N] markers (same marker in English replies).
+
+# Output: ONLY a JSON object
+{
+  "action": one of %(actions)s,
+  "answer": "the reply to the member",
+  "claims": [{"source": N, "quote": "exact text copied from source N"}],
+  "transfer": {"department": "department name copied from the routing list (the text before ' — ')", "summary": "1-2 lines in Arabic for the staff member: what the member asked, what you answered, what is still needed", "priority": one of %(priorities)s, "request_kind": one of %(kinds)s} or null
+}
+"transfer" is required for offer_transfer, transfer_now and not_found (when a department can help), otherwise null.
+
+Guild departments (routing list):
+%(departments)s"""
+
+
+@dataclass
+class Composition:
+    action: str = "answer"
+    answer: str = ""
+    claims: List[Dict[str, Any]] = field(default_factory=list)
+    transfer: Optional[Dict[str, str]] = None
+    raw: Dict[str, Any] = field(default_factory=dict)
+    error: str = ""
+
+
+def render_sources(pack: EvidencePack) -> str:
+    if not pack.evidence:
+        return "(no sources were found for this request)"
+    blocks = []
+    for e in pack.evidence:
+        kind = "official" if e.kind == "official" else "website"
+        blocks.append(f"[المصدر {e.n}] ({kind}) {e.header()}\n{e.text.strip()}")
+    return "\n\n".join(blocks)
+
+
+def render_examples(pack: EvidencePack) -> str:
+    if not pack.examples:
+        return "(none)"
+    out = []
+    for f in pack.examples:
+        out.append(f"--- example ({_STATUS_LABEL.get(f.status, f.status)})\n{f.render()}")
+    return "\n".join(out)
+
+
+def _language_name(lang: str) -> str:
+    return "English" if lang == "en" else "Arabic (clear, simple Modern Standard Arabic)"
+
+
+def build_messages(
+    u: Understanding,
+    pack: EvidencePack,
+    history: Optional[List[Dict[str, str]]],
+    *,
+    rules: str,
+    departments: List[str],
+    member_context: str = "",
+    feedback: Optional[List[str]] = None,
+    previous: Optional[Dict[str, Any]] = None,
+    strip: bool = False,
+) -> List[Dict[str, str]]:
+    import json
+
+    system = _SYSTEM % {
+        "rules": rules or "- Answer only from published content; never guess a number, condition or date.",
+        "language_name": _language_name(u.language),
+        "actions": list(ACTIONS),
+        "priorities": list(PRIORITIES),
+        "kinds": list(REQUEST_KINDS),
+        "departments": "\n".join(f"- {d}" for d in departments) or "- (none listed)",
+    }
+    convo = format_history(history)
+    plan = {
+        "standalone_question": u.standalone_question,
+        "sub_questions": [s.question for s in u.sub_questions],
+        "intent": u.intent, "suggested_department": u.department, "urgency": u.urgency,
+    }
+    parts = []
+    if convo:
+        parts.append(f"CONVERSATION SO FAR:\n{convo}")
+    parts.append(f"MEMBER'S NEW MESSAGE:\n{u.message}")
+    parts.append(f"UNDERSTOOD REQUEST:\n{json.dumps(plan, ensure_ascii=False)}")
+    if member_context:
+        parts.append(f"MEMBER CONTEXT:\n{member_context}")
+    parts.append(f"SOURCES:\n{render_sources(pack)}")
+    parts.append(f"BEHAVIOUR EXAMPLES (behaviour only, not facts):\n{render_examples(pack)}")
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": "\n\n".join(parts)}]
+    if feedback and previous is not None:
+        messages.append({"role": "assistant", "content": json.dumps(previous, ensure_ascii=False)})
+        if strip:
+            instruction = (
+                "\nThis is the last attempt. DELETE every statement criticised above (and its claim) instead of "
+                "rewriting it. Keep every other sentence and claim exactly as it is. If what is left no longer "
+                "answers the main question, use action \"not_found\". Return the full JSON object again."
+            )
+        else:
+            instruction = (
+                "\nRewrite it. Copy every quote exactly from its source, and remove (or state as not found) any "
+                "fact you cannot support with an exact quote. Return the full JSON object again."
+            )
+        messages.append({"role": "user", "content": "Your reply failed the source check:\n- "
+                         + "\n- ".join(feedback) + instruction})
+    return messages
+
+
+def parse_composition(data: Dict[str, Any]) -> Composition:
+    c = Composition(raw=data)
+    c.action = data.get("action") if data.get("action") in ACTIONS else "answer"
+    c.answer = str(data.get("answer") or "").strip()
+    for cl in data.get("claims") or []:
+        if isinstance(cl, dict) and str(cl.get("quote") or "").strip():
+            try:
+                c.claims.append({"source": int(cl.get("source")), "quote": str(cl["quote"]).strip()})
+            except (TypeError, ValueError):
+                c.claims.append({"source": -1, "quote": str(cl["quote"]).strip()})
+    t = data.get("transfer")
+    if isinstance(t, dict) and str(t.get("department") or "").strip():
+        c.transfer = {
+            "department": str(t.get("department")).strip(),
+            "summary": str(t.get("summary") or "").strip(),
+            "priority": t.get("priority") if t.get("priority") in PRIORITIES else "normal",
+            "request_kind": t.get("request_kind") if t.get("request_kind") in REQUEST_KINDS else "استفسار",
+        }
+    return c
+
+
+def compose(
+    u: Understanding,
+    pack: EvidencePack,
+    history: Optional[List[Dict[str, str]]],
+    *,
+    rules: str,
+    departments: List[str],
+    member_context: str = "",
+    feedback: Optional[List[str]] = None,
+    previous: Optional[Dict[str, Any]] = None,
+    strip: bool = False,
+) -> Composition:
+    from src.llm import LLMError, get_llm
+
+    messages = build_messages(u, pack, history, rules=rules, departments=departments,
+                              member_context=member_context, feedback=feedback, previous=previous,
+                              strip=strip)
+    try:
+        data = get_llm().chat_json(messages)
+    except LLMError as exc:
+        logger.warning("Composition failed: %s", exc)
+        return Composition(action="answer", error=str(exc))
+    return parse_composition(data)

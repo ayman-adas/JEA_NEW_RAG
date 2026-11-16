@@ -1,0 +1,10 @@
+{
+  "file": "مشروع_تعديل_نظام_صندوق_التقاعد_2023_-_للعرض_على_الهيئة_العامة.pdf",
+  "pages": 13,
+  "model": "gpt-6-luna",
+  "provider": "openai",
+  "second_pass": true,
+  "pages_to_review": [],
+  "tokens_in": 80105,
+  "tokens_out": 58229
+}

@@ -1,7 +1,8 @@
 {
   "file": "نظام_التقاعد_2023.pdf",
   "pages": 18,
-  "model": "claude-sonnet-5-5",
+  "model": "gpt-6-luna",
+  "provider": "openai",
   "second_pass": true,
   "pages_to_review": [
     {
@@ -18,7 +19,8 @@
       "numbers_only_in_text_layer": [
         "2"
       ],
-      "flagged": true
+      "flagged": false,
+      "resolved_by": "manual check: only a footnote marker differs"
     },
     {
       "page": 4,
@@ -32,25 +34,27 @@
       "numbers_only_in_text_layer": [
         "3"
       ],
-      "flagged": false
+      "flagged": false,
+      "advisory": true
     },
     {
       "page": 6,
       "reasons": [
-        "the two readings disagree on numbers"
+        "numbers differ from the PDF text layer (check against the page)"
       ],
-      "similarity": 0.9988,
-      "numbers_only_first_reading": [
-        "4",
-        "5"
-      ],
+      "similarity": 0.9929,
+      "numbers_only_first_reading": [],
       "numbers_only_second_reading": [],
       "numbers_not_in_text_layer": [],
       "numbers_only_in_text_layer": [
         "4",
+        "4",
+        "5",
         "5"
       ],
-      "flagged": true
+      "flagged": false,
+      "resolved_by": "second+third readings agree",
+      "advisory": true
     },
     {
       "page": 7,
@@ -66,23 +70,24 @@
         "8",
         "9"
       ],
-      "flagged": false
+      "flagged": false,
+      "advisory": true
     },
     {
       "page": 8,
       "reasons": [
-        "the two readings disagree on numbers"
+        "numbers differ from the PDF text layer (check against the page)"
       ],
-      "similarity": 0.9985,
-      "numbers_only_first_reading": [
-        "10"
-      ],
+      "similarity": 0.9987,
+      "numbers_only_first_reading": [],
       "numbers_only_second_reading": [],
       "numbers_not_in_text_layer": [],
       "numbers_only_in_text_layer": [
         "10"
       ],
-      "flagged": true
+      "flagged": false,
+      "resolved_by": "first+third readings agree",
+      "advisory": true
     },
     {
       "page": 9,
@@ -97,7 +102,8 @@
         "11",
         "12"
       ],
-      "flagged": false
+      "flagged": false,
+      "advisory": true
     },
     {
       "page": 12,
@@ -113,7 +119,8 @@
       "numbers_only_in_text_layer": [
         "13"
       ],
-      "flagged": false
+      "flagged": false,
+      "advisory": true
     },
     {
       "page": 13,
@@ -128,7 +135,8 @@
         "14",
         "15"
       ],
-      "flagged": false
+      "flagged": false,
+      "advisory": true
     },
     {
       "page": 14,
@@ -143,7 +151,8 @@
         "16",
         "17"
       ],
-      "flagged": false
+      "flagged": false,
+      "advisory": true
     },
     {
       "page": 15,
@@ -160,31 +169,8 @@
         "21",
         "22"
       ],
-      "flagged": false
-    },
-    {
-      "page": 16,
-      "reasons": [
-        "the two readings disagree on numbers"
-      ],
-      "similarity": 0.9962,
-      "numbers_only_first_reading": [],
-      "numbers_only_second_reading": [
-        "23",
-        "24",
-        "25",
-        "26",
-        "27"
-      ],
-      "numbers_not_in_text_layer": [],
-      "numbers_only_in_text_layer": [
-        "23",
-        "24",
-        "25",
-        "26",
-        "27"
-      ],
-      "flagged": true
+      "flagged": false,
+      "advisory": true
     },
     {
       "page": 18,
@@ -201,9 +187,10 @@
         "30",
         "31"
       ],
-      "flagged": false
+      "flagged": false,
+      "advisory": true
     }
   ],
-  "tokens_in": 118782,
-  "tokens_out": 46189
+  "tokens_in": 130686,
+  "tokens_out": 58659
 }

@@ -1,0 +1,33 @@
+{
+  "file": "النشرة_الارشادية_2022_للموقع(2).pdf",
+  "pages": 4,
+  "model": "gpt-6-luna",
+  "provider": "openai",
+  "second_pass": true,
+  "pages_to_review": [
+    {
+      "page": 2,
+      "reasons": [
+        "the two readings differ (similarity 0.96)"
+      ],
+      "similarity": 0.9558,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "flagged": false,
+      "resolved_by": "manual check against page image"
+    },
+    {
+      "page": 3,
+      "reasons": [
+        "the two readings differ (similarity 0.94)"
+      ],
+      "similarity": 0.9432,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "flagged": false,
+      "resolved_by": "manual check against page image"
+    }
+  ],
+  "tokens_in": 29684,
+  "tokens_out": 18858
+}

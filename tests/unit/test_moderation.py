@@ -3,75 +3,19 @@ from unittest.mock import MagicMock, patch
 import pytest
 import requests
 
-from src.pipeline.stage_04_answer.generator_agent import (
-    ReasoningStreamFilter,
-    clean_formatting,
-    detect_moderation_flag,
-    strip_reasoning,
-)
+from src.core.rag_engine import clean_formatting
 from src.services.moderation_notifier import ModerationAlertDispatcher
 
 
 @pytest.mark.unit
-class TestModerationFlagging:
-    def test_strip_flag_tags(self):
-        text = "<flag>offensive_detected</flag>The annual renewal fee is 30 JOD."
-        assert strip_reasoning(text) == "The annual renewal fee is 30 JOD."
-
-    def test_strip_flag_and_think_combined(self):
-        text = "<think>User is insulting the bot</think><flag>offensive_detected</flag>Direct answer here"
-        assert strip_reasoning(text) == "Direct answer here"
-
-    def test_clean_formatting_strips_flag(self):
-        raw = "### Details\n<flag>offensive_detected</flag>**The answer is 30 JOD** [المصدر 1]"
+class TestVoiceFormatting:
+    def test_markdown_and_source_markers_removed(self):
+        raw = "### التفاصيل\n**الرسوم 30 دينارًا** [المصدر 1] [Source 2]"
         cleaned = clean_formatting(raw)
-        assert "<flag>" not in cleaned
-        assert "</flag>" not in cleaned
-        assert "offensive_detected" not in cleaned
-        assert "The answer is 30 JOD" in cleaned
-        # Citations are now KEPT by default: they are the grounding evidence the
-        # user can verify against the knowledge base (see ENABLE_ANSWER_CITATIONS).
-        from src.config import ENABLE_ANSWER_CITATIONS
-        if ENABLE_ANSWER_CITATIONS:
-            assert "[المصدر 1]" in cleaned
-        else:
-            assert "[المصدر 1]" not in cleaned
+        assert cleaned == "التفاصيل\nالرسوم 30 دينارًا"
 
-    def test_detect_moderation_flag(self):
-        assert detect_moderation_flag("<flag>offensive_detected</flag>Answer") is True
-        assert detect_moderation_flag("<flag>abusive</flag>") is True
-        assert detect_moderation_flag("Normal clean answer") is False
-
-    def test_stream_filter_strips_flag_and_tracks_detection(self):
-        filter_agent = ReasoningStreamFilter()
-        stream_tokens = [
-            "<flag>", "offensive_", "detected", "</flag>",
-            "The ", "annual ", "renewal ", "fee ", "is ", "30 JOD."
-        ]
-        emitted = []
-        for token in stream_tokens:
-            out = filter_agent.feed(token)
-            if out:
-                emitted.append(out)
-        tail = filter_agent.flush()
-        if tail:
-            emitted.append(tail)
-
-        full_output = "".join(emitted)
-        assert "<flag>" not in full_output
-        assert "offensive_detected" not in full_output
-        assert "The annual renewal fee is 30 JOD." in full_output
-        assert filter_agent.flag_detected is True
-
-    def test_stream_filter_clean_prompt(self):
-        filter_agent = ReasoningStreamFilter()
-        stream_tokens = ["The ", "fee ", "is ", "30 JOD."]
-        emitted = [filter_agent.feed(t) for t in stream_tokens]
-        emitted.append(filter_agent.flush())
-        full_output = "".join(emitted)
-
-        assert full_output == "The fee is 30 JOD."
-        assert filter_agent.flag_detected is False
+    def test_empty(self):
+        assert clean_formatting("") == ""
 
 
 @pytest.mark.unit

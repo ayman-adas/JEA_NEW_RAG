@@ -1,0 +1,74 @@
+{
+  "file": "دليل_استخدام_خدمة_الاستعلام_والدفع_الموحد.pdf",
+  "pages": 10,
+  "model": "gpt-6-luna",
+  "provider": "openai",
+  "second_pass": true,
+  "pages_to_review": [
+    {
+      "page": 3,
+      "reasons": [
+        "the two readings differ (similarity 0.84)",
+        "contains unreadable parts"
+      ],
+      "similarity": 0.8446,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "flagged": false,
+      "resolved_by": "manual check against page image"
+    },
+    {
+      "page": 4,
+      "reasons": [
+        "the two readings differ (similarity 0.87)",
+        "contains unreadable parts"
+      ],
+      "similarity": 0.8748,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "flagged": false,
+      "resolved_by": "manual check against page image"
+    },
+    {
+      "page": 6,
+      "reasons": [
+        "the two readings differ (similarity 0.54)",
+        "contains unreadable parts"
+      ],
+      "similarity": 0.5444,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "flagged": false,
+      "resolved_by": "manual check against page image"
+    },
+    {
+      "page": 7,
+      "reasons": [
+        "the two readings differ (similarity 0.95)",
+        "contains unreadable parts"
+      ],
+      "similarity": 0.9452,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "flagged": false,
+      "resolved_by": "manual check against page image"
+    },
+    {
+      "page": 8,
+      "reasons": [
+        "the two readings differ (similarity 0.82)",
+        "the two readings disagree on numbers",
+        "contains unreadable parts"
+      ],
+      "similarity": 0.8231,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [
+        "173"
+      ],
+      "flagged": false,
+      "resolved_by": "manual check against page image"
+    }
+  ],
+  "tokens_in": 74210,
+  "tokens_out": 43440
+}

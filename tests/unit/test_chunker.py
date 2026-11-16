@@ -40,6 +40,20 @@ class TestChunkerStructure:
         for c in chunks:
             assert c["text"].count("<table") == c["text"].count("</table>")
 
+    def test_long_markdown_table_is_split_by_rows_with_the_header_repeated(self):
+        TextChunker = _get_chunker()
+        header = "| الفئة | الرسوم بالدينار | ملاحظات |\n|---|---|---|"
+        rows = [f"| فئة رقم {i} | {100 + i} | تفاصيل إضافية عن هذه الفئة من المهندسين |" for i in range(60)]
+        doc = {"full_text": "جدول الرسوم\n\n" + header + "\n" + "\n".join(rows),
+               "source_id": "doc6", "file_name": "d6.md", "source_type": "text"}
+        chunks = TextChunker().chunk_text(doc)
+        table_chunks = [c for c in chunks if "| فئة رقم" in c["text"]]
+        assert len(table_chunks) > 1
+        assert all("| الفئة | الرسوم بالدينار |" in c["text"] for c in table_chunks)
+        found = {r for r in rows for c in table_chunks if r in c["text"]}
+        assert found == set(rows)               # no row lost or cut in half
+        assert all(c["word_count"] <= 160 for c in chunks)
+
     def test_article_headers_start_new_units(self):
         TextChunker = _get_chunker()
         doc = {

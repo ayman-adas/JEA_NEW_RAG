@@ -1,0 +1,10 @@
+{
+  "file": "نظام_المكاتب_والشركات_الهندسية-1.pdf",
+  "pages": 12,
+  "model": "gpt-6-luna",
+  "provider": "openai",
+  "second_pass": true,
+  "pages_to_review": [],
+  "tokens_in": 74172,
+  "tokens_out": 46235
+}

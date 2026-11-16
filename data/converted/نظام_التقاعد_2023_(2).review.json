@@ -1,0 +1,284 @@
+{
+  "file": "نظام_التقاعد_2023_(2).pdf",
+  "pages": 17,
+  "model": "gpt-6-luna",
+  "provider": "openai",
+  "second_pass": true,
+  "pages_to_review": [
+    {
+      "page": 1,
+      "reasons": [
+        "the two readings differ (similarity 0.92)",
+        "the two readings disagree on numbers"
+      ],
+      "similarity": 0.9202,
+      "numbers_only_first_reading": [
+        "1"
+      ],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "2"
+      ],
+      "flagged": true
+    },
+    {
+      "page": 2,
+      "reasons": [
+        "the two readings differ (similarity 0.97)"
+      ],
+      "similarity": 0.9693,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "1"
+      ],
+      "flagged": true
+    },
+    {
+      "page": 3,
+      "reasons": [
+        "the two readings disagree on numbers"
+      ],
+      "similarity": 0.9967,
+      "numbers_only_first_reading": [
+        "64"
+      ],
+      "numbers_only_second_reading": [
+        "44"
+      ],
+      "numbers_not_in_text_layer": [
+        "2009"
+      ],
+      "numbers_only_in_text_layer": [
+        "1999",
+        "2"
+      ],
+      "flagged": true
+    },
+    {
+      "page": 5,
+      "reasons": [
+        "the two readings disagree on numbers"
+      ],
+      "similarity": 0.9915,
+      "numbers_only_first_reading": [
+        "4",
+        "5"
+      ],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "4",
+        "4"
+      ],
+      "flagged": true
+    },
+    {
+      "page": 6,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9987,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "5",
+        "7",
+        "8",
+        "9"
+      ],
+      "flagged": false,
+      "advisory": true
+    },
+    {
+      "page": 7,
+      "reasons": [
+        "the two readings disagree on numbers"
+      ],
+      "similarity": 0.999,
+      "numbers_only_first_reading": [
+        "10"
+      ],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "10",
+        "6"
+      ],
+      "flagged": true
+    },
+    {
+      "page": 8,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9985,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "11",
+        "12",
+        "7"
+      ],
+      "flagged": false,
+      "advisory": true
+    },
+    {
+      "page": 9,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9998,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "8"
+      ],
+      "flagged": false,
+      "advisory": true
+    },
+    {
+      "page": 10,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "9"
+      ],
+      "flagged": false,
+      "advisory": true
+    },
+    {
+      "page": 11,
+      "reasons": [
+        "the two readings disagree on numbers"
+      ],
+      "similarity": 0.9976,
+      "numbers_only_first_reading": [
+        "13"
+      ],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "1"
+      ],
+      "numbers_only_in_text_layer": [
+        "10"
+      ],
+      "flagged": true
+    },
+    {
+      "page": 12,
+      "reasons": [
+        "the two readings disagree on numbers"
+      ],
+      "similarity": 0.9979,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [
+        "1"
+      ],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "11",
+        "14",
+        "15"
+      ],
+      "flagged": true
+    },
+    {
+      "page": 13,
+      "reasons": [
+        "the two readings disagree on numbers"
+      ],
+      "similarity": 0.9963,
+      "numbers_only_first_reading": [
+        "16",
+        "17"
+      ],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "12"
+      ],
+      "flagged": true
+    },
+    {
+      "page": 14,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9964,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "13"
+      ],
+      "flagged": false,
+      "advisory": true
+    },
+    {
+      "page": 15,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9995,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "14"
+      ],
+      "flagged": false,
+      "advisory": true
+    },
+    {
+      "page": 16,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9982,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "15"
+      ],
+      "flagged": false,
+      "advisory": true
+    },
+    {
+      "page": 17,
+      "reasons": [
+        "the two readings disagree on numbers"
+      ],
+      "similarity": 0.9954,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [
+        "28",
+        "29",
+        "30",
+        "31"
+      ],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "16",
+        "28",
+        "29",
+        "30",
+        "31"
+      ],
+      "flagged": true
+    }
+  ],
+  "tokens_in": 100861,
+  "tokens_out": 81386
+}

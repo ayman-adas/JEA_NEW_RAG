@@ -221,8 +221,6 @@ def chat_with_kb_stream(
 
     blocked, reason = message_moderator.is_blocked(q)
     if blocked:
-        import json
-
         from fastapi.responses import StreamingResponse
 
         def blocked_stream():

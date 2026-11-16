@@ -1,0 +1,226 @@
+"""Evidence gathering: per-sub-question hybrid search + rerank, plus matching flows."""
+
+from __future__ import annotations
+
+import logging
+import re
+import threading
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional, Tuple
+
+from src.config import FLOW_EXAMPLES_K, MAX_CONTEXT_CHARS, RERANK_TOP_K, RETRIEVAL_TOP_K
+
+from .flows import Flow, FlowLibrary, get_flow_library
+from .understanding import Understanding
+
+logger = logging.getLogger("assistant.retrieval")
+
+_ARABIC = re.compile(r"[\u0600-\u06FF]")
+# A parent passage longer than this is replaced by its child chunk in the prompt.
+_MAX_PASSAGE_CHARS = 3200
+# Context kept for published website answers (they take precedence over documents).
+_WEBSITE_CHARS = 6000
+
+
+def _passage(parent: str, child: str, limit: int = _MAX_PASSAGE_CHARS) -> str:
+    """The parent section, or a window of it centred on the matched child when it is too long."""
+    if not parent or len(parent) <= limit:
+        return parent or child
+    pos = parent.find(child[:200]) if child else -1
+    if pos < 0:
+        return child or parent[:limit]
+    extra = max(0, limit - len(child))
+    start = max(0, pos - extra // 2)
+    end = min(len(parent), start + limit)
+    start = max(0, end - limit)
+    # Cut on line boundaries so no sentence or table row is split.
+    if start > 0:
+        nl = parent.find("\n", start)
+        start = nl + 1 if 0 <= nl < pos else start
+    if end < len(parent):
+        nl = parent.rfind("\n", pos + len(child), end)
+        end = nl if nl > pos else end
+    return parent[start:end].strip()
+
+
+@dataclass
+class Evidence:
+    n: int
+    kind: str                 # "official" | "website" (published scenario answer)
+    title: str
+    text: str
+    source_id: str = ""
+    file_name: str = ""
+    chunk_id: str = ""
+    section: str = ""
+    page: int = 0
+    status: str = "current"
+    year: Optional[int] = None
+    relevance: float = 0.0
+    sub_question: int = 0
+    flow_code: str = ""
+
+    def header(self) -> str:
+        bits = [self.title]
+        if self.section and self.section not in self.title:
+            bits.append(self.section)
+        if self.page:
+            bits.append(f"ص {self.page}")
+        if self.kind == "website":
+            bits.append("محتوى منشور على موقع النقابة (من دليل سيناريوهات المساعد)")
+        elif self.status != "current":
+            bits.append({"superseded": "نسخة قديمة حلت محلها نسخة أحدث",
+                         "draft": "مسودة / مشروع غير نافذ"}.get(self.status, self.status))
+        return " | ".join(bits)
+
+    def to_source(self) -> Dict[str, Any]:
+        """Citation card shape used by the API (see ``citations.build_citations``)."""
+        return {
+            "chunk_id": self.chunk_id or self.flow_code, "source_id": self.source_id or self.flow_code,
+            "file_name": self.file_name, "doc_title": self.title, "title": self.title,
+            "text": self.text, "parent_text": self.text, "section": self.section, "page": self.page,
+            "status": self.status, "final_score": self.relevance, "kind": self.kind,
+        }
+
+
+@dataclass
+class EvidencePack:
+    evidence: List[Evidence] = field(default_factory=list)
+    examples: List[Flow] = field(default_factory=list)
+    best_relevance: float = 0.0
+
+    def by_number(self, n: int) -> Optional[Evidence]:
+        return next((e for e in self.evidence if e.n == n), None)
+
+
+class EvidenceRetriever:
+    def __init__(self, retriever=None, reranker=None, flows: Optional[FlowLibrary] = None):
+        self._retriever = retriever
+        self._reranker = reranker
+        self._flows = flows
+        self._lock = threading.Lock()
+
+    @property
+    def retriever(self):
+        if self._retriever is None:
+            with self._lock:
+                if self._retriever is None:
+                    from src.pipeline.stage_02_retrieve.retriever_agent import RetrieverAgent
+
+                    self._retriever = RetrieverAgent()
+        return self._retriever
+
+    @property
+    def reranker(self):
+        if self._reranker is None:
+            with self._lock:
+                if self._reranker is None:
+                    from src.pipeline.stage_03_verify_rerank.reranker import CrossEncoderReranker
+
+                    self._reranker = CrossEncoderReranker()
+        return self._reranker
+
+    @property
+    def flows(self) -> FlowLibrary:
+        if self._flows is None:
+            self._flows = get_flow_library()
+        return self._flows
+
+    # ------------------------------------------------------------------ #
+    @staticmethod
+    def _rerank_query(question: str, queries: List[str]) -> str:
+        # The documents are Arabic; an English question scores far too low against them.
+        if _ARABIC.search(question or ""):
+            return question
+        arabic = next((q for q in queries if _ARABIC.search(q)), "")
+        return f"{arabic} ({question})" if arabic else question
+
+    def _embed_all(self, texts: List[str]) -> Dict[str, Any]:
+        """One embedding batch for every query of the turn (documents and scenarios share it)."""
+        unique = list(dict.fromkeys(t.strip() for t in texts if t and t.strip()))
+        if not unique:
+            return {}
+        try:
+            vecs = self.retriever.embed(unique)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Query embedding failed: %s", exc)
+            return {}
+        return {t: v for t, v in zip(unique, vecs) if v is not None}
+
+    def search_official(self, u: Understanding, vectors: Optional[Dict[str, Any]] = None) -> List[List[Dict[str, Any]]]:
+        """Ranked passages per sub-question."""
+        vectors = vectors or {}
+        per_sub: List[List[Dict[str, Any]]] = []
+        for sq in u.sub_questions:
+            queries = [sq.question] + sq.search_queries
+            try:
+                fused = self.retriever.retrieve_multi(queries, top_k=RETRIEVAL_TOP_K,
+                                                      include_inactive=u.wants_old_versions,
+                                                      query_vecs=[vectors.get(q.strip()) for q in queries])
+                ranked = self.reranker.rerank(self._rerank_query(sq.question, sq.search_queries), fused,
+                                              top_k=RERANK_TOP_K)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Search failed for %r: %s", sq.question, exc)
+                ranked = []
+            per_sub.append(ranked)
+        return per_sub
+
+    def gather(self, u: Understanding, exclude_flows: Tuple[str, ...] = ()) -> EvidencePack:
+        pack = EvidencePack()
+        flow_queries = [u.standalone_question] + [sq.question for sq in u.sub_questions]
+        vectors: Dict[str, Any] = {}
+        if u.needs_search:
+            vectors = self._embed_all(u.all_queries() + flow_queries)
+        per_sub = self.search_official(u, vectors) if u.needs_search else []
+        catalog = getattr(self.retriever, "catalog", None) if per_sub else None
+
+        # Published website answers take precedence over documents, so their room is kept first.
+        website: List[Flow] = []
+        budget = MAX_CONTEXT_CHARS
+        if u.intent != "personal_data":
+            queries = [q for q in flow_queries if q and q.strip()]
+            qvecs = [vectors[q.strip()] for q in queries if q.strip() in vectors]
+            web_budget = _WEBSITE_CHARS
+            for flow, _ in self.flows.search(queries, k=FLOW_EXAMPLES_K, exclude=exclude_flows,
+                                             query_vectors=qvecs if len(qvecs) == len(queries) else None):
+                pack.examples.append(flow)
+                answer = flow.assistant_text()
+                if flow.citable and flow.kind == "dialogue" and answer and len(answer) <= web_budget:
+                    web_budget -= len(answer)
+                    budget -= len(answer)
+                    website.append(flow)
+
+        # Round-robin over sub-questions in relevance order, one passage per parent.
+        seen_parents = set()
+        depth = max((len(r) for r in per_sub), default=0)
+        for rank in range(depth):
+            for si, ranked in enumerate(per_sub):
+                if rank >= len(ranked):
+                    continue
+                c = ranked[rank]
+                key = c.get("parent_id") or c.get("chunk_id")
+                if key in seen_parents:
+                    continue
+                parent = c.get("parent_text") or ""
+                text = _passage(parent, c.get("text") or "")
+                if len(text) > budget:
+                    continue
+                seen_parents.add(key)
+                budget -= len(text)
+                doc = catalog.get(c.get("source_id", "")) if catalog else None
+                pack.evidence.append(Evidence(
+                    n=len(pack.evidence) + 1, kind="official",
+                    title=(doc or {}).get("title") or c.get("doc_title") or c.get("file_name", ""),
+                    text=text, source_id=c.get("source_id", ""), file_name=c.get("file_name", ""),
+                    chunk_id=c.get("chunk_id", ""), section=c.get("section", ""), page=int(c.get("page") or 0),
+                    status=c.get("status", "current"), year=(doc or {}).get("year"),
+                    relevance=float(c.get("relevance") or 0.0), sub_question=si,
+                ))
+                pack.best_relevance = max(pack.best_relevance, float(c.get("relevance") or 0.0))
+
+        for flow in website:
+            pack.evidence.append(Evidence(
+                n=len(pack.evidence) + 1, kind="website", title=f"{flow.section}: {flow.title}",
+                text=flow.assistant_text(), flow_code=flow.code, relevance=0.0,
+            ))
+        return pack

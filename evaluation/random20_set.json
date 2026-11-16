@@ -1,0 +1,294 @@
+{
+  "meta": {
+    "description": "Golden evaluation set (max 50 questions) for the JEA Eng-Guild Arabic RAG chatbot.",
+    "version": "2.0.0",
+    "corpus_note": "gold_sources are file-name stems of the PDFs in data/ (the '_parsed' / '.pdf' / '.md' suffixes are ignored when matching).",
+    "fields": {
+      "expected": "answer | abstain | smalltalk",
+      "reference_facts": "strings that must appear in the retrieved context (and in a correct answer); compared after Arabic letter folding",
+      "history": "optional earlier turns, for follow-up questions"
+    },
+    "categories": {
+      "card-*/loan-*": "numeric facts from one-page service cards",
+      "reg-/service-": "registration & services",
+      "law-/health-/retire-": "regulations",
+      "follow-": "follow-up questions with history",
+      "oos-/smalltalk-": "must abstain / small talk",
+      "en-": "English questions"
+    }
+  },
+  "queries": [
+    {
+      "id": "reg-jo-fee",
+      "query": "قديش رسوم تقديم طلب الانتساب للمهندس الأردني؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "شروط-تسجيل-الاردنيين-خريجي-الجامعات-الاردنية"
+      ],
+      "reference_facts": [
+        "136"
+      ]
+    },
+    {
+      "id": "follow-hajj-term",
+      "query": "وقديش مدة التقسيط؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "منفعة_الحج"
+      ],
+      "reference_facts": [
+        "24"
+      ],
+      "history": [
+        {
+          "role": "user",
+          "content": "بدي أعرف عن منفعة الحج"
+        },
+        {
+          "role": "assistant",
+          "content": "منفعة الحج تمويل بسقف محدد وتقسيط على مدة معينة. [المصدر 1]"
+        }
+      ]
+    },
+    {
+      "id": "takaful-assembly-balance",
+      "query": "شو الحد الأدنى لرصيد المشترك بصندوق التكافل عشان يكون عضو بالهيئة العامة للصندوق؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "نظام_صندوق_التكافل_الاجتماعي_للعام_2020-0"
+      ],
+      "reference_facts": [
+        "100"
+      ]
+    },
+    {
+      "id": "offices-consulting-unregistered",
+      "query": "هل بقدر أشتغل استشارات هندسية من دون مكتب مسجل بالنقابة؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "نظام_المكاتب_والشركات_الهندسية-1"
+      ],
+      "reference_facts": [
+        "مسجل"
+      ]
+    },
+    {
+      "id": "loan-building-small",
+      "query": "تمويل مواد بناء بسقف 5000 دينار، كم سنة السداد؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "تمويل_مواد_بناء_اقل_من_5000"
+      ],
+      "reference_facts": [
+        "5000"
+      ]
+    },
+    {
+      "id": "law-qualification",
+      "query": "شو نظام التأهيل والاعتماد المهني للمهندسين؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "نظام_التأهيل_والاعتماد_المهني_للمهندسين"
+      ],
+      "reference_facts": [
+        "التأهيل"
+      ]
+    },
+    {
+      "id": "health-traffic-accident",
+      "query": "صار معي حادث سير، التأمين الصحي بيغطي العلاج؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "صفحة_استثناءات_التأمين_الصحي"
+      ],
+      "reference_facts": [
+        "حوادث السير"
+      ]
+    },
+    {
+      "id": "doc-parents-policy-ceiling",
+      "query": "كم سقف التغطية للفرد الواحد في السنة في بوليصة الوالدين؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "بوليصة_الواليدن"
+      ],
+      "reference_facts": [
+        "10000"
+      ]
+    },
+    {
+      "id": "furniture-guarantor",
+      "query": "شو شروط الكفيل لقرض الأثاث؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "قرض_الاثاث_-نقابتك_معك"
+      ],
+      "reference_facts": [
+        "18",
+        "45"
+      ]
+    },
+    {
+      "id": "health-abroad",
+      "query": "إذا تعالجت برا الأردن بحالة طارئة، بيغطيني التأمين الصحي للنقابة؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "صفحة_استثناءات_التأمين_الصحي"
+      ],
+      "reference_facts": [
+        "خارج الأردن"
+      ]
+    },
+    {
+      "id": "takaful-join-fee",
+      "query": "بدي أشترك بصندوق التكافل، كم بدل الانتساب وهل بيرجعلي إذا انسحبت؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "نظام_صندوق_التكافل_الاجتماعي_للعام_2020-0"
+      ],
+      "reference_facts": [
+        "10"
+      ]
+    },
+    {
+      "id": "doc-offices-amman-count",
+      "query": "كم عدد المكاتب والشركات الهندسية المعتمدة في عمان؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "دليل_المكاتب_الهندسية_المعتمدة"
+      ],
+      "reference_facts": [
+        "984"
+      ]
+    },
+    {
+      "id": "law-applied-eng",
+      "query": "شو نظام عمل المهندس التطبيقي؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "نظام_عمل_المهندس_التطبيقي-0"
+      ],
+      "reference_facts": [
+        "التطبيقي"
+      ]
+    },
+    {
+      "id": "card-hajj-ceiling",
+      "query": "قديش سقف منفعة الحج؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "منفعة_الحج"
+      ],
+      "reference_facts": [
+        "2500"
+      ]
+    },
+    {
+      "id": "loan-building-max",
+      "query": "قديش أعلى سقف لتمويل مواد البناء؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "تمويل_مواد_بناء"
+      ],
+      "reference_facts": [
+        "25000"
+      ]
+    },
+    {
+      "id": "reg-jo-docs",
+      "query": "شو الأوراق المطلوبة لتسجيل المهندسين الأردنيين خريجي الجامعات الأردنية؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "شروط-تسجيل-الاردنيين-خريجي-الجامعات-الاردنية"
+      ],
+      "reference_facts": [
+        "الثانوية العامة",
+        "البكالوريوس"
+      ]
+    },
+    {
+      "id": "ethics",
+      "query": "شو ميثاق أخلاق مهنة الهندسة؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "ميثاق-اخلاق-مهنة-الهندسة"
+      ],
+      "reference_facts": [
+        "أخلاق"
+      ]
+    },
+    {
+      "id": "loan-guarantor-age",
+      "query": "كم أقصى عمر للكفيل بتمويل قرض الأثاث؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "قرض_الاثاث_-نقابتك_معك"
+      ],
+      "reference_facts": [
+        "65"
+      ]
+    },
+    {
+      "id": "doc-portal-experience-cert",
+      "query": "شو هي خدمة شهادة الخبرة الهندسية على البوابة؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "دليل_خدمات_المساعد_الذكي_والبوابة_النقابية"
+      ],
+      "reference_facts": [
+        "سنوات الخبرة"
+      ]
+    },
+    {
+      "id": "families-heart-ceiling",
+      "query": "بالتأمين الصحي برنامج المهندسين وعائلاتهم، كم سقف الحالة لأمراض شرايين القلب والدماغ؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "برامج_المهندسين_وعائلاتهم"
+      ],
+      "reference_facts": [
+        "10000"
+      ]
+    }
+  ]
+}

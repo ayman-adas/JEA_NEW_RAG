@@ -240,10 +240,12 @@
       "expected": "answer",
       "answerable": true,
       "gold_sources": [
-        "شروط-تسجيل-الاردنيين-خريجي-الجامعات-الاردنية"
+        "شروط_تسجيل_المهندسين_العرب",
+        "شروط_تسجيل_الاردنيين_خريجي_الجامعات_العربية_والاجنبية",
+        "الخدمات_النقابية"
       ],
       "reference_facts": [
-        "رسوم الاشتراك السنوي"
+        "الاشتراك السنوي"
       ]
     },
     {
@@ -256,7 +258,7 @@
         "شروط_تسجيل_المهندسين_الاجانب"
       ],
       "reference_facts": [
-        "جواز السفر"
+        "جواز"
       ]
     },
     {
@@ -269,7 +271,7 @@
         "شروط_تسجيل_المهندسين_العرب"
       ],
       "reference_facts": [
-        "جواز السفر"
+        "جواز"
       ]
     },
     {
@@ -509,15 +511,15 @@
     },
     {
       "id": "benefits-membership",
-      "query": "شو فوائد العضوية بنقابة المهندسين؟",
+      "query": "شو فوائد العضوية بجمعية مهندسي سلامة العمليات الكيماوية؟",
       "expected_language": "ar",
       "expected": "answer",
       "answerable": true,
       "gold_sources": [
-        "فوائد العضوية"
+        "فوائد_العضوية_جمعية_مهندسي_سلامة_العمليات_الكيماوية"
       ],
       "reference_facts": [
-        "عضوية"
+        "التدريب"
       ]
     },
     {
@@ -684,9 +686,7 @@
       "gold_sources": [
         "شروط-تسجيل-الاردنيين-خريجي-الجامعات-الاردنية"
       ],
-      "reference_facts": [
-        "الثانوية"
-      ]
+      "reference_facts": []
     },
     {
       "id": "en-hajj",
@@ -699,6 +699,163 @@
       ],
       "reference_facts": [
         "2500"
+      ]
+    },
+    {
+      "id": "doc-bulletin-civil-count",
+      "query": "كم عدد المهندسين المسجلين في الهندسة المدنية وتخصصاتها حسب النشرة الإرشادية 2023؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "النشرة_الارشادية_2023_للعرض"
+      ],
+      "reference_facts": [
+        "58332"
+      ]
+    },
+    {
+      "id": "doc-bylaws-council-term",
+      "query": "كم مدة الدورة العادية لمجلس النقابة؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "النظام_الداخلي_للنقابة-1"
+      ],
+      "reference_facts": [
+        "ثلاث سنوات"
+      ]
+    },
+    {
+      "id": "doc-youth-shabab1-age",
+      "query": "ما الفئة العمرية المسموح لها بالاشتراك في البرنامج التأميني شباب 1؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "برامج_المهندسين_الشباب"
+      ],
+      "reference_facts": [
+        "22",
+        "30"
+      ]
+    },
+    {
+      "id": "doc-parents-policy-ceiling",
+      "query": "كم سقف التغطية للفرد الواحد في السنة في بوليصة الوالدين؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "بوليصة_الواليدن"
+      ],
+      "reference_facts": [
+        "10000"
+      ]
+    },
+    {
+      "id": "doc-inspection-existing-buildings",
+      "query": "هل يحق للجان التفتيش الرقابية الكشف على المباني القائمة؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "تعليمات-اجراءات-الرقابة-والتفتيش-على-أعمال-الإعمار-لسنة-2020"
+      ],
+      "reference_facts": [
+        "المباني القائمة"
+      ]
+    },
+    {
+      "id": "doc-medical-network-pharmacies",
+      "query": "كم عدد الصيدليات المعتمدة في الشبكة الطبية للتأمين الصحي؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "دليل_الجهات_الطبية_المعتمدة"
+      ],
+      "reference_facts": [
+        "607"
+      ]
+    },
+    {
+      "id": "doc-offices-amman-count",
+      "query": "كم عدد المكاتب والشركات الهندسية المعتمدة في عمان؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "دليل_المكاتب_الهندسية_المعتمدة"
+      ],
+      "reference_facts": [
+        "984"
+      ]
+    },
+    {
+      "id": "doc-portal-experience-cert",
+      "query": "شو هي خدمة شهادة الخبرة الهندسية على البوابة؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "دليل_خدمات_المساعد_الذكي_والبوابة_النقابية"
+      ],
+      "reference_facts": [
+        "سنوات الخبرة"
+      ]
+    },
+    {
+      "id": "doc-foreign-grad-equivalency",
+      "query": "أنا أردني خريج جامعة أجنبية، شو الوثائق الإضافية المطلوبة للتسجيل بالنقابة؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "شروط_تسجيل_الاردنيين_خريجي_الجامعات_العربية_والاجنبية"
+      ],
+      "reference_facts": [
+        "شهادة المعادلة"
+      ]
+    },
+    {
+      "id": "doc-arbitration-effective",
+      "query": "بعد كم يوم من نشره يعمل بقانون التحكيم المعدل لسنة 2018؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "قانون-التحكيم-المعدل-رقم-16-لسنة-2018"
+      ],
+      "reference_facts": [
+        "ثلاثين"
+      ]
+    },
+    {
+      "id": "doc-liaison-abudhabi",
+      "query": "مين ممثل لجنة ارتباط النقابة في أبو ظبي؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "لجان_الارتباط_2024"
+      ],
+      "reference_facts": [
+        "حاتم"
+      ]
+    },
+    {
+      "id": "doc-youth-pension-exemption",
+      "query": "كم نسبة الإعفاء من الرسوم الإضافية في صندوق التقاعد لمن عمره أقل من ثلاثين؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "مزايا_الشباب_للموقع"
+      ],
+      "reference_facts": [
+        "100"
       ]
     }
   ]

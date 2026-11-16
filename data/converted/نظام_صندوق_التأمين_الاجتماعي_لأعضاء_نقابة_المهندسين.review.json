@@ -1,0 +1,10 @@
+{
+  "file": "نظام_صندوق_التأمين_الاجتماعي_لأعضاء_نقابة_المهندسين.pdf",
+  "pages": 6,
+  "model": "gpt-6-luna",
+  "provider": "openai",
+  "second_pass": true,
+  "pages_to_review": [],
+  "tokens_in": 35598,
+  "tokens_out": 16785
+}

@@ -1,30 +1,13 @@
-"""Stage 03: Reranking & CRAG Confidence Evaluation.
+"""Stage 03: cross-encoder reranking. The model loads lazily on first use."""
 
-Lazy attribute access (PEP 562): importing this subpackage must not require the
-heavy DL stack. ``PriorityReranker`` (which pulls in torch/FlagEmbedding) loads
-only when actually accessed; ``DeterministicConfidenceEvaluator`` is pure Python.
-"""
 from typing import Any
 
-_LAZY_IMPORTS = {
-    "DeterministicConfidenceEvaluator": ".confidence",
-    "PriorityReranker": ".reranker",
-}
-
-__all__ = list(_LAZY_IMPORTS.keys())
+__all__ = ["CrossEncoderReranker"]
 
 
 def __getattr__(name: str) -> Any:
-    module_path = _LAZY_IMPORTS.get(name)
-    if module_path is None:
+    if name != "CrossEncoderReranker":
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    import importlib
+    from .reranker import CrossEncoderReranker
 
-    module = importlib.import_module(module_path, __name__)
-    value = getattr(module, name)
-    globals()[name] = value
-    return value
-
-
-def __dir__():
-    return sorted(list(globals().keys()) + list(_LAZY_IMPORTS.keys()))
+    return CrossEncoderReranker
