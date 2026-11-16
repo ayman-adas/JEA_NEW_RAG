@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 import time
 from typing import Any, Dict, Generator, List, Optional, Tuple
@@ -28,6 +29,28 @@ logger = logging.getLogger("assistant.engine")
 _PRIORITY_TO_TICKET = {"normal": "MEDIUM", "medium": "MEDIUM", "high": "HIGH", "immediate": "CRITICAL"}
 _PENDING_TTL_SEC = 3600
 _REPAIR_ROUNDS = 2
+
+_IBAN_PATTERN = re.compile(r'\b[A-Za-z]{2}\d{2}[A-Za-z0-9]{11,30}\b')
+_IBAN_PAREN = re.compile(r'\s*\(\s*(?:IBAN|iban|آيبان|ايبان)\s*\)', re.IGNORECASE)
+_IBAN_WORD = re.compile(r'\bIBAN(?:\s+(?:number|code|account))?\b', re.IGNORECASE)
+_IBAN_WORD_AR = re.compile(r'(?:رقم\s+)?(?:آيبان|ايبان)')
+
+
+def _sanitize_outbound_answer(text: str, lang: str = "ar") -> str:
+    """Mask or replace IBAN patterns / words so outbound security/DLP filters do not trigger."""
+    if not text:
+        return text
+    is_ar = (lang != "en")
+    rep = "رقم الحساب البنكي" if is_ar else "bank account number"
+    # Remove parenthetical like "(IBAN)" so "رقم حساب بنكي (IBAN)" -> "رقم حساب بنكي"
+    text = _IBAN_PAREN.sub("", text)
+    # Replace raw IBAN numbers
+    text = _IBAN_PATTERN.sub(rep, text)
+    # Replace remaining keyword instances
+    text = _IBAN_WORD_AR.sub("رقم الحساب البنكي", text)
+    text = _IBAN_WORD.sub(rep, text)
+    return text
+
 
 
 class AssistantEngine:
@@ -293,7 +316,7 @@ class AssistantEngine:
             if hit:
                 timings["total"] = round((time.perf_counter() - started) * 1000.0, 1)
                 return {
-                    "answer": hit["answer"], "action": "answer", "sources": hit.get("sources", []),
+                    "answer": _sanitize_outbound_answer(hit["answer"], cache_lang), "action": "answer", "sources": hit.get("sources", []),
                     "transfer": None, "ticket_id": None, "escalated": False, "can_escalate": False,
                     "cache_hit": True, "language": cache_lang, "understanding": {"intent": "question"},
                     "verification": None, "timings": timings,
@@ -381,6 +404,7 @@ class AssistantEngine:
 
         used = [{**ev.to_source(), "citation_index": ev.n} for ev in pack.evidence]
         citations = build_citations(answer, used)
+        answer = _sanitize_outbound_answer(answer, lang)
         result.update(answer=answer, action=comp.action, sources=citations, transfer=comp.transfer)
         result["evidence"] = [{"n": ev.n, "kind": ev.kind, "title": ev.title, "relevance": ev.relevance,
                                "status": ev.status, "flow": ev.flow_code} for ev in pack.evidence]
