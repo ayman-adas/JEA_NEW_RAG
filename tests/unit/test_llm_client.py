@@ -45,3 +45,33 @@ class TestLLMClient:
         llm = LLMClient(base_url="http://local/v1", api_key="k", model="m")
         assert llm.chat([{"role": "user", "content": "hi"}], max_tokens=500) == "partial"
         assert calls == [500, 2000, 8000]
+
+    def test_anthropic_chat_call(self, monkeypatch):
+        captured = {}
+
+        def post(url, headers, json, timeout):
+            captured["url"] = url
+            captured["headers"] = headers
+            captured["json"] = json
+            resp = MagicMock(status_code=200)
+            resp.json.return_value = {
+                "id": "msg_123",
+                "type": "message",
+                "role": "assistant",
+                "content": [{"type": "text", "text": '{"reply": "from claude"}'}],
+            }
+            return resp
+
+        monkeypatch.setattr(client_mod.requests, "post", post)
+        llm = LLMClient(provider="anthropic", api_key="sk-ant-test", model="claude-3-5-sonnet-20241022")
+        messages = [
+            {"role": "system", "content": "You are a guild colleague."},
+            {"role": "user", "content": "Hello!"},
+        ]
+        result = llm.chat_json(messages)
+        assert result == {"reply": "from claude"}
+        assert captured["url"] == "https://api.anthropic.com/v1/messages"
+        assert captured["headers"]["x-api-key"] == "sk-ant-test"
+        assert captured["headers"]["anthropic-version"] == "2023-06-01"
+        assert captured["json"]["system"] == "You are a guild colleague."
+        assert captured["json"]["messages"] == [{"role": "user", "content": "Hello!"}]

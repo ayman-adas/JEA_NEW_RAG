@@ -26,6 +26,7 @@ from src.config import (
     LLM_FAST_MODEL,
     LLM_MAX_TOKENS,
     LLM_MODEL,
+    LLM_PROVIDER,
     LLM_TIMEOUT_SEC,
 )
 
@@ -68,7 +69,15 @@ class LLMClient:
         fast_model: str = LLM_FAST_MODEL,
         timeout: float = LLM_TIMEOUT_SEC,
         retries: int = 2,
+        provider: Optional[str] = None,
     ):
+        if provider:
+            self.provider = provider.lower()
+        elif "anthropic.com" in (base_url or "") or (LLM_PROVIDER == "anthropic" and (not base_url or "anthropic" in base_url)):
+            self.provider = "anthropic"
+        else:
+            self.provider = "openai"
+
         self.base_url = (base_url or "").rstrip("/")
         self.api_key = api_key or ""
         self.model = model
@@ -80,9 +89,74 @@ class LLMClient:
 
     @property
     def configured(self) -> bool:
+        if self.provider == "anthropic":
+            return bool(self.api_key and self.model)
         if not (self.base_url and self.model):
             return False
         return bool(self.api_key) or "api.openai.com" not in self.base_url
+
+    def _chat_anthropic(
+        self,
+        model: str,
+        messages: List[Dict[str, str]],
+        temperature: float,
+        max_tokens: int,
+    ) -> str:
+        headers = {
+            "x-api-key": self.api_key,
+            "anthropic-version": "2023-06-01",
+            "content-type": "application/json",
+        }
+        system_prompt = ""
+        claude_messages: List[Dict[str, str]] = []
+        for msg in messages:
+            role = msg.get("role", "user")
+            content = msg.get("content", "")
+            if role == "system":
+                system_prompt = f"{system_prompt}\n\n{content}".strip() if system_prompt else content
+            elif role in ("user", "assistant"):
+                if not content:
+                    continue
+                if claude_messages and claude_messages[-1]["role"] == role:
+                    claude_messages[-1]["content"] += f"\n\n{content}"
+                else:
+                    claude_messages.append({"role": role, "content": content})
+
+        if not claude_messages:
+            claude_messages = [{"role": "user", "content": "Hello"}]
+
+        payload: Dict[str, Any] = {
+            "model": model,
+            "max_tokens": max_tokens,
+            "messages": claude_messages,
+        }
+        if system_prompt:
+            payload["system"] = system_prompt
+        if model not in self._no_temperature and temperature >= 0.0:
+            payload["temperature"] = min(1.0, max(0.0, temperature))
+
+        url = f"{self.base_url}/v1/messages" if not self.base_url.endswith("/v1/messages") else self.base_url
+
+        last_error = ""
+        for attempt in range(self.retries + 1):
+            try:
+                resp = requests.post(url, headers=headers, json=payload, timeout=(10.0, self.timeout))
+            except requests.RequestException as exc:
+                last_error = f"network error: {exc}"
+            else:
+                if resp.status_code == 200:
+                    data = resp.json()
+                    content_blocks = data.get("content", [])
+                    text = "".join(b.get("text", "") for b in content_blocks if b.get("type") == "text")
+                    return _THINK_RE.sub("", text).strip()
+                body = resp.text[:400]
+                last_error = f"HTTP {resp.status_code}: {body}"
+                if resp.status_code not in _RETRYABLE:
+                    break
+            if attempt < self.retries:
+                time.sleep(1.5 * (attempt + 1))
+        logger.warning("Anthropic LLM call failed (%s): %s", model, last_error)
+        raise LLMError(last_error or "The Anthropic model call failed.")
 
     def chat(
         self,
@@ -96,6 +170,8 @@ class LLMClient:
         if not self.configured:
             raise LLMError("No language model is configured (set LLM_BASE_URL / LLM_MODEL).")
         model = self.fast_model if fast else self.model
+        if self.provider == "anthropic":
+            return self._chat_anthropic(model, messages, temperature, max_tokens)
         payload: Dict[str, Any] = {"model": model, "messages": messages, "max_tokens": max_tokens}
         if model not in self._no_temperature:
             payload["temperature"] = temperature
