@@ -132,13 +132,14 @@ class LLMClient:
         }
         if system_prompt:
             payload["system"] = system_prompt
-        if model not in self._no_temperature and temperature >= 0.0:
-            payload["temperature"] = min(1.0, max(0.0, temperature))
+        if model not in self._no_temperature and 0.0 < temperature <= 1.0:
+            payload["temperature"] = temperature
 
         url = f"{self.base_url}/v1/messages" if not self.base_url.endswith("/v1/messages") else self.base_url
 
         last_error = ""
-        for attempt in range(self.retries + 1):
+        attempt = 0
+        while attempt <= self.retries:
             try:
                 resp = requests.post(url, headers=headers, json=payload, timeout=(10.0, self.timeout))
             except requests.RequestException as exc:
@@ -151,10 +152,15 @@ class LLMClient:
                     return _THINK_RE.sub("", text).strip()
                 body = resp.text[:400]
                 last_error = f"HTTP {resp.status_code}: {body}"
+                if resp.status_code == 400 and "temperature" in body:
+                    self._no_temperature.add(model)
+                    payload.pop("temperature", None)
+                    continue
                 if resp.status_code not in _RETRYABLE:
                     break
             if attempt < self.retries:
                 time.sleep(1.5 * (attempt + 1))
+            attempt += 1
         logger.warning("Anthropic LLM call failed (%s): %s", model, last_error)
         raise LLMError(last_error or "The Anthropic model call failed.")
 

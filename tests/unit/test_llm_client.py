@@ -75,3 +75,29 @@ class TestLLMClient:
         assert captured["headers"]["anthropic-version"] == "2023-06-01"
         assert captured["json"]["system"] == "You are a guild colleague."
         assert captured["json"]["messages"] == [{"role": "user", "content": "Hello!"}]
+
+    def test_anthropic_temperature_deprecated_retry(self, monkeypatch):
+        attempts = []
+
+        def post(url, headers, json, timeout):
+            attempts.append(dict(json))
+            if len(attempts) == 1:
+                resp = MagicMock(status_code=400)
+                resp.text = '{"type":"error","error":{"type":"invalid_request_error","message":"`temperature` is deprecated for this model."}}'
+                return resp
+            resp = MagicMock(status_code=200)
+            resp.json.return_value = {
+                "id": "msg_456",
+                "type": "message",
+                "role": "assistant",
+                "content": [{"type": "text", "text": "success without temp"}],
+            }
+            return resp
+
+        monkeypatch.setattr(client_mod.requests, "post", post)
+        llm = LLMClient(provider="anthropic", api_key="sk-ant-test", model="claude-sonnet-5-5")
+        res = llm.chat([{"role": "user", "content": "hi"}], temperature=0.7)
+        assert res == "success without temp"
+        assert len(attempts) == 2
+        assert "temperature" in attempts[0]
+        assert "temperature" not in attempts[1]
