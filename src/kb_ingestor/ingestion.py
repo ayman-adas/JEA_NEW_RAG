@@ -528,7 +528,7 @@ class IngestionPipeline:
         return {"document": doc_dict, "chunks_count": len(chunks), "indexed_count": indexed}
 
     def process_file(self, file_path: Path) -> Dict[str, Any]:
-        """Ingest a ``.md`` / ``.txt`` file, or convert a ``.pdf`` with the vision model first."""
+        """Ingest a ``.md`` / ``.txt`` file, convert a ``.pdf`` with vision, or convert an Excel (.xlsx, .xls, .csv)."""
         file_path = Path(file_path).resolve()
         ext = file_path.suffix.lower()
         if ext in (".txt", ".md"):
@@ -536,9 +536,26 @@ class IngestionPipeline:
             result = self.ingest_text(file_path, raw, file_sha=self._sha256_of_file(file_path))
         elif ext == ".pdf":
             result = self._process_pdf(file_path)
+        elif ext in (".xlsx", ".xlsm", ".xls", ".csv"):
+            result = self._process_excel(file_path)
         else:
             raise ValueError(f"Unsupported file extension: {ext}")
         self.flush_memory()
+        return result
+
+    def _process_excel(self, excel_path: Path) -> Dict[str, Any]:
+        from src.kb_ingestor.excel_converter import convert_excel_to_markdown
+
+        md_path = convert_excel_to_markdown(excel_path, CONVERTED_DIR)
+        target = TEXTS_DIR / md_path.name
+        shutil.copy2(md_path, target)
+        result = self.ingest_text(
+            target,
+            target.read_text(encoding="utf-8"),
+            file_sha=self._sha256_of_file(excel_path),
+            source_type="excel",
+        )
+        result["document"]["parsed_md_path"] = str(target)
         return result
 
     def _process_pdf(self, pdf_path: Path) -> Dict[str, Any]:

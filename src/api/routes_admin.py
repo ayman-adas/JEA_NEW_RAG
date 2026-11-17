@@ -76,8 +76,11 @@ async def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File
 
     clean_filename = Path(file.filename).name
     ext = clean_filename.lower().split('.')[-1]
-    if ext not in ['pdf', 'txt', 'md']:
-        raise HTTPException(status_code=400, detail="Unsupported file format. Only PDF, TXT, MD allowed.")
+    if ext not in ['pdf', 'txt', 'md', 'xlsx', 'xlsm', 'xls', 'csv']:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported file format. Only PDF, TXT, MD, XLSX, XLS, CSV allowed.",
+        )
 
     save_dir = NEW_UPLOADS_DIR
     save_dir.mkdir(parents=True, exist_ok=True)

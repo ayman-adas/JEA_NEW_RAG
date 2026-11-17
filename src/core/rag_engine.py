@@ -51,14 +51,22 @@ def _normalize_source(s: Dict[str, Any]) -> Dict[str, Any]:
     text = s.get("snippet") or s.get("text") or s.get("parent_text") or ""
     fn = s.get("file") or s.get("file_name") or s.get("filename") or ""
     score = float(s.get("relevance") or s.get("final_score") or s.get("score") or 0.0)
+    is_excel = bool(fn.lower().endswith((".xlsx", ".xlsm", ".xls", ".csv")) or s.get("source_type") == "excel")
+    source_type = "excel" if is_excel else (s.get("source_type") or s.get("kind", "document"))
     return {
         **s,
         "id": s.get("chunk_id") or s.get("id") or "",
-        "filename": fn, "file_name": fn,
+        "filename": fn,
+        "file_name": fn,
         "title": s.get("title") or s.get("doc_title") or fn or "وثيقة نقابية",
-        "text": text, "content": text,
-        "score": score, "final_score": score,
-        "section": s.get("section", ""), "page": s.get("page", 0),
+        "text": text,
+        "content": text,
+        "score": score,
+        "final_score": score,
+        "source_type": source_type,
+        "is_table": is_excel,
+        "section": s.get("section", ""),
+        "page": s.get("page", 0),
     }
 
 
