@@ -78,10 +78,10 @@ LLM_MODEL = os.getenv("LLM_MODEL") or OPENAI_MODEL
 LLM_FAST_MODEL = os.getenv("LLM_FAST_MODEL") or LLM_MODEL
 # Vision model used to convert PDF pages to Markdown.
 VISION_MODEL = os.getenv("VISION_MODEL") or LLM_MODEL
-LLM_TIMEOUT_SEC = float(os.getenv("LLM_TIMEOUT_SEC", "90"))
+LLM_TIMEOUT_SEC = float(os.getenv("LLM_TIMEOUT_SEC", "360"))
 LLM_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "4000"))
 # A second model call reviews every answer against its sources before it is sent.
-ENABLE_ANSWER_REVIEW = _flag("ENABLE_ANSWER_REVIEW", "true")
+ENABLE_ANSWER_REVIEW = _flag("ENABLE_ANSWER_REVIEW", "false")
 
 # ─── Embeddings & cross-encoder ───
 def _resolve_model_path(env_key: str, dir_name: str, fallback_repo: str) -> str:
