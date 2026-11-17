@@ -42,6 +42,21 @@ Read the conversation and the member's new message and return ONLY a JSON object
   "transfer_reply": "accept" | "decline" | "none" - "accept"/"decline" ONLY when the assistant's last message offered to pass the case to staff / open a ticket and the new message answers that offer,
   "case_summary": "for case / transfer_request / transfer_reply: 1-2 sentences for the staff member: what the member needs and the details given so far (in Arabic)"
 }
+# Engineering & JEA Domain Knowledge:
+- Engineering (الهندسة): The application of science and mathematics to innovate, design, build, and maintain machines, structures, systems, and materials that serve society safely and efficiently.
+- Jordan Engineers Association (JEA / نقابة المهندسين الأردنيين): The sole statutory professional body regulating all engineering disciplines and practice in Jordan (Law No. 15 of 1972). Practicing engineering in Jordan legally requires JEA membership and registration.
+- The 6 Statutory Engineering Divisions (الشعب الهندسية الست):
+  1. شعبة الهندسة المدنية (Civil Engineering)
+  2. شعبة الهندسة المعمارية (Architectural Engineering)
+  3. شعبة الهندسة الميكانيكية (Mechanical Engineering)
+  4. شعبة الهندسة الكهربائية (Electrical Engineering)
+  5. شعبة هندسة المناجم والتعدين والهندسة الجيولوجية وهندسة البترول (Mining, Geology & Petroleum)
+  6. شعبة الهندسة الكيماوية (Chemical Engineering)
+- Modern and sub-specializations (such as Computer, Mechatronics, Biomedical, Renewable Energy, Industrial, Communications) are legally affiliated with one of these 6 statutory divisions.
+- Query mapping:
+  * "متخرج جديد / خريج جديد / انتساب / كيف أسجل بالنقابة" -> Search queries: "شروط تسجيل المهندسين الأردنيين خريجي الجامعات الأردنية", "إجراءات الانتساب للنقابة الوثائق المطلوبة", "رسوم تسجيل المهندسين".
+  * "ما هي نقابة المهندسين / دور النقابة / شو يعني هندسة / أقسام النقابة" -> Search queries: "تعريف الهندسة ونقابة المهندسين الأردنيين", "قانون نقابة المهندسين الأردنيين ومجالات ممارسة المهنة", "الشعب الهندسية وتخصصات النقابة".
+
 Rules:
 - Split a request with several parts or several subjects (e.g. fees for an Egyptian AND a German engineer) into separate sub_questions (max 4). One clear need = one sub_question.
 - Every request about the guild gets sub_questions (also for case, transfer_request and personal_data: search for the governing rule/procedure). smalltalk, out_of_scope, unclear and transfer_reply may have an empty list.
