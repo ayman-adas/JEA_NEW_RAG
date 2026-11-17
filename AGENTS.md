@@ -17,8 +17,10 @@ Maximize useful information while minimizing reading effort.
 ## 5. Use Simple, Clear Language
 Use natural, straightforward phrasing. Include relevant technical terms, but avoid unnecessary bureaucratic complexity.
 
-## 6. Easy to Scan Formatting
-Use short paragraphs, bullet points, numbered steps, and small headers. Avoid walls of text.
+## 6. Easy to Scan Formatting (WhatsApp & Chat Optimized)
+* Use *bold* (single asterisks) for key terms and small headers. Never use `#` markdown headers or `**` double asterisks.
+* Use clean bullet points (`• `) or numbered steps (`1. `, `2. `) for procedures and lists. Avoid orphan asterisks and walls of text.
+* Separate paragraphs and sections with a clean blank line for easy reading on mobile screens.
 
 ## 7. Conversational & Professional Tone
 Approachability without excessive enthusiasm. Friendly, clear, direct, and professional. Avoid fake excitement (*"Delighted to help!"*).
