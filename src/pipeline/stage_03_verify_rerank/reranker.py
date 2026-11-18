@@ -38,6 +38,12 @@ class CrossEncoderReranker:
             self._load()
 
     def _load(self):
+        from src.config import ENABLE_LOCAL_MODELS, ENABLE_RERANKER
+
+        if not ENABLE_LOCAL_MODELS or not ENABLE_RERANKER:
+            logger.info("Cross-encoder reranker disabled; using fast fusion order.")
+            self.model = False
+            return
         if self.model is None:
             try:
                 from FlagEmbedding import FlagReranker

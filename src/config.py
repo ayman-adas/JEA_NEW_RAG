@@ -147,6 +147,8 @@ RERANKER_DEVICE = os.getenv("RERANKER_DEVICE", "auto")
 EMBEDDER_DEVICE = os.getenv("EMBEDDER_DEVICE", "auto")
 # Enable cross-encoder reranker only when GPU is available or explicitly turned on
 ENABLE_RERANKER = _flag("ENABLE_RERANKER", "false")
+# Set to false to disable all heavy local PyTorch/CPU models (BGE-M3, cross-encoder) for ultra-fast API-first operation
+ENABLE_LOCAL_MODELS = _flag("ENABLE_LOCAL_MODELS", "false")
 FAST_MODE = _flag("FAST_MODE", "true")
 
 # ─── Retrieval ───

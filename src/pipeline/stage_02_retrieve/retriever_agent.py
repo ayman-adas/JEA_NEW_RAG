@@ -116,6 +116,10 @@ class RetrieverAgent:
                 unique.append((q, query_vecs[i] if query_vecs and i < len(query_vecs) else None))
         if not unique:
             return []
+        if not getattr(self, "embedder", None) or not getattr(self.embedder, "is_available", lambda: True)():
+            lists = [self.retrieve_hybrid(q, top_k=top_k, query_vec=None, include_inactive=include_inactive)
+                     for q, _ in unique]
+            return lists[0] if len(lists) == 1 else self.fusion.combine(lists, top_k=top_k)
         if any(v is None for _, v in unique):
             vecs = self.embed([q for q, _ in unique])
             unique = [(q, v if v is not None else vecs[i]) for i, (q, v) in enumerate(unique)]

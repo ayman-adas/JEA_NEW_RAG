@@ -377,6 +377,12 @@ class BGEM3Embedder:
         return cls._instance
 
     def _load_model(self):
+        from src.config import ENABLE_LOCAL_MODELS
+
+        if not ENABLE_LOCAL_MODELS:
+            logger.info("Local models disabled (ENABLE_LOCAL_MODELS=false); running in ultra-fast API-first mode.")
+            self.model = None
+            return
         try:
             from FlagEmbedding import BGEM3FlagModel
         except ImportError as exc:
