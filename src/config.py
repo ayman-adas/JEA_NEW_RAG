@@ -145,6 +145,9 @@ USE_FP16 = _flag("USE_FP16", "true")
 # "auto" = GPU when available, otherwise CPU.
 RERANKER_DEVICE = os.getenv("RERANKER_DEVICE", "auto")
 EMBEDDER_DEVICE = os.getenv("EMBEDDER_DEVICE", "auto")
+# Enable cross-encoder reranker only when GPU is available or explicitly turned on
+ENABLE_RERANKER = _flag("ENABLE_RERANKER", "false")
+FAST_MODE = _flag("FAST_MODE", "true")
 
 # ─── Retrieval ───
 RRF_K = int(os.getenv("RRF_K", "60"))

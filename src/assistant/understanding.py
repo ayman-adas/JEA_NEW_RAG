@@ -187,7 +187,7 @@ def understand(
     u.language = data.get("language") if data.get("language") in ("ar", "en") else lang
     u.intent = data.get("intent") if data.get("intent") in INTENTS else "question"
     u.standalone_question = str(data.get("standalone_question") or message).strip()
-    for sq in (data.get("sub_questions") or [])[:4]:
+    for sq in (data.get("sub_questions") or [])[:2]:
         if not isinstance(sq, dict) or not str(sq.get("question") or "").strip():
             continue
         queries = [str(q).strip() for q in (sq.get("search_queries") or []) if str(q).strip()][:3]
