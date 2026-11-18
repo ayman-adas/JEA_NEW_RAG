@@ -146,8 +146,9 @@ async def handle_tool_call(
             res = get_chatbot().answer_question(
                 query=question,
                 history=history,
-                top_k=5,
+                top_k=3,
                 session_id=session_id,
+                user={"channel": "voice"},
             )
             if asyncio.iscoroutine(res):
                 return asyncio.run(res)
