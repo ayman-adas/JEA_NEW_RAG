@@ -97,7 +97,10 @@ if not LLM_PROVIDER:
 if LLM_PROVIDER == "anthropic":
     LLM_API_KEY = ANTHROPIC_API_KEY or os.getenv("LLM_API_KEY", "")
     LLM_MODEL = os.getenv("LLM_MODEL") or ANTHROPIC_MODEL or "claude-sonnet-5-5"
-    LLM_FAST_MODEL = os.getenv("LLM_FAST_MODEL") or os.getenv("ANTHROPIC_FAST_MODEL") or LLM_MODEL
+    fast_env = os.getenv("LLM_FAST_MODEL") or os.getenv("ANTHROPIC_FAST_MODEL")
+    if fast_env and any(x in fast_env.lower() for x in ("qwen", "llama", "mistral")):
+        fast_env = None
+    LLM_FAST_MODEL = fast_env or ANTHROPIC_FAST_MODEL or LLM_MODEL
     LLM_BASE_URL = ANTHROPIC_BASE_URL
 elif LLM_PROVIDER == "ollama":
     raw_base = os.getenv("LLM_BASE_URL") or OLLAMA_BASE_URL
