@@ -18,6 +18,7 @@ from src.config import ENABLE_ANSWER_REVIEW, UNANSWERED_LOG_PATH
 from src.core.localization import t
 from src.normalization import normalize_arabic
 
+from . import directory
 from .composer import Composition, compose
 from .flows import FlowLibrary, get_flow_library
 from .formatter import format_assistant_reply
@@ -304,7 +305,8 @@ class AssistantEngine:
 
         mark = time.perf_counter()
         u = understand(message, history, departments=self.flows.book.routing(),
-                       catalog_overview=self._catalog_overview(), personal_tools=list(PERSONAL_DATA_TOOLS))
+                       catalog_overview=self._catalog_overview(), personal_tools=list(PERSONAL_DATA_TOOLS),
+                       directory_vocab=directory.vocabulary())
         mark = lap("understand", mark)
         u.department = self._route(u.department)
         lang = u.language or detect_language(message)
@@ -348,9 +350,19 @@ class AssistantEngine:
                 timings["total"] = round((time.perf_counter() - started) * 1000.0, 1)
                 return result
 
+        # 3. Approved providers / offices, answered from the synced directory records.
+        if u.directory:
+            found = directory.lookup(u.directory, lang)
+            if found is not None:
+                result.update(answer=format_assistant_reply(found["answer"], lang), action="answer",
+                              sources=found["sources"])
+                result["understanding"]["directory_result"] = {"count": found["count"], "scope": found["scope"]}
+                timings["total"] = round((time.perf_counter() - started) * 1000.0, 1)
+                return result
+
         cacheable = cacheable and u.from_model and u.intent == "question" and lang == cache_lang
 
-        # 3. Evidence -> grounded reply -> verification (+ one repair).
+        # 4. Evidence -> grounded reply -> verification (+ one repair).
         pack = self.evidence.gather(u, exclude_flows=exclude_flows)
         mark = lap("retrieve", mark)
         comp, verdict, rounds = self._compose_verified(
