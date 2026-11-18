@@ -43,18 +43,30 @@ class LLMError(RuntimeError):
 
 
 def parse_json_reply(text: str) -> Dict[str, Any]:
-    """Parse a JSON object from a model reply (tolerates code fences and stray prose)."""
+    """Parse a JSON object from a model reply (tolerates code fences, stray prose, and truncated JSON)."""
     cleaned = _FENCE_RE.sub("", _THINK_RE.sub("", text or "")).strip()
     try:
         value = json.loads(cleaned)
     except json.JSONDecodeError:
         start, end = cleaned.find("{"), cleaned.rfind("}")
-        if start < 0 or end <= start:
+        if start >= 0 and end > start:
+            try:
+                value = json.loads(cleaned[start:end + 1])
+            except json.JSONDecodeError:
+                value = None
+        else:
+            value = None
+
+        if value is None:
+            # Fallback: Truncated JSON containing "answer": "..."
+            ans_match = re.search(r'"answer"\s*:\s*"((?:[^"\\]|\\.)*)', cleaned)
+            if ans_match:
+                try:
+                    extracted = json.loads(f'"{ans_match.group(1)}"')
+                except Exception:
+                    extracted = ans_match.group(1)
+                return {"action": "answer", "answer": extracted, "claims": [], "transfer": None}
             raise LLMError("The model reply is not JSON.")
-        try:
-            value = json.loads(cleaned[start:end + 1])
-        except json.JSONDecodeError as exc:
-            raise LLMError(f"The model reply is not valid JSON: {exc}") from exc
     if not isinstance(value, dict):
         raise LLMError("The model reply is JSON but not an object.")
     return value
@@ -159,6 +171,10 @@ class LLMClient:
                     data = resp.json()
                     content_blocks = data.get("content", [])
                     text = "".join(b.get("text", "") for b in content_blocks if b.get("type") == "text")
+                    if data.get("stop_reason") == "max_tokens" and payload.get("max_tokens", 0) < _MAX_BUDGET:
+                        payload["max_tokens"] = min(_MAX_BUDGET, payload["max_tokens"] * 2)
+                        logger.info("Anthropic reply cut off; retrying with max_tokens=%s", payload["max_tokens"])
+                        continue
                     return _THINK_RE.sub("", text).strip()
                 body = resp.text[:400]
                 last_error = f"HTTP {resp.status_code}: {body}"

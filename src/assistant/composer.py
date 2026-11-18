@@ -152,7 +152,8 @@ def build_messages(
     if is_voice:
         system += (
             "\n\nLIVE VOICE INSTRUCTION: This reply is spoken to the caller over a live phone call. "
-            "Keep the 'answer' field to 1-3 short, clear, spoken sentences. Do NOT use markdown headings, "
+            "Return JSON: {\"action\": \"answer\", \"answer\": \"1-3 clear spoken sentences answering the question\", \"claims\": [], \"transfer\": null}. "
+            "Keep 'claims' as [] empty list. Do NOT use markdown headings, "
             "bullet points, lists, or citation brackets. Speak directly and concisely."
         )
     convo = format_history(history)
@@ -230,7 +231,7 @@ def compose(
                               member_context=member_context, feedback=feedback, previous=previous,
                               strip=strip, is_voice=is_voice)
     try:
-        max_tokens = 350 if is_voice else (1200 if FAST_MODE else 4000)
+        max_tokens = 800 if is_voice else (1500 if FAST_MODE else 4000)
         fast_mode = is_voice or FAST_MODE
         data = get_llm().chat_json(messages, fast=fast_mode, max_tokens=max_tokens)
     except LLMError as exc:
