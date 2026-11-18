@@ -159,11 +159,8 @@ class EvidenceRetriever:
                 fused = self.retriever.retrieve_multi(queries, top_k=RETRIEVAL_TOP_K,
                                                       include_inactive=u.wants_old_versions,
                                                       query_vecs=[vectors.get(q.strip()) for q in queries])
-                if ENABLE_RERANKER:
-                    ranked = self.reranker.rerank(self._rerank_query(sq.question, sq.search_queries), fused,
-                                                  top_k=RERANK_TOP_K)
-                else:
-                    ranked = fused[:RERANK_TOP_K]
+                ranked = self.reranker.rerank(self._rerank_query(sq.question, sq.search_queries), fused,
+                                              top_k=RERANK_TOP_K)
             except Exception as exc:  # noqa: BLE001
                 logger.warning("Search failed for %r: %s", sq.question, exc)
                 ranked = []

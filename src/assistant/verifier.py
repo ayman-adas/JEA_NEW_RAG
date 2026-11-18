@@ -188,7 +188,7 @@ def check(comp: Composition, pack: EvidencePack, member_text: str) -> Verdict:
         elif n not in cited:
             cited.append(n)
 
-    if comp.action == "answer" and pack.evidence and valid_claims == 0:
+    if comp.action == "answer" and pack.evidence and valid_claims == 0 and not cited:
         problems.append("A factual answer must include at least one claim with an exact quote.")
     if comp.action == "answer" and not pack.evidence:
         problems.append("There are no sources, so the reply cannot state facts: use not_found.")

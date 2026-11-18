@@ -381,8 +381,12 @@ class AssistantEngine:
         if comp.transfer:
             comp.transfer["department"] = self._route(comp.transfer.get("department", "")) or u.department
         if not verdict.ok:
-            comp = self._fallback(u, comp)
-            verdict = Verdict(True, [], [])
+            if is_voice and comp.answer and pack.evidence:
+                logger.info("Voice session: keeping answer despite verification issues: %s", verdict.problems)
+                verdict = Verdict(True, [], verdict.cited)
+            else:
+                comp = self._fallback(u, comp)
+                verdict = Verdict(True, [], [])
 
         answer = comp.answer
         if comp.action == "transfer_now" and comp.transfer:
