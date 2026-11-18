@@ -1,7 +1,9 @@
 FROM python:3.12-slim-bookworm
 
-# Install system dependencies including curl for health checks
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# Configure reliable mirrors and install system dependencies including curl for health checks
+RUN rm -f /etc/apt/sources.list.d/* && \
+    echo "deb http://deb.debian.org/debian bookworm main" > /etc/apt/sources.list && \
+    apt-get update && apt-get install -y --no-install-recommends \
     libgl1 libglib2.0-0 curl ca-certificates && rm -rf /var/lib/apt/lists/*
 
 # Environment settings
