@@ -1,11 +1,5 @@
 FROM python:3.12-slim-bookworm
 
-# Configure reliable mirrors and install system dependencies including curl for health checks
-RUN rm -f /etc/apt/sources.list.d/* && \
-    echo "deb http://deb.debian.org/debian bookworm main" > /etc/apt/sources.list && \
-    apt-get update && apt-get install -y --no-install-recommends \
-    libgl1 libglib2.0-0 curl ca-certificates && rm -rf /var/lib/apt/lists/*
-
 # Environment settings
 ENV PYTHONUNBUFFERED=1 \
     KMP_DUPLICATE_LIB_OK=TRUE \
@@ -35,7 +29,8 @@ USER appuser
 
 EXPOSE 8000
 
+# Native healthcheck using Python standard library without external apt dependencies
 HEALTHCHECK --interval=30s --timeout=5s --start-period=45s --retries=3 \
-    CMD curl -f http://localhost:8000/api/health || exit 1
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')" || exit 1
 
 CMD ["python", "main.py", "serve", "--port", "8000"]
