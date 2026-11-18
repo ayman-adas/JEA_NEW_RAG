@@ -67,11 +67,12 @@ MODERATION_WEBHOOK_URL = os.getenv("MODERATION_WEBHOOK_URL", "")
 MODERATION_WEBHOOK_TOKEN = os.getenv("MODERATION_WEBHOOK_TOKEN", "")
 MODERATION_WEBHOOK_TIMEOUT = float(os.getenv("MODERATION_WEBHOOK_TIMEOUT", "3.0"))
 
-# ─── Language model (Anthropic, Ollama, OpenAI, vLLM) ───
+# ─── Language model (Anthropic-first architecture) ───
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "").strip().lower()
 
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "").strip()
-ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-3-5-sonnet-20241022").strip()
+ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5").strip()
+ANTHROPIC_FAST_MODEL = os.getenv("ANTHROPIC_FAST_MODEL", ANTHROPIC_MODEL).strip()
 ANTHROPIC_BASE_URL = os.getenv("ANTHROPIC_BASE_URL", "https://api.anthropic.com").rstrip("/")
 
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
@@ -81,21 +82,22 @@ OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o").strip()
 OLLAMA_BASE_URL = (os.getenv("OLLAMA_BASE_URL") or "http://localhost:11434").rstrip("/")
 OLLAMA_CHAT_MODEL = os.getenv("OLLAMA_CHAT_MODEL", "qwen2.5:14b-instruct").strip()
 
-# Deduce provider if not explicitly specified
+# Default to Anthropic if key provided or unless explicitly specified otherwise
 if not LLM_PROVIDER:
     if ANTHROPIC_API_KEY and not ANTHROPIC_API_KEY.startswith("your_"):
         LLM_PROVIDER = "anthropic"
+    elif OPENAI_API_KEY and not OPENAI_API_KEY.startswith("sk-proj-your"):
+        LLM_PROVIDER = "openai"
     elif os.getenv("LLM_BASE_URL") or os.getenv("OLLAMA_BASE_URL"):
         url = os.getenv("LLM_BASE_URL", "") + os.getenv("OLLAMA_BASE_URL", "")
         LLM_PROVIDER = "ollama" if ("11434" in url or "ollama" in url) else "openai"
-    elif OPENAI_API_KEY and not OPENAI_API_KEY.startswith("sk-proj-your"):
-        LLM_PROVIDER = "openai"
     else:
-        LLM_PROVIDER = "ollama"
+        LLM_PROVIDER = "anthropic"
 
 if LLM_PROVIDER == "anthropic":
     LLM_API_KEY = ANTHROPIC_API_KEY or os.getenv("LLM_API_KEY", "")
-    LLM_MODEL = ANTHROPIC_MODEL or os.getenv("LLM_MODEL", "claude-sonnet-5-5")
+    LLM_MODEL = os.getenv("LLM_MODEL") or ANTHROPIC_MODEL or "claude-sonnet-5-5"
+    LLM_FAST_MODEL = os.getenv("LLM_FAST_MODEL") or os.getenv("ANTHROPIC_FAST_MODEL") or LLM_MODEL
     LLM_BASE_URL = ANTHROPIC_BASE_URL
 elif LLM_PROVIDER == "ollama":
     raw_base = os.getenv("LLM_BASE_URL") or OLLAMA_BASE_URL
@@ -104,14 +106,16 @@ elif LLM_PROVIDER == "ollama":
     LLM_BASE_URL = raw_base
     LLM_API_KEY = os.getenv("LLM_API_KEY") or "ollama"
     LLM_MODEL = os.getenv("LLM_MODEL") or OLLAMA_CHAT_MODEL
+    LLM_FAST_MODEL = os.getenv("LLM_FAST_MODEL") or LLM_MODEL
 else:  # openai or other openai-compatible endpoint
     LLM_BASE_URL = (os.getenv("LLM_BASE_URL") or OPENAI_BASE_URL).rstrip("/")
     LLM_API_KEY = os.getenv("LLM_API_KEY") or OPENAI_API_KEY
     LLM_MODEL = os.getenv("LLM_MODEL") or OPENAI_MODEL
+    LLM_FAST_MODEL = os.getenv("LLM_FAST_MODEL") or LLM_MODEL
 
-LLM_FAST_MODEL = os.getenv("LLM_FAST_MODEL") or LLM_MODEL
+LLM_FAST_MODEL = os.getenv("LLM_FAST_MODEL") or LLM_FAST_MODEL or LLM_MODEL
 VISION_MODEL = os.getenv("VISION_MODEL") or LLM_MODEL
-LLM_TIMEOUT_SEC = float(os.getenv("LLM_TIMEOUT_SEC", "360"))
+LLM_TIMEOUT_SEC = float(os.getenv("LLM_TIMEOUT_SEC", "60"))
 LLM_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "4000"))
 ENABLE_ANSWER_REVIEW = _flag("ENABLE_ANSWER_REVIEW", "false")
 

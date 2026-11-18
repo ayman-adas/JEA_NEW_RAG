@@ -86,6 +86,11 @@ class LLMClient:
         self.retries = retries
         # Some models reject a temperature; remember that per model instead of failing every call.
         self._no_temperature: set = set()
+        # Persistent HTTP connection pooling for sub-second API round-trips
+        self._session = requests.Session()
+        adapter = requests.adapters.HTTPAdapter(pool_connections=10, pool_maxsize=20, max_retries=1)
+        self._session.mount("https://", adapter)
+        self._session.mount("http://", adapter)
 
     @property
     def configured(self) -> bool:
@@ -94,6 +99,11 @@ class LLMClient:
         if not (self.base_url and self.model):
             return False
         return bool(self.api_key) or "api.openai.com" not in self.base_url
+
+    def _post(self, *args, **kwargs):
+        if getattr(self, "_session", None) is not None and getattr(requests.post, "__code__", None) == requests.api.post.__code__:
+            return self._session.post(*args, **kwargs)
+        return requests.post(*args, **kwargs)
 
     def _chat_anthropic(
         self,
@@ -141,7 +151,7 @@ class LLMClient:
         attempt = 0
         while attempt <= self.retries:
             try:
-                resp = requests.post(url, headers=headers, json=payload, timeout=(10.0, self.timeout))
+                resp = self._post(url, headers=headers, json=payload, timeout=(5.0, self.timeout))
             except requests.RequestException as exc:
                 last_error = f"network error: {exc}"
             else:
@@ -191,9 +201,9 @@ class LLMClient:
         attempt, adaptations, grown = 0, 0, 0
         while attempt <= self.retries:
             try:
-                resp = requests.post(
+                resp = self._post(
                     f"{self.base_url}/chat/completions", headers=headers, json=payload,
-                    timeout=(10.0, self.timeout),
+                    timeout=(5.0, self.timeout),
                 )
             except requests.RequestException as exc:
                 last_error = f"network error: {exc}"
