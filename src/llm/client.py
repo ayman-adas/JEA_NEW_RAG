@@ -166,6 +166,11 @@ class LLMClient:
                     self._no_temperature.add(model)
                     payload.pop("temperature", None)
                     continue
+                if resp.status_code == 404 and model != self.model:
+                    logger.warning("Anthropic model %s not found (404); falling back to base model %s", model, self.model)
+                    model = self.model
+                    payload["model"] = self.model
+                    continue
                 if resp.status_code not in _RETRYABLE:
                     break
             if attempt < self.retries:

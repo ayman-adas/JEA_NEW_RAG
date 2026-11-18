@@ -101,3 +101,27 @@ class TestLLMClient:
         assert len(attempts) == 2
         assert "temperature" in attempts[0]
         assert "temperature" not in attempts[1]
+
+    def test_anthropic_model_not_found_fallback(self, monkeypatch):
+        models_called = []
+
+        def post(url, headers, json, timeout):
+            models_called.append(json["model"])
+            if json["model"] == "invalid-fast-model":
+                resp = MagicMock(status_code=404)
+                resp.text = '{"type":"error","error":{"type":"not_found_error","message":"model: invalid-fast-model"}}'
+                return resp
+            resp = MagicMock(status_code=200)
+            resp.json.return_value = {
+                "id": "msg_789",
+                "type": "message",
+                "role": "assistant",
+                "content": [{"type": "text", "text": "success from base model"}],
+            }
+            return resp
+
+        monkeypatch.setattr(client_mod.requests, "post", post)
+        llm = LLMClient(provider="anthropic", api_key="sk-ant-test", model="claude-sonnet-5-5", fast_model="invalid-fast-model")
+        res = llm.chat([{"role": "user", "content": "hi"}], fast=True)
+        assert res == "success from base model"
+        assert models_called == ["invalid-fast-model", "claude-sonnet-5-5"]

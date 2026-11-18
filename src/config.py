@@ -72,7 +72,7 @@ LLM_PROVIDER = os.getenv("LLM_PROVIDER", "").strip().lower()
 
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "").strip()
 ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5").strip()
-ANTHROPIC_FAST_MODEL = os.getenv("ANTHROPIC_FAST_MODEL", "claude-3-5-haiku-20241022").strip()
+ANTHROPIC_FAST_MODEL = (os.getenv("ANTHROPIC_FAST_MODEL") or ANTHROPIC_MODEL).strip()
 ANTHROPIC_BASE_URL = os.getenv("ANTHROPIC_BASE_URL", "https://api.anthropic.com").rstrip("/")
 
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
