@@ -58,6 +58,16 @@ class TestDirectory:
         res = directory.search({"kind": "office", "specialty": "مساحة", "area": "إربد"})
         assert [r["bur_ser"] for r in res["records"]] == [7]
 
+    def test_misspelled_area_and_specialty_resolve_to_directory_names(self):
+        res = directory.search({"kind": "medical", "specialty": "نسائيه و توليد", "area": "الشمساني"})
+        assert res["request"]["area"] == "الشميساني" and res["request"]["specialty"] == "نسائية وتوليد"
+        assert [r["name"] for r in res["records"]] == ["سارة علي"]
+        assert directory.search({"kind": "medical", "specialty": "نسائية", "area": "خلدة"})["records"][0]["name"] == "رنا سمير"
+
+    def test_misspelled_name_falls_back_to_closest_spelling(self):
+        found = directory.lookup({"kind": "medical", "name": "ساره عالي"})
+        assert "د. سارة علي" in found["answer"] and "أقرب النتائج" in found["answer"]
+
     def test_count_question_counts_by_registered_place(self):
         found = directory.lookup({"kind": "medical", "specialty": "نسائية وتوليد", "area": "خلدا", "count_only": True})
         assert "*1*" in found["answer"] and "رنا" not in found["answer"]
