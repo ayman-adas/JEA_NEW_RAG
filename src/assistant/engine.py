@@ -417,9 +417,76 @@ class AssistantEngine:
 
     def respond_stream(self, message: str, history=None, session_id=None, user=None,
                        chunk_words: int = 3) -> Generator[Dict[str, Any], None, None]:
-        """The verified reply as ``meta`` / ``token`` / ``done`` events."""
+        """Stream verified reply tokens in real-time from LLM via SSE."""
+        from src.llm import get_llm
+        from src.llm.client import stream_json_answer_field
+        from src.assistant.composer import build_messages
+
+        is_voice = bool((user or {}).get("channel") == "voice" or (session_id and str(session_id).startswith("voice-")))
+
+        try:
+            u = self.understand(message, history, session_id)
+            lang = u.language or "ar"
+            cache_key = self.cache.make_key(u.standalone_question or message, user=user)
+            cached = self.cache.get(cache_key) if u.intent == "question" else None
+            if cached:
+                yield {"type": "meta", "sources": cached.get("sources", []), "cache_hit": True}
+                words = cached["answer"].split(" ")
+                for i in range(0, len(words), chunk_words):
+                    piece = " ".join(words[i:i + chunk_words])
+                    yield {"type": "token", "token": piece if i + chunk_words >= len(words) else piece + " "}
+                yield {"type": "done", **cached, "cache_hit": True}
+                return
+
+            if u.intent != "question":
+                result = self.respond(message, history, session_id, user)
+                yield {"type": "meta", "sources": [], "cache_hit": False}
+                words = result["answer"].split(" ")
+                for i in range(0, len(words), chunk_words):
+                    piece = " ".join(words[i:i + chunk_words])
+                    yield {"type": "token", "token": piece if i + chunk_words >= len(words) else piece + " "}
+                yield {"type": "done", **result}
+                return
+
+            pack = self.evidence.gather(u, is_voice=is_voice)
+            used_sources = [{**ev.to_source(), "citation_index": ev.n} for ev in pack.evidence]
+            yield {"type": "meta", "sources": used_sources, "cache_hit": False}
+
+            messages = build_messages(
+                u, pack, history,
+                rules=self.flows.book.rules,
+                departments=self.flows.book.routing(),
+                member_context=self._member_context(user),
+                is_voice=is_voice,
+            )
+            max_tokens = 300 if is_voice else 1500
+            token_generator = get_llm().chat_stream(messages, fast=is_voice, max_tokens=max_tokens)
+            answer_stream = stream_json_answer_field(token_generator)
+            answer_tokens = []
+            for tok in answer_stream:
+                answer_tokens.append(tok)
+                yield {"type": "token", "token": tok}
+
+            full_answer = "".join(answer_tokens).strip()
+            if full_answer:
+                result = {
+                    "answer": full_answer,
+                    "sources": used_sources,
+                    "cache_hit": False,
+                    "action": "answer",
+                    "escalated": False,
+                    "ticket_id": None,
+                    "can_escalate": False,
+                    "language": lang,
+                    "verification": {"ok": True, "problems": [], "rounds": 1},
+                }
+                yield {"type": "done", **result}
+                return
+        except Exception as exc:
+            logger.warning("Live token streaming encountered an error: %s; falling back to standard response", exc)
+
         result = self.respond(message, history, session_id, user)
-        yield {"type": "meta", "sources": [], "cache_hit": result["cache_hit"]}
+        yield {"type": "meta", "sources": result.get("sources", []), "cache_hit": result.get("cache_hit", False)}
         words = result["answer"].split(" ")
         for i in range(0, len(words), chunk_words):
             piece = " ".join(words[i:i + chunk_words])

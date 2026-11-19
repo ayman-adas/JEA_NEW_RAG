@@ -101,3 +101,26 @@ class TestLLMClient:
         assert len(attempts) == 2
         assert "temperature" in attempts[0]
         assert "temperature" not in attempts[1]
+
+    def test_stream_json_answer_field(self):
+        from src.llm.client import stream_json_answer_field
+
+        chunks = ['{"action": "answer", "answer": "متطلبات ', 'الانتساب هي ', 'الشهادة الجامعية.", "claims": []}']
+        extracted = list(stream_json_answer_field(iter(chunks)))
+        assert "".join(extracted) == "متطلبات الانتساب هي الشهادة الجامعية."
+
+    def test_anthropic_chat_stream(self, monkeypatch):
+        sse_lines = [
+            'data: {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}',
+            'data: {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "Hello "}}',
+            'data: {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "world!"}}',
+            'data: {"type": "message_stop"}',
+        ]
+
+        resp = MagicMock(status_code=200)
+        resp.iter_lines.return_value = sse_lines
+
+        monkeypatch.setattr(client_mod.requests, "post", lambda *a, **k: resp)
+        llm = LLMClient(provider="anthropic", api_key="sk-ant-test", model="claude-sonnet-5-5")
+        tokens = list(llm.chat_stream([{"role": "user", "content": "hi"}]))
+        assert "".join(tokens) == "Hello world!"

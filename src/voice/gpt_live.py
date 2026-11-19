@@ -8,6 +8,8 @@ calls the existing RAG chatbot.
 import asyncio
 import json
 import logging
+import re
+import threading
 import time
 from typing import Any
 
@@ -162,8 +164,61 @@ async def handle_tool_call(
             "content": "Acknowledge the caller's question immediately with 2-3 spoken words in Ammani Jordanian dialect like 'تمام، ثواني أشوفلك' or 'لحظة معي' while the answer is being retrieved.",
         })
 
-        # Keep the voice socket alive while retrieval and the answer model run.
-        result = await asyncio.to_thread(_run_rag)
+        # Real-time token streaming from RAG engine
+        loop = asyncio.get_running_loop()
+        queue = asyncio.Queue()
+
+        def _sync_stream_worker():
+            try:
+                for event in get_chatbot().engine.respond_stream(
+                    message=question,
+                    history=history,
+                    session_id=session_id,
+                    user={"channel": "voice"},
+                ):
+                    loop.call_soon_threadsafe(queue.put_nowait, event)
+            except Exception as e:
+                loop.call_soon_threadsafe(queue.put_nowait, {"type": "error", "error": str(e)})
+            finally:
+                loop.call_soon_threadsafe(queue.put_nowait, None)
+
+        threading.Thread(target=_sync_stream_worker, daemon=True).start()
+
+        result = None
+        first_sentence = ""
+        accumulated_answer = []
+
+        while True:
+            event = await queue.get()
+            if event is None:
+                break
+            evt_type = event.get("type")
+            if evt_type == "token":
+                tok = event.get("token", "")
+                if tok:
+                    try:
+                        await client_ws.send_json({"type": "token", "token": tok})
+                    except Exception:
+                        pass
+                    accumulated_answer.append(tok)
+                    # Check if first sentence is complete (terminating in . or \n or ؟ or !)
+                    if not first_sentence and len(accumulated_answer) >= 3:
+                        text_so_far = "".join(accumulated_answer)
+                        match = re.search(r'([^\.\n؟!]{10,}[\.\n؟!])', text_so_far)
+                        if match:
+                            first_sentence = match.group(1).strip()
+                            logger.info("Spoke first sentence to caller: %s", first_sentence)
+                            await _send_json(openai_ws, {
+                                "type": "session.commentary.append",
+                                "event_id": f"first_sentence_{call_id}",
+                                "delegation_id": None,
+                                "content": f"The answer is ready. Start speaking immediately: {first_sentence}",
+                            })
+            elif evt_type == "done":
+                result = event
+
+        if not result or not result.get("answer"):
+            result = await asyncio.to_thread(_run_rag)
         answer = clean_formatting(result.get("answer") or "")
         escalated = bool(result.get("is_escalated") or result.get("escalated"))
         ticket_id = result.get("ticket_id")
