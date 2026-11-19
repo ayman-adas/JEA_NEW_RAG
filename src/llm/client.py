@@ -220,7 +220,7 @@ class LLMClient:
             try:
                 resp = self._post(
                     f"{self.base_url}/chat/completions", headers=headers, json=payload,
-                    timeout=(5.0, self.timeout),
+                    timeout=(10.0, self.timeout),
                 )
             except requests.RequestException as exc:
                 last_error = f"network error: {exc}"
@@ -243,6 +243,11 @@ class LLMClient:
                     return _THINK_RE.sub("", content).strip()
                 body = resp.text[:300]
                 last_error = f"HTTP {resp.status_code}: {body}"
+                if resp.status_code == 404 and model != self.model:
+                    logger.warning("Model %s not found on server (404); falling back to base model %s", model, self.model)
+                    model = self.model
+                    payload["model"] = self.model
+                    continue
                 if adaptations < 3 and resp.status_code == 400:
                     if "temperature" in body and "temperature" in payload:
                         self._no_temperature.add(model)
