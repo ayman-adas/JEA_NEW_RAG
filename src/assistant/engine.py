@@ -373,7 +373,8 @@ class AssistantEngine:
         result["verification"] = {**verdict_dict(verdict), "rounds": rounds}
 
         if comp.error and not comp.answer:
-            result.update(answer=t("GENERATION_ERROR", lang=lang), action="error")
+            err_msg = "عفواً، ما سمعتك بوضوح، بتقدر تعيد سؤالك؟" if is_voice else t("GENERATION_ERROR", lang=lang)
+            result.update(answer=err_msg, action="error")
             timings["total"] = round((time.perf_counter() - started) * 1000.0, 1)
             return result
         if comp.transfer:

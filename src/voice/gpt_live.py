@@ -67,6 +67,13 @@ def build_session_config(
             "format": {"type": audio_format, "rate": sample_rate},
             "output": {"voice": effective_live_voice()},
         },
+        "turn_detection": {
+            "type": "server_vad",
+            "threshold": 0.65,
+            "prefix_padding_ms": 300,
+            "silence_duration_ms": 800,
+            "create_response": True,
+        },
         "delegation": {
             "type": "responses",
             "responses": {
@@ -129,6 +136,34 @@ async def handle_tool_call(
                 "type": "function_call_output",
                 "call_id": call_id,
                 "output": json.dumps({"success": False, "error": "Missing question"}),
+            },
+        })
+        await _send_json(openai_ws, {"type": "response.create", "event_id": f"continue_{call_id}"})
+        return
+
+    # Filter out conversational filler, noise, echoes or meaningless short utterances
+    cleaned_q = re.sub(r'[^\w\s]', '', question).strip()
+    ignorable = {
+        "شكرا", "شكراً", "يسلمو", "تمام", "اوكي", "أوك", "اه", "أه", "اها", "أها",
+        "نعم", "ايوه", "ايوة", "الو", "ألو", "هلو", "مرحبا", "يعطيك العافية", "سلام",
+        "مع السلامة", "باي", "يا هلا", "هلا", "طيب", "ماشي", "اوك", "مم", "همم"
+    }
+    if len(cleaned_q) < 4 or cleaned_q in ignorable:
+        logger.info("Ignoring conversational filler/echo in voice tool: %r", question)
+        tool_output = {
+            "success": True,
+            "answer": "أهلاً بك، أنا جاهز لأي استفسار يخص نقابة المهندسين.",
+            "escalated": False,
+            "ticket_id": None,
+            "sources": [],
+        }
+        await _send_json(openai_ws, {
+            "type": "response.item.create",
+            "event_id": f"tool_result_{call_id}",
+            "item": {
+                "type": "function_call_output",
+                "call_id": call_id,
+                "output": json.dumps(tool_output, ensure_ascii=False),
             },
         })
         await _send_json(openai_ws, {"type": "response.create", "event_id": f"continue_{call_id}"})
