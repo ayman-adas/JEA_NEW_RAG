@@ -67,13 +67,6 @@ def build_session_config(
             "format": {"type": audio_format, "rate": sample_rate},
             "output": {"voice": effective_live_voice()},
         },
-        "turn_detection": {
-            "type": "server_vad",
-            "threshold": 0.65,
-            "prefix_padding_ms": 300,
-            "silence_duration_ms": 800,
-            "create_response": True,
-        },
         "delegation": {
             "type": "responses",
             "responses": {
