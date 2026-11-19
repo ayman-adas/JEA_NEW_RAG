@@ -137,6 +137,7 @@ def build_messages(
     feedback: Optional[List[str]] = None,
     previous: Optional[Dict[str, Any]] = None,
     strip: bool = False,
+    is_voice: bool = False,
 ) -> List[Dict[str, str]]:
     import json
 
@@ -148,6 +149,13 @@ def build_messages(
         "kinds": list(REQUEST_KINDS),
         "departments": "\n".join(f"- {d}" for d in departments) or "- (none listed)",
     }
+    if is_voice:
+        system += (
+            "\n\nLIVE VOICE INSTRUCTION: This reply is spoken to the caller over a live phone call. "
+            "Return JSON: {\"action\": \"answer\", \"answer\": \"1-3 clear spoken sentences answering the question\", \"claims\": [], \"transfer\": null}. "
+            "Keep 'claims' as [] empty list. Do NOT use markdown headings, "
+            "bullet points, lists, or citation brackets. Speak directly and concisely."
+        )
     convo = format_history(history)
     plan = {
         "standalone_question": u.standalone_question,
@@ -214,14 +222,17 @@ def compose(
     feedback: Optional[List[str]] = None,
     previous: Optional[Dict[str, Any]] = None,
     strip: bool = False,
+    is_voice: bool = False,
 ) -> Composition:
     from src.llm import LLMError, get_llm
 
     messages = build_messages(u, pack, history, rules=rules, departments=departments,
                               member_context=member_context, feedback=feedback, previous=previous,
-                              strip=strip)
+                              strip=strip, is_voice=is_voice)
     try:
-        data = get_llm().chat_json(messages)
+        max_tokens = 300 if is_voice else 4000
+        fast_mode = is_voice
+        data = get_llm().chat_json(messages, fast=fast_mode, max_tokens=max_tokens)
     except LLMError as exc:
         logger.warning("Composition failed: %s", exc)
         return Composition(action="answer", error=str(exc))

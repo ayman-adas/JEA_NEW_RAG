@@ -146,12 +146,21 @@ async def handle_tool_call(
             res = get_chatbot().answer_question(
                 query=question,
                 history=history,
-                top_k=5,
+                top_k=3,
                 session_id=session_id,
+                user={"channel": "voice"},
             )
             if asyncio.iscoroutine(res):
                 return asyncio.run(res)
             return res
+
+        # Natural immediate spoken filler to eliminate dead silence
+        await _send_json(openai_ws, {
+            "type": "session.commentary.append",
+            "event_id": f"filler_{call_id}",
+            "delegation_id": None,
+            "content": "Acknowledge the caller's question immediately with 2-3 spoken words in Ammani Jordanian dialect like 'تمام، ثواني أشوفلك' or 'لحظة معي' while the answer is being retrieved.",
+        })
 
         # Keep the voice socket alive while retrieval and the answer model run.
         result = await asyncio.to_thread(_run_rag)

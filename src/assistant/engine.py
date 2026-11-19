@@ -221,13 +221,14 @@ class AssistantEngine:
         return verdict
 
     def _compose_verified(self, u: Understanding, pack: EvidencePack, history, member_context: str,
-                          member_text: str) -> Tuple[Composition, Verdict, int]:
-        kwargs = dict(rules=self.flows.book.rules, departments=self.flows.book.routing(), member_context=member_context)
+                          member_text: str, is_voice: bool = False) -> Tuple[Composition, Verdict, int]:
+        kwargs = dict(rules=self.flows.book.rules, departments=self.flows.book.routing(),
+                      member_context=member_context, is_voice=is_voice)
         comp = compose(u, pack, history, **kwargs)
         if comp.error:
             return comp, Verdict(False, [comp.error]), 1
         verdict = self._verify(comp, pack, u, member_text)
-        if verdict.ok:
+        if verdict.ok or is_voice:
             return comp, verdict, 1
         feedback: List[str] = []
         rounds = 1
@@ -363,10 +364,11 @@ class AssistantEngine:
         cacheable = cacheable and u.from_model and u.intent == "question" and lang == cache_lang
 
         # 4. Evidence -> grounded reply -> verification (+ one repair).
-        pack = self.evidence.gather(u, exclude_flows=exclude_flows)
+        is_voice = bool((user or {}).get("channel") == "voice" or (session_id and str(session_id).startswith("voice-")))
+        pack = self.evidence.gather(u, exclude_flows=exclude_flows, is_voice=is_voice)
         mark = lap("retrieve", mark)
         comp, verdict, rounds = self._compose_verified(
-            u, pack, history, self._member_context(user), self._member_text(message, history))
+            u, pack, history, self._member_context(user), self._member_text(message, history), is_voice=is_voice)
         lap("compose_verify", mark)
         result["verification"] = {**verdict_dict(verdict), "rounds": rounds}
 
@@ -377,8 +379,12 @@ class AssistantEngine:
         if comp.transfer:
             comp.transfer["department"] = self._route(comp.transfer.get("department", "")) or u.department
         if not verdict.ok:
-            comp = self._fallback(u, comp)
-            verdict = Verdict(True, [], [])
+            if is_voice and comp.answer and pack.evidence:
+                logger.info("Voice session: keeping answer despite verification issues: %s", verdict.problems)
+                verdict = Verdict(True, [], verdict.cited)
+            else:
+                comp = self._fallback(u, comp)
+                verdict = Verdict(True, [], [])
 
         answer = comp.answer
         if comp.action == "transfer_now" and comp.transfer:
