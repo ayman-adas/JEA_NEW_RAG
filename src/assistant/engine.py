@@ -141,6 +141,90 @@ class AssistantEngine:
             return item[1]
         return None
 
+    # ---- ticket context extraction ------------------------------------------
+    @staticmethod
+    def _clean_assistant_for_ticket(text: str, department: str) -> str:
+        """Condenses verbose assistant offer or failure responses for staff tickets."""
+        if not text:
+            return ""
+        clean = re.sub(r"\[\d+\]", "", text).strip()
+        if "لم أجد" in clean or "لا تتوفر" in clean or "تعذر" in clean:
+            lines = [line.strip() for line in clean.splitlines() if line.strip()]
+            first_line = lines[0] if lines else clean
+            if len(first_line) > 130:
+                first_line = first_line[:130].rstrip() + "..."
+            return f"{first_line} (تم اقتراح التحويل إلى {department})"
+        if "أحول" in clean or "سأحول" in clean or "هل تريد" in clean:
+            return f"تم اقتراح تحويل السؤال إلى {department}"
+        if len(clean) > 150:
+            return clean[:150].rstrip() + "..."
+        return clean
+
+    @classmethod
+    def _extract_relevant_ticket_turns(
+        cls,
+        history: Optional[List[Dict[str, Any]]],
+        current_message: Optional[str],
+        question: Optional[str],
+        department: str,
+    ) -> List[str]:
+        """Filters history to only include turns relevant to this escalated ticket."""
+        smalltalk = {
+            "مرحبا", "مرحباً", "السلام عليكم", "سلام عليكم", "صباح الخير", "مساء الخير",
+            "شكرا", "شكراً", "يعطيك العافية", "تسلم", "ألو", "الو", "hello", "hi", "hey",
+            "thanks", "thank you", "تمام شكرا", "يسلمو", "هلا", "اهلين",
+        }
+        affirmations = {
+            "نعم", "ياريت", "أجل", "تمام", "أوافق", "موافق", "yes", "sure", "ok", "اكيد", "أكيد",
+        }
+
+        clean_history = [h for h in (history or []) if isinstance(h, dict) and h.get("content")]
+
+        # Locate the turn where the question or problem was introduced
+        start_idx = 0
+        if question and clean_history:
+            q_norm = question.strip()
+            for idx in range(len(clean_history) - 1, -1, -1):
+                item = clean_history[idx]
+                if item.get("role") == "user":
+                    content = (item.get("content") or "").strip()
+                    if q_norm in content or content in q_norm:
+                        start_idx = idx
+                        break
+
+        # If exact question match was not found, take at most the last 3 turns
+        if start_idx == 0 and len(clean_history) > 3:
+            start_idx = max(0, len(clean_history) - 3)
+
+        relevant = clean_history[start_idx:]
+        formatted_turns: List[str] = []
+
+        for item in relevant:
+            role = item.get("role")
+            content = (item.get("content") or "").strip()
+            if not content:
+                continue
+
+            if role == "user":
+                if content.lower() in smalltalk:
+                    continue
+                formatted_turns.append(f"• العضو: {content}")
+            else:
+                condensed = cls._clean_assistant_for_ticket(content, department)
+                if condensed:
+                    formatted_turns.append(f"• المساعد: {condensed}")
+
+        if current_message:
+            c_strip = current_message.strip()
+            last_turn = formatted_turns[-1] if formatted_turns else ""
+            if c_strip and not last_turn.endswith(f": {c_strip}"):
+                if c_strip.lower() in affirmations:
+                    formatted_turns.append(f"• العضو: {c_strip} (تأكيد التحويل)")
+                elif c_strip.lower() not in smalltalk:
+                    formatted_turns.append(f"• العضو: {c_strip}")
+
+        return formatted_turns
+
     # ---- tickets ------------------------------------------------------------
     def _create_ticket(self, transfer: Dict[str, Any], u: Understanding, history, session_id, user,
                        ) -> Tuple[bool, Any]:
@@ -155,12 +239,12 @@ class AssistantEngine:
             if existing:
                 return True, existing.get("reference_id") or existing.get("id")
 
-        turns = [
-            f"{'العضو' if h.get('role') == 'user' else 'المساعد'}: {h.get('content', '')}"
-            for h in (history or [])[-6:] if isinstance(h, dict)
-        ]
-        if u.message:
-            turns.append(f"العضو: {u.message}")
+        turns = self._extract_relevant_ticket_turns(
+            history=history,
+            current_message=u.message,
+            question=question,
+            department=department,
+        )
         recent = "\n".join(turns)
         earlier = None
         if session_id:
@@ -175,7 +259,7 @@ class AssistantEngine:
             f"الأولوية: {transfer.get('priority', u.urgency)}\n"
             f"الملخص: {summary}\n"
             f"سؤال العضو: {question}\n"
-            + (f"\nآخر المحادثة:\n{recent}" if recent else "")
+            + (f"\nسياق المحادثة ذو الصلة:\n{recent}" if recent else "")
         )
         user = user or {}
         name = user.get("name") or "مستفيد"
