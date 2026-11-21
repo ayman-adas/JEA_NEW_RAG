@@ -206,7 +206,8 @@ class AssistantEngine:
     def _ticket_message(ok: bool, ticket_id: Any, department: str, lang: str) -> str:
         if not ok:
             return t("TICKET_FAILED", lang=lang)
-        return t("TRANSFER_CREATED", lang=lang, ticket_id=ticket_id, department=department)
+        clean_id = str(ticket_id).lstrip("#") if ticket_id is not None else ""
+        return t("TRANSFER_CREATED", lang=lang, ticket_id=clean_id, department=department)
 
     # ---- answer production ------------------------------------------------
     def _verify(self, comp: Composition, pack: EvidencePack, u: Understanding, member_text: str) -> Verdict:
@@ -319,16 +320,54 @@ class AssistantEngine:
 
         # 1. Consent to a transfer offered in the previous turn.
         if u.intent == "transfer_reply" and u.transfer_reply == "accept":
-            offer = self._take_offer(session_id) or {
-                "department": u.department, "summary": u.case_summary, "priority": u.urgency,
-                "request_kind": "استفسار", "question": u.standalone_question,
+            offer = self._take_offer(session_id)
+            if not offer and history:
+                prev_user_msgs = [
+                    h.get("content", "")
+                    for h in history
+                    if isinstance(h, dict) and h.get("role") == "user"
+                ]
+                last_real_q = prev_user_msgs[-1] if prev_user_msgs else u.standalone_question
+                offer = {
+                    "department": u.department or "الاستعلامات العامة",
+                    "summary": last_real_q or u.case_summary,
+                    "priority": u.urgency,
+                    "request_kind": "استفسار",
+                    "question": last_real_q,
+                }
+            elif not offer:
+                offer = {
+                    "department": u.department,
+                    "summary": u.case_summary,
+                    "priority": u.urgency,
+                    "request_kind": "استفسار",
+                    "question": u.standalone_question,
+                }
+
+            affirmations = {
+                "نعم", "ياريت", "أجل", "تمام", "أوافق", "موافق", "yes", "sure", "ok",
+                "العضو يوافق على التحويل", "العضو يوافق على التحويل إلى الاستعلامات العامة",
             }
             if u.case_summary:
-                offer = {**offer, "summary": u.case_summary}
+                clean_case = u.case_summary.strip()
+                prev_summary = (offer.get("summary") or "").strip()
+                is_affirmation_only = (
+                    clean_case in affirmations
+                    or any(clean_case.startswith(aff) and len(clean_case) < 40 for aff in ["العضو يوافق", "المستخدم يوافق", "الموافقة على"])
+                )
+                if not is_affirmation_only:
+                    if prev_summary and prev_summary not in clean_case:
+                        offer["summary"] = f"{prev_summary} - {clean_case}"
+                    else:
+                        offer["summary"] = clean_case
+
             ok, ticket_id = self._create_ticket(offer, u, history, session_id, user)
+            if ticket_id is not None:
+                s_id = str(ticket_id).lstrip("#")
+                ticket_id = int(s_id) if s_id.isdigit() else s_id
             department = offer.get("department") or u.department
             result.update(answer=self._ticket_message(ok, ticket_id, department, lang), action="transfer_now",
-                          transfer=offer, ticket_id=ticket_id, escalated=ok)
+                          transfer=offer, ticket_id=ticket_id, escalated=ok, ticket_created=ok)
             timings["total"] = round((time.perf_counter() - started) * 1000.0, 1)
             return result
         if u.transfer_reply == "decline":

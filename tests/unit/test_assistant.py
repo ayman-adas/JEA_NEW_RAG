@@ -256,6 +256,26 @@ class TestEngine:
         assert tickets[0]["department"] == "قسم القبول والتسجيل"
         assert tickets[0]["summary"] == "ثانوية إدارة معلوماتية"
 
+    def test_affirmative_reply_preserves_original_inquiry_and_no_double_hash(self, monkeypatch):
+        offer = Composition(action="offer_transfer", answer="هل تريد أن أحول سؤالك إلى الاستعلامات العامة؟",
+                            transfer={"department": "الاستعلامات العامة", "summary": "كم عدد الموظفين عندكم بالنقابة",
+                                      "priority": "normal", "request_kind": "استفسار"})
+        eng, _, tickets, _ = _engine(monkeypatch, _u(), [offer])
+        first = eng.respond("كم عدد الموظفين عندكم بالنقابة", session_id="s_emp")
+        assert first["action"] == "offer_transfer" and not tickets
+
+        # User replies with colloquial affirmation "ياريت"
+        monkeypatch.setattr(engine_mod, "understand", lambda *a, **k: _u(
+            message="ياريت", intent="transfer_reply", transfer_reply="accept",
+            case_summary="العضو يوافق على التحويل إلى الاستعلامات العامة"))
+        second = eng.respond("ياريت", session_id="s_emp")
+        assert second["action"] == "transfer_now" and second["escalated"]
+        # Summary must NOT be overwritten by "العضو يوافق على التحويل"
+        assert tickets[0]["summary"] == "كم عدد الموظفين عندكم بالنقابة"
+        # Must have clean single hash #501, not ##501
+        assert "#501" in second["answer"]
+        assert "##501" not in second["answer"]
+
     def test_details_given_for_an_offer_reach_the_ticket(self, monkeypatch):
         offer = Composition(action="offer_transfer", answer="سأحوّلها للدائرة المالية. ما تاريخ العمليتين؟",
                             transfer={"department": "قسم القبول والتسجيل", "summary": "خصم مزدوج",

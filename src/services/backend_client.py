@@ -135,6 +135,9 @@ class BackendTicketingClient:
                     or ticket_data.get("ticket_id")
                     or ref_id
                 )
+                if remote_id is not None:
+                    s_id = str(remote_id).lstrip("#")
+                    remote_id = int(s_id) if s_id.isdigit() else s_id
                 logger.info("Successfully created remote ticket: %s", remote_id)
                 return {
                     "success": True,
