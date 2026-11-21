@@ -256,6 +256,70 @@ class TestEngine:
         assert tickets[0]["department"] == "قسم القبول والتسجيل"
         assert tickets[0]["summary"] == "ثانوية إدارة معلوماتية"
 
+    def test_affirmative_reply_preserves_original_inquiry_and_no_double_hash(self, monkeypatch):
+        offer = Composition(action="offer_transfer", answer="هل تريد أن أحول سؤالك إلى الاستعلامات العامة؟",
+                            transfer={"department": "الاستعلامات العامة", "summary": "كم عدد الموظفين عندكم بالنقابة",
+                                      "priority": "normal", "request_kind": "استفسار"})
+        eng, _, tickets, _ = _engine(monkeypatch, _u(), [offer])
+        first = eng.respond("كم عدد الموظفين عندكم بالنقابة", session_id="s_emp")
+        assert first["action"] == "offer_transfer" and not tickets
+
+        # User replies with colloquial affirmation "ياريت"
+        monkeypatch.setattr(engine_mod, "understand", lambda *a, **k: _u(
+            message="ياريت", intent="transfer_reply", transfer_reply="accept",
+            case_summary="العضو يوافق على التحويل إلى الاستعلامات العامة"))
+        second = eng.respond("ياريت", session_id="s_emp")
+        assert second["action"] == "transfer_now" and second["escalated"]
+        # Summary must NOT be overwritten by "العضو يوافق على التحويل"
+        assert tickets[0]["summary"] == "كم عدد الموظفين عندكم بالنقابة"
+        # Must have clean single hash #501, not ##501
+        assert "#501" in second["answer"]
+        assert "##501" not in second["answer"]
+
+    def test_ticket_stores_only_relevant_context(self, monkeypatch):
+        from src.services import backend_client
+        from src.cache_db import ticket_registry as registry_mod
+
+        sent = []
+
+        class FakeClient:
+            def create_internal_ticket(self, **kw):
+                sent.append(kw)
+                return {"success": True, "ticket_id": "1080"}
+
+        monkeypatch.setattr(backend_client, "BackendTicketingClient", FakeClient)
+        monkeypatch.setattr(registry_mod.ticket_registry, "find_open", lambda *a: None)
+
+        eng = engine_mod.AssistantEngine(evidence=MagicMock(), flows=MagicMock(), cache=MagicMock())
+        history = [
+            {"role": "user", "content": "مرحبا"},
+            {"role": "assistant", "content": "أهلاً بك. كيف أقدر أساعدك؟"},
+            {"role": "user", "content": "متى يفتح المركز الصحي؟"},
+            {"role": "assistant", "content": "يفتح المركز الصحي في الشميساني من 8 صباحاً حتى 3 عصراً."},
+            {"role": "user", "content": "كم عدد الموظفين عندكم بالنقابة"},
+            {"role": "assistant", "content": "لم أجد في مصادر النقابة عدد الموظفين العاملين فيها... هل تريد أن أحول سؤالك إلى الاستعلامات العامة؟"},
+        ]
+        transfer = {
+            "department": "الاستعلامات العامة",
+            "summary": "كم عدد الموظفين عندكم بالنقابة",
+            "question": "كم عدد الموظفين عندكم بالنقابة",
+            "priority": "normal",
+            "request_kind": "استفسار",
+        }
+        u = _u(message="ياريت، ورقمي 0791234567")
+        ok, t_id = eng._create_ticket(transfer, u, history, session_id="s_rel", user={"name": "مهندس"})
+        assert ok and t_id == "1080"
+        ticket_content = sent[0]["content"]
+
+        # Irrelevant past smalltalk and previous questions must NOT be in the ticket
+        assert "مرحبا" not in ticket_content
+        assert "متى يفتح المركز الصحي" not in ticket_content
+        assert "الشميساني من 8 صباحاً" not in ticket_content
+
+        # Relevant question and member confirmation with details MUST be present
+        assert "كم عدد الموظفين عندكم بالنقابة" in ticket_content
+        assert "0791234567" in ticket_content
+
     def test_details_given_for_an_offer_reach_the_ticket(self, monkeypatch):
         offer = Composition(action="offer_transfer", answer="سأحوّلها للدائرة المالية. ما تاريخ العمليتين؟",
                             transfer={"department": "قسم القبول والتسجيل", "summary": "خصم مزدوج",

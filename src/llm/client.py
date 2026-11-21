@@ -16,7 +16,7 @@ import logging
 import re
 import threading
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Generator, List, Optional
 
 import requests
 
@@ -43,21 +43,74 @@ class LLMError(RuntimeError):
 
 
 def parse_json_reply(text: str) -> Dict[str, Any]:
-    """Parse a JSON object from a model reply (tolerates code fences and stray prose)."""
+    """Parse a JSON object from a model reply (tolerates code fences, stray prose, and truncated JSON)."""
     cleaned = _FENCE_RE.sub("", _THINK_RE.sub("", text or "")).strip()
     try:
         value = json.loads(cleaned)
     except json.JSONDecodeError:
         start, end = cleaned.find("{"), cleaned.rfind("}")
-        if start < 0 or end <= start:
+        if start >= 0 and end > start:
+            try:
+                value = json.loads(cleaned[start:end + 1])
+            except json.JSONDecodeError:
+                value = None
+        else:
+            value = None
+
+        if value is None:
+            # Fallback: Truncated JSON containing "answer": "..."
+            ans_match = re.search(r'"answer"\s*:\s*"((?:[^"\\]|\\.)*)', cleaned)
+            if ans_match:
+                try:
+                    extracted = json.loads(f'"{ans_match.group(1)}"')
+                except Exception:
+                    extracted = ans_match.group(1)
+                return {"action": "answer", "answer": extracted, "claims": [], "transfer": None}
             raise LLMError("The model reply is not JSON.")
-        try:
-            value = json.loads(cleaned[start:end + 1])
-        except json.JSONDecodeError as exc:
-            raise LLMError(f"The model reply is not valid JSON: {exc}") from exc
     if not isinstance(value, dict):
         raise LLMError("The model reply is JSON but not an object.")
     return value
+
+
+def stream_json_answer_field(token_stream: Generator[str, None, None]) -> Generator[str, None, None]:
+    """Yield answer text tokens from a streamed JSON response {"action": "...", "answer": "..."} as they arrive."""
+    buffer = ""
+    in_answer = False
+    escape = False
+    for chunk in token_stream:
+        if not in_answer:
+            buffer += chunk
+            match = re.search(r'"answer"\s*:\s*"', buffer)
+            if match:
+                in_answer = True
+                after = buffer[match.end():]
+                for char in after:
+                    if escape:
+                        yield char
+                        escape = False
+                    elif char == '\\':
+                        escape = True
+                    elif char == '"':
+                        in_answer = False
+                        break
+                    else:
+                        yield char
+            elif len(buffer) > 60 and not buffer.lstrip().startswith("{"):
+                in_answer = True
+                yield buffer
+                buffer = ""
+        else:
+            for char in chunk:
+                if escape:
+                    yield char
+                    escape = False
+                elif char == '\\':
+                    escape = True
+                elif char == '"':
+                    in_answer = False
+                    break
+                else:
+                    yield char
 
 
 class LLMClient:
@@ -86,6 +139,11 @@ class LLMClient:
         self.retries = retries
         # Some models reject a temperature; remember that per model instead of failing every call.
         self._no_temperature: set = set()
+        # Persistent HTTP connection pooling for sub-second API round-trips
+        self._session = requests.Session()
+        adapter = requests.adapters.HTTPAdapter(pool_connections=10, pool_maxsize=20, max_retries=1)
+        self._session.mount("https://", adapter)
+        self._session.mount("http://", adapter)
 
     @property
     def configured(self) -> bool:
@@ -94,6 +152,11 @@ class LLMClient:
         if not (self.base_url and self.model):
             return False
         return bool(self.api_key) or "api.openai.com" not in self.base_url
+
+    def _post(self, *args, **kwargs):
+        if getattr(self, "_session", None) is not None and getattr(requests.post, "__code__", None) == requests.api.post.__code__:
+            return self._session.post(*args, **kwargs)
+        return requests.post(*args, **kwargs)
 
     def _chat_anthropic(
         self,
@@ -132,15 +195,16 @@ class LLMClient:
         }
         if system_prompt:
             payload["system"] = system_prompt
-        if model not in self._no_temperature and temperature >= 0.0:
-            payload["temperature"] = min(1.0, max(0.0, temperature))
+        if model not in self._no_temperature and 0.0 < temperature <= 1.0:
+            payload["temperature"] = temperature
 
         url = f"{self.base_url}/v1/messages" if not self.base_url.endswith("/v1/messages") else self.base_url
 
         last_error = ""
-        for attempt in range(self.retries + 1):
+        attempt = 0
+        while attempt <= self.retries:
             try:
-                resp = requests.post(url, headers=headers, json=payload, timeout=(10.0, self.timeout))
+                resp = self._post(url, headers=headers, json=payload, timeout=(5.0, self.timeout))
             except requests.RequestException as exc:
                 last_error = f"network error: {exc}"
             else:
@@ -151,10 +215,20 @@ class LLMClient:
                     return _THINK_RE.sub("", text).strip()
                 body = resp.text[:400]
                 last_error = f"HTTP {resp.status_code}: {body}"
+                if resp.status_code == 400 and "temperature" in body:
+                    self._no_temperature.add(model)
+                    payload.pop("temperature", None)
+                    continue
+                if resp.status_code == 404 and model != self.model:
+                    logger.warning("Anthropic model %s not found (404); falling back to base model %s", model, self.model)
+                    model = self.model
+                    payload["model"] = self.model
+                    continue
                 if resp.status_code not in _RETRYABLE:
                     break
             if attempt < self.retries:
                 time.sleep(1.5 * (attempt + 1))
+            attempt += 1
         logger.warning("Anthropic LLM call failed (%s): %s", model, last_error)
         raise LLMError(last_error or "The Anthropic model call failed.")
 
@@ -185,7 +259,7 @@ class LLMClient:
         attempt, adaptations, grown = 0, 0, 0
         while attempt <= self.retries:
             try:
-                resp = requests.post(
+                resp = self._post(
                     f"{self.base_url}/chat/completions", headers=headers, json=payload,
                     timeout=(10.0, self.timeout),
                 )
@@ -210,6 +284,11 @@ class LLMClient:
                     return _THINK_RE.sub("", content).strip()
                 body = resp.text[:300]
                 last_error = f"HTTP {resp.status_code}: {body}"
+                if resp.status_code == 404 and model != self.model:
+                    logger.warning("Model %s not found on server (404); falling back to base model %s", model, self.model)
+                    model = self.model
+                    payload["model"] = self.model
+                    continue
                 if adaptations < 3 and resp.status_code == 400:
                     if "temperature" in body and "temperature" in payload:
                         self._no_temperature.add(model)
@@ -239,6 +318,152 @@ class LLMClient:
                 {"role": "user", "content": "Your reply was not a valid JSON object. Reply again with only the JSON object."},
             ]
             return parse_json_reply(self.chat(retry, json_mode=True, **kwargs))
+
+    def _chat_anthropic_stream(
+        self,
+        model: str,
+        messages: List[Dict[str, str]],
+        temperature: float,
+        max_tokens: int,
+    ) -> Generator[str, None, None]:
+        headers = {
+            "x-api-key": self.api_key,
+            "anthropic-version": "2023-06-01",
+            "content-type": "application/json",
+        }
+        system_prompt = ""
+        claude_messages: List[Dict[str, str]] = []
+        for msg in messages:
+            role = msg.get("role", "user")
+            content = msg.get("content", "")
+            if role == "system":
+                system_prompt = f"{system_prompt}\n\n{content}".strip() if system_prompt else content
+            elif role in ("user", "assistant"):
+                if not content:
+                    continue
+                if claude_messages and claude_messages[-1]["role"] == role:
+                    claude_messages[-1]["content"] += f"\n\n{content}"
+                else:
+                    claude_messages.append({"role": role, "content": content})
+
+        if not claude_messages:
+            claude_messages = [{"role": "user", "content": "Hello"}]
+
+        payload: Dict[str, Any] = {
+            "model": model,
+            "max_tokens": max_tokens,
+            "messages": claude_messages,
+            "stream": True,
+        }
+        if system_prompt:
+            payload["system"] = system_prompt
+        if model not in self._no_temperature and 0.0 < temperature <= 1.0:
+            payload["temperature"] = temperature
+
+        url = f"{self.base_url}/v1/messages" if not self.base_url.endswith("/v1/messages") else self.base_url
+
+        try:
+            resp = self._post(url, headers=headers, json=payload, timeout=(10.0, self.timeout), stream=True)
+        except requests.RequestException as exc:
+            raise LLMError(f"network error: {exc}") from exc
+
+        if resp.status_code != 200:
+            body = resp.text[:400]
+            if resp.status_code == 404 and model != self.model:
+                logger.warning("Anthropic model %s not found (404); falling back to base model %s for stream", model, self.model)
+                yield from self._chat_anthropic_stream(self.model, messages, temperature, max_tokens)
+                return
+            raise LLMError(f"HTTP {resp.status_code}: {body}")
+
+        for raw_line in resp.iter_lines(decode_unicode=True):
+            if not raw_line:
+                continue
+            line = raw_line if isinstance(raw_line, str) else raw_line.decode("utf-8")
+            if line.startswith("data: "):
+                data_str = line[6:].strip()
+                if not data_str or data_str == "[DONE]":
+                    break
+                try:
+                    event = json.loads(data_str)
+                except Exception:
+                    continue
+                evt_type = event.get("type")
+                if evt_type == "content_block_delta":
+                    delta = event.get("delta", {})
+                    if delta.get("type") == "text_delta":
+                        text = delta.get("text", "")
+                        if text:
+                            yield text
+                elif evt_type == "message_stop":
+                    break
+
+    def _chat_openai_stream(
+        self,
+        model: str,
+        messages: List[Dict[str, str]],
+        temperature: float,
+        max_tokens: int,
+    ) -> Generator[str, None, None]:
+        payload: Dict[str, Any] = {
+            "model": model,
+            "messages": messages,
+            "max_tokens": max_tokens,
+            "stream": True,
+        }
+        if model not in self._no_temperature and 0.0 < temperature <= 1.0:
+            payload["temperature"] = temperature
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+
+        url = f"{self.base_url}/chat/completions"
+        try:
+            resp = self._post(url, headers=headers, json=payload, timeout=(10.0, self.timeout), stream=True)
+        except requests.RequestException as exc:
+            raise LLMError(f"network error: {exc}") from exc
+
+        if resp.status_code != 200:
+            body = resp.text[:400]
+            if resp.status_code == 404 and model != self.model:
+                logger.warning("Model %s not found (404); falling back to base model %s for stream", model, self.model)
+                yield from self._chat_openai_stream(self.model, messages, temperature, max_tokens)
+                return
+            raise LLMError(f"HTTP {resp.status_code}: {body}")
+
+        for raw_line in resp.iter_lines(decode_unicode=True):
+            if not raw_line:
+                continue
+            line = raw_line if isinstance(raw_line, str) else raw_line.decode("utf-8")
+            if line.startswith("data: "):
+                data_str = line[6:].strip()
+                if data_str == "[DONE]":
+                    break
+                try:
+                    event = json.loads(data_str)
+                    choices = event.get("choices", [])
+                    if choices:
+                        delta = choices[0].get("delta", {})
+                        content = delta.get("content", "")
+                        if content:
+                            yield content
+                except Exception:
+                    continue
+
+    def chat_stream(
+        self,
+        messages: List[Dict[str, str]],
+        *,
+        fast: bool = False,
+        temperature: float = 0.0,
+        max_tokens: int = LLM_MAX_TOKENS,
+    ) -> Generator[str, None, None]:
+        if not self.configured:
+            raise LLMError("No language model is configured (set LLM_BASE_URL / LLM_MODEL).")
+        model = self.fast_model if fast else self.model
+        if self.provider == "anthropic":
+            yield from self._chat_anthropic_stream(model, messages, temperature, max_tokens)
+        else:
+            yield from self._chat_openai_stream(model, messages, temperature, max_tokens)
 
 
 _shared: Optional[LLMClient] = None

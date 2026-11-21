@@ -147,31 +147,37 @@ class EvidenceRetriever:
             return {}
         return {t: v for t, v in zip(unique, vecs) if v is not None}
 
-    def search_official(self, u: Understanding, vectors: Optional[Dict[str, Any]] = None) -> List[List[Dict[str, Any]]]:
+    def search_official(self, u: Understanding, vectors: Optional[Dict[str, Any]] = None,
+                        is_voice: bool = False) -> List[List[Dict[str, Any]]]:
         """Ranked passages per sub-question."""
         vectors = vectors or {}
         per_sub: List[List[Dict[str, Any]]] = []
+        top_k = 3 if is_voice else RERANK_TOP_K
         for sq in u.sub_questions:
             queries = [sq.question] + sq.search_queries
             try:
                 fused = self.retriever.retrieve_multi(queries, top_k=RETRIEVAL_TOP_K,
                                                       include_inactive=u.wants_old_versions,
                                                       query_vecs=[vectors.get(q.strip()) for q in queries])
-                ranked = self.reranker.rerank(self._rerank_query(sq.question, sq.search_queries), fused,
-                                              top_k=RERANK_TOP_K)
+                if is_voice:
+                    # Voice fast path: bypass cross-encoder transformer forward pass for sub-second response
+                    ranked = fused[:top_k]
+                else:
+                    ranked = self.reranker.rerank(self._rerank_query(sq.question, sq.search_queries), fused,
+                                                  top_k=top_k)
             except Exception as exc:  # noqa: BLE001
                 logger.warning("Search failed for %r: %s", sq.question, exc)
                 ranked = []
             per_sub.append(ranked)
         return per_sub
 
-    def gather(self, u: Understanding, exclude_flows: Tuple[str, ...] = ()) -> EvidencePack:
+    def gather(self, u: Understanding, exclude_flows: Tuple[str, ...] = (), is_voice: bool = False) -> EvidencePack:
         pack = EvidencePack()
         flow_queries = [u.standalone_question] + [sq.question for sq in u.sub_questions]
         vectors: Dict[str, Any] = {}
         if u.needs_search:
             vectors = self._embed_all(u.all_queries() + flow_queries)
-        per_sub = self.search_official(u, vectors) if u.needs_search else []
+        per_sub = self.search_official(u, vectors, is_voice=is_voice) if u.needs_search else []
         catalog = getattr(self.retriever, "catalog", None) if per_sub else None
 
         # Published website answers take precedence over documents, so their room is kept first.

@@ -52,7 +52,8 @@ def build_backend_prompt() -> str:
 Your only job is to call the answer_guild_question tool.
 
 RULES:
-- Call answer_guild_question for every factual question about the guild, its laws, fees, membership, registration, retirement, insurance, offices, complaints, or services.
+- Call answer_guild_question ONLY for real factual questions about the guild, its laws, fees, membership, registration, retirement, insurance, offices, complaints, or services.
+- NEVER call the tool for silence, background noise, echoes, or short conversational acknowledgments (like "اه", "نعم", "تمام", "شكرا", "اوكي", "الو").
 - Rewrite follow-up questions into one standalone question that includes the needed context from earlier turns.
 - Keep the question in the caller's language (Arabic or English).
 - Do not answer from your own knowledge. The tool return is the only verified answer.

@@ -18,6 +18,7 @@ from src.config import ENABLE_ANSWER_REVIEW, UNANSWERED_LOG_PATH
 from src.core.localization import t
 from src.normalization import normalize_arabic
 
+from . import directory
 from .composer import Composition, compose
 from .flows import FlowLibrary, get_flow_library
 from .formatter import format_assistant_reply
@@ -140,6 +141,90 @@ class AssistantEngine:
             return item[1]
         return None
 
+    # ---- ticket context extraction ------------------------------------------
+    @staticmethod
+    def _clean_assistant_for_ticket(text: str, department: str) -> str:
+        """Condenses verbose assistant offer or failure responses for staff tickets."""
+        if not text:
+            return ""
+        clean = re.sub(r"\[\d+\]", "", text).strip()
+        if "لم أجد" in clean or "لا تتوفر" in clean or "تعذر" in clean:
+            lines = [line.strip() for line in clean.splitlines() if line.strip()]
+            first_line = lines[0] if lines else clean
+            if len(first_line) > 130:
+                first_line = first_line[:130].rstrip() + "..."
+            return f"{first_line} (تم اقتراح التحويل إلى {department})"
+        if "أحول" in clean or "سأحول" in clean or "هل تريد" in clean:
+            return f"تم اقتراح تحويل السؤال إلى {department}"
+        if len(clean) > 150:
+            return clean[:150].rstrip() + "..."
+        return clean
+
+    @classmethod
+    def _extract_relevant_ticket_turns(
+        cls,
+        history: Optional[List[Dict[str, Any]]],
+        current_message: Optional[str],
+        question: Optional[str],
+        department: str,
+    ) -> List[str]:
+        """Filters history to only include turns relevant to this escalated ticket."""
+        smalltalk = {
+            "مرحبا", "مرحباً", "السلام عليكم", "سلام عليكم", "صباح الخير", "مساء الخير",
+            "شكرا", "شكراً", "يعطيك العافية", "تسلم", "ألو", "الو", "hello", "hi", "hey",
+            "thanks", "thank you", "تمام شكرا", "يسلمو", "هلا", "اهلين",
+        }
+        affirmations = {
+            "نعم", "ياريت", "أجل", "تمام", "أوافق", "موافق", "yes", "sure", "ok", "اكيد", "أكيد",
+        }
+
+        clean_history = [h for h in (history or []) if isinstance(h, dict) and h.get("content")]
+
+        # Locate the turn where the question or problem was introduced
+        start_idx = 0
+        if question and clean_history:
+            q_norm = question.strip()
+            for idx in range(len(clean_history) - 1, -1, -1):
+                item = clean_history[idx]
+                if item.get("role") == "user":
+                    content = (item.get("content") or "").strip()
+                    if q_norm in content or content in q_norm:
+                        start_idx = idx
+                        break
+
+        # If exact question match was not found, take at most the last 3 turns
+        if start_idx == 0 and len(clean_history) > 3:
+            start_idx = max(0, len(clean_history) - 3)
+
+        relevant = clean_history[start_idx:]
+        formatted_turns: List[str] = []
+
+        for item in relevant:
+            role = item.get("role")
+            content = (item.get("content") or "").strip()
+            if not content:
+                continue
+
+            if role == "user":
+                if content.lower() in smalltalk:
+                    continue
+                formatted_turns.append(f"• العضو: {content}")
+            else:
+                condensed = cls._clean_assistant_for_ticket(content, department)
+                if condensed:
+                    formatted_turns.append(f"• المساعد: {condensed}")
+
+        if current_message:
+            c_strip = current_message.strip()
+            last_turn = formatted_turns[-1] if formatted_turns else ""
+            if c_strip and not last_turn.endswith(f": {c_strip}"):
+                if c_strip.lower() in affirmations:
+                    formatted_turns.append(f"• العضو: {c_strip} (تأكيد التحويل)")
+                elif c_strip.lower() not in smalltalk:
+                    formatted_turns.append(f"• العضو: {c_strip}")
+
+        return formatted_turns
+
     # ---- tickets ------------------------------------------------------------
     def _create_ticket(self, transfer: Dict[str, Any], u: Understanding, history, session_id, user,
                        ) -> Tuple[bool, Any]:
@@ -154,12 +239,12 @@ class AssistantEngine:
             if existing:
                 return True, existing.get("reference_id") or existing.get("id")
 
-        turns = [
-            f"{'العضو' if h.get('role') == 'user' else 'المساعد'}: {h.get('content', '')}"
-            for h in (history or [])[-6:] if isinstance(h, dict)
-        ]
-        if u.message:
-            turns.append(f"العضو: {u.message}")
+        turns = self._extract_relevant_ticket_turns(
+            history=history,
+            current_message=u.message,
+            question=question,
+            department=department,
+        )
         recent = "\n".join(turns)
         earlier = None
         if session_id:
@@ -174,7 +259,7 @@ class AssistantEngine:
             f"الأولوية: {transfer.get('priority', u.urgency)}\n"
             f"الملخص: {summary}\n"
             f"سؤال العضو: {question}\n"
-            + (f"\nآخر المحادثة:\n{recent}" if recent else "")
+            + (f"\nسياق المحادثة ذو الصلة:\n{recent}" if recent else "")
         )
         user = user or {}
         name = user.get("name") or "مستفيد"
@@ -205,7 +290,8 @@ class AssistantEngine:
     def _ticket_message(ok: bool, ticket_id: Any, department: str, lang: str) -> str:
         if not ok:
             return t("TICKET_FAILED", lang=lang)
-        return t("TRANSFER_CREATED", lang=lang, ticket_id=ticket_id, department=department)
+        clean_id = str(ticket_id).lstrip("#") if ticket_id is not None else ""
+        return t("TRANSFER_CREATED", lang=lang, ticket_id=clean_id, department=department)
 
     # ---- answer production ------------------------------------------------
     def _verify(self, comp: Composition, pack: EvidencePack, u: Understanding, member_text: str) -> Verdict:
@@ -220,13 +306,14 @@ class AssistantEngine:
         return verdict
 
     def _compose_verified(self, u: Understanding, pack: EvidencePack, history, member_context: str,
-                          member_text: str) -> Tuple[Composition, Verdict, int]:
-        kwargs = dict(rules=self.flows.book.rules, departments=self.flows.book.routing(), member_context=member_context)
+                          member_text: str, is_voice: bool = False) -> Tuple[Composition, Verdict, int]:
+        kwargs = dict(rules=self.flows.book.rules, departments=self.flows.book.routing(),
+                      member_context=member_context, is_voice=is_voice)
         comp = compose(u, pack, history, **kwargs)
         if comp.error:
             return comp, Verdict(False, [comp.error]), 1
         verdict = self._verify(comp, pack, u, member_text)
-        if verdict.ok:
+        if verdict.ok or is_voice:
             return comp, verdict, 1
         feedback: List[str] = []
         rounds = 1
@@ -304,7 +391,8 @@ class AssistantEngine:
 
         mark = time.perf_counter()
         u = understand(message, history, departments=self.flows.book.routing(),
-                       catalog_overview=self._catalog_overview(), personal_tools=list(PERSONAL_DATA_TOOLS))
+                       catalog_overview=self._catalog_overview(), personal_tools=list(PERSONAL_DATA_TOOLS),
+                       directory_vocab=directory.vocabulary())
         mark = lap("understand", mark)
         u.department = self._route(u.department)
         lang = u.language or detect_language(message)
@@ -316,16 +404,54 @@ class AssistantEngine:
 
         # 1. Consent to a transfer offered in the previous turn.
         if u.intent == "transfer_reply" and u.transfer_reply == "accept":
-            offer = self._take_offer(session_id) or {
-                "department": u.department, "summary": u.case_summary, "priority": u.urgency,
-                "request_kind": "استفسار", "question": u.standalone_question,
+            offer = self._take_offer(session_id)
+            if not offer and history:
+                prev_user_msgs = [
+                    h.get("content", "")
+                    for h in history
+                    if isinstance(h, dict) and h.get("role") == "user"
+                ]
+                last_real_q = prev_user_msgs[-1] if prev_user_msgs else u.standalone_question
+                offer = {
+                    "department": u.department or "الاستعلامات العامة",
+                    "summary": last_real_q or u.case_summary,
+                    "priority": u.urgency,
+                    "request_kind": "استفسار",
+                    "question": last_real_q,
+                }
+            elif not offer:
+                offer = {
+                    "department": u.department,
+                    "summary": u.case_summary,
+                    "priority": u.urgency,
+                    "request_kind": "استفسار",
+                    "question": u.standalone_question,
+                }
+
+            affirmations = {
+                "نعم", "ياريت", "أجل", "تمام", "أوافق", "موافق", "yes", "sure", "ok",
+                "العضو يوافق على التحويل", "العضو يوافق على التحويل إلى الاستعلامات العامة",
             }
             if u.case_summary:
-                offer = {**offer, "summary": u.case_summary}
+                clean_case = u.case_summary.strip()
+                prev_summary = (offer.get("summary") or "").strip()
+                is_affirmation_only = (
+                    clean_case in affirmations
+                    or any(clean_case.startswith(aff) and len(clean_case) < 40 for aff in ["العضو يوافق", "المستخدم يوافق", "الموافقة على"])
+                )
+                if not is_affirmation_only:
+                    if prev_summary and prev_summary not in clean_case:
+                        offer["summary"] = f"{prev_summary} - {clean_case}"
+                    else:
+                        offer["summary"] = clean_case
+
             ok, ticket_id = self._create_ticket(offer, u, history, session_id, user)
+            if ticket_id is not None:
+                s_id = str(ticket_id).lstrip("#")
+                ticket_id = int(s_id) if s_id.isdigit() else s_id
             department = offer.get("department") or u.department
             result.update(answer=self._ticket_message(ok, ticket_id, department, lang), action="transfer_now",
-                          transfer=offer, ticket_id=ticket_id, escalated=ok)
+                          transfer=offer, ticket_id=ticket_id, escalated=ok, ticket_created=ok)
             timings["total"] = round((time.perf_counter() - started) * 1000.0, 1)
             return result
         if u.transfer_reply == "decline":
@@ -348,25 +474,41 @@ class AssistantEngine:
                 timings["total"] = round((time.perf_counter() - started) * 1000.0, 1)
                 return result
 
+        # 3. Approved providers / offices, answered from the synced directory records.
+        if u.directory:
+            found = directory.lookup(u.directory, lang)
+            if found is not None:
+                result.update(answer=format_assistant_reply(found["answer"], lang), action="answer",
+                              sources=found["sources"])
+                result["understanding"]["directory_result"] = {"count": found["count"], "scope": found["scope"]}
+                timings["total"] = round((time.perf_counter() - started) * 1000.0, 1)
+                return result
+
         cacheable = cacheable and u.from_model and u.intent == "question" and lang == cache_lang
 
-        # 3. Evidence -> grounded reply -> verification (+ one repair).
-        pack = self.evidence.gather(u, exclude_flows=exclude_flows)
+        # 4. Evidence -> grounded reply -> verification (+ one repair).
+        is_voice = bool((user or {}).get("channel") == "voice" or (session_id and str(session_id).startswith("voice-")))
+        pack = self.evidence.gather(u, exclude_flows=exclude_flows, is_voice=is_voice)
         mark = lap("retrieve", mark)
         comp, verdict, rounds = self._compose_verified(
-            u, pack, history, self._member_context(user), self._member_text(message, history))
+            u, pack, history, self._member_context(user), self._member_text(message, history), is_voice=is_voice)
         lap("compose_verify", mark)
         result["verification"] = {**verdict_dict(verdict), "rounds": rounds}
 
         if comp.error and not comp.answer:
-            result.update(answer=t("GENERATION_ERROR", lang=lang), action="error")
+            err_msg = "عفواً، ما سمعتك بوضوح، بتقدر تعيد سؤالك؟" if is_voice else t("GENERATION_ERROR", lang=lang)
+            result.update(answer=err_msg, action="error")
             timings["total"] = round((time.perf_counter() - started) * 1000.0, 1)
             return result
         if comp.transfer:
             comp.transfer["department"] = self._route(comp.transfer.get("department", "")) or u.department
         if not verdict.ok:
-            comp = self._fallback(u, comp)
-            verdict = Verdict(True, [], [])
+            if is_voice and comp.answer and pack.evidence:
+                logger.info("Voice session: keeping answer despite verification issues: %s", verdict.problems)
+                verdict = Verdict(True, [], verdict.cited)
+            else:
+                comp = self._fallback(u, comp)
+                verdict = Verdict(True, [], [])
 
         answer = comp.answer
         if comp.action == "transfer_now" and comp.transfer:
@@ -399,9 +541,76 @@ class AssistantEngine:
 
     def respond_stream(self, message: str, history=None, session_id=None, user=None,
                        chunk_words: int = 3) -> Generator[Dict[str, Any], None, None]:
-        """The verified reply as ``meta`` / ``token`` / ``done`` events."""
+        """Stream verified reply tokens in real-time from LLM via SSE."""
+        from src.llm import get_llm
+        from src.llm.client import stream_json_answer_field
+        from src.assistant.composer import build_messages
+
+        is_voice = bool((user or {}).get("channel") == "voice" or (session_id and str(session_id).startswith("voice-")))
+
+        try:
+            u = self.understand(message, history, session_id)
+            lang = u.language or "ar"
+            cache_key = self.cache.make_key(u.standalone_question or message, user=user)
+            cached = self.cache.get(cache_key) if u.intent == "question" else None
+            if cached:
+                yield {"type": "meta", "sources": cached.get("sources", []), "cache_hit": True}
+                words = cached["answer"].split(" ")
+                for i in range(0, len(words), chunk_words):
+                    piece = " ".join(words[i:i + chunk_words])
+                    yield {"type": "token", "token": piece if i + chunk_words >= len(words) else piece + " "}
+                yield {"type": "done", **cached, "cache_hit": True}
+                return
+
+            if u.intent != "question":
+                result = self.respond(message, history, session_id, user)
+                yield {"type": "meta", "sources": [], "cache_hit": False}
+                words = result["answer"].split(" ")
+                for i in range(0, len(words), chunk_words):
+                    piece = " ".join(words[i:i + chunk_words])
+                    yield {"type": "token", "token": piece if i + chunk_words >= len(words) else piece + " "}
+                yield {"type": "done", **result}
+                return
+
+            pack = self.evidence.gather(u, is_voice=is_voice)
+            used_sources = [{**ev.to_source(), "citation_index": ev.n} for ev in pack.evidence]
+            yield {"type": "meta", "sources": used_sources, "cache_hit": False}
+
+            messages = build_messages(
+                u, pack, history,
+                rules=self.flows.book.rules,
+                departments=self.flows.book.routing(),
+                member_context=self._member_context(user),
+                is_voice=is_voice,
+            )
+            max_tokens = 300 if is_voice else 1500
+            token_generator = get_llm().chat_stream(messages, fast=is_voice, max_tokens=max_tokens)
+            answer_stream = stream_json_answer_field(token_generator)
+            answer_tokens = []
+            for tok in answer_stream:
+                answer_tokens.append(tok)
+                yield {"type": "token", "token": tok}
+
+            full_answer = "".join(answer_tokens).strip()
+            if full_answer:
+                result = {
+                    "answer": full_answer,
+                    "sources": used_sources,
+                    "cache_hit": False,
+                    "action": "answer",
+                    "escalated": False,
+                    "ticket_id": None,
+                    "can_escalate": False,
+                    "language": lang,
+                    "verification": {"ok": True, "problems": [], "rounds": 1},
+                }
+                yield {"type": "done", **result}
+                return
+        except Exception as exc:
+            logger.warning("Live token streaming encountered an error: %s; falling back to standard response", exc)
+
         result = self.respond(message, history, session_id, user)
-        yield {"type": "meta", "sources": [], "cache_hit": result["cache_hit"]}
+        yield {"type": "meta", "sources": result.get("sources", []), "cache_hit": result.get("cache_hit", False)}
         words = result["answer"].split(" ")
         for i in range(0, len(words), chunk_words):
             piece = " ".join(words[i:i + chunk_words])

@@ -57,7 +57,9 @@ class CrossEncoderReranker:
         if c.get("bm25_score") is not None:
             raw = float(c["bm25_score"])
             return raw / (raw + 10.0)
-        return 0.0
+        if c.get("rrf_score") is not None:
+            return min(1.0, float(c["rrf_score"]) * 35.0)
+        return 0.6
 
     def score(self, query: str, candidates: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """Return copies of ``candidates`` with ``relevance`` set, best first."""
@@ -99,7 +101,10 @@ class CrossEncoderReranker:
     DIVERSITY_MIN_SCORE = 0.5
 
     def rerank(self, query: str, candidates: List[Dict[str, Any]], top_k: int = 6) -> List[Dict[str, Any]]:
-        kept = [c for c in self.score(query, candidates) if c["relevance"] >= self.min_score]
+        scored = self.score(query, candidates)
+        kept = [c for c in scored if c["relevance"] >= self.min_score]
+        if not kept and scored:
+            kept = scored[:top_k]
         head = kept[: max(0, top_k - self.DIVERSITY_SLOTS)]
         docs = {c.get("source_id") for c in head}
         rest = kept[len(head):]

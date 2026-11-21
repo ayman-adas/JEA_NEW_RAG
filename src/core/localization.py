@@ -203,6 +203,8 @@ def t(key: str, lang: str = "ar", **kwargs: Any) -> str:
     catalog = MESSAGES.get(key, {})
     template = catalog.get(lang_code) or catalog.get("ar") or key
     if kwargs:
+        if "ticket_id" in kwargs and kwargs["ticket_id"] is not None:
+            kwargs["ticket_id"] = str(kwargs["ticket_id"]).lstrip("#")
         try:
             return template.format(**kwargs)
         except Exception:

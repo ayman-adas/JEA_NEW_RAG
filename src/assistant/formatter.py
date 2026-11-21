@@ -83,6 +83,9 @@ def format_assistant_reply(text: str, lang: str = "ar") -> str:
     # 7. Normalize consecutive line breaks (max 2 consecutive newlines)
     formatted = _MULTI_NEWLINE_RE.sub("\n\n", formatted)
 
-    # 8. Strip trailing spaces per line and overall
+    # 8. Normalize redundant hash symbols before ticket numbers (e.g. '##1070' -> '#1070')
+    formatted = re.sub(r"#{2,}(\d+)", r"#\1", formatted)
+
+    # 9. Strip trailing spaces per line and overall
     lines = [line.rstrip() for line in formatted.splitlines()]
     return "\n".join(lines).strip()

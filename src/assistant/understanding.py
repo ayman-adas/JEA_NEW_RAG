@@ -36,6 +36,7 @@ Read the conversation and the member's new message and return ONLY a JSON object
     {"question": "one information need, self-contained", "search_queries": ["2-3 short Modern Standard ARABIC search queries using the vocabulary of official guild documents (e.g. 'رسوم الانتساب للمهندسين العرب', 'شروط تسجيل المهندسين الأجانب الوثائق المطلوبة')"]}
   ],
   "personal_data": one of %(tools)s or "" - only when the member asks you to SHOW them, now, their own records and one of these tools returns exactly those records (balance, dues, card, pension statement, experience, profile). Use "" (and intent "question") when they ask WHERE or HOW to see or get something ("وين بشوف شريحتي؟"), ask for a document or certificate to be issued (tax statement, clearance, salary certificate), or ask about records no tool covers,
+  "directory": null, or - ONLY when the main request is to FIND / LIST approved providers or offices (names, places, phone numbers), or to check whether a named doctor, hospital, pharmacy, lab or engineering office is in the approved list - {"kind": "medical" or "office", "provider_type": one of DIRECTORY provider types or "", "specialty": for medical one of DIRECTORY specialties, for offices the engineering specialty in plain Arabic (e.g. "مساحة", "كهرباء"), or "", "classification": for offices one of DIRECTORY office classifications or "", "area": the place the member names (area, street or city), always written in Arabic script since the directory is Arabic (e.g. "Shmeisani" -> "الشميساني"), or "", "name": the doctor / facility / office name or number the member gives, in Arabic script and without titles like "د." / "Dr.", or "", "count_only": true when the member asks HOW MANY ("كم عدد ...") rather than for the list}. Map everyday words to the listed names (e.g. "نسائية" -> "نسائية وتوليد", "دكتور أنف وأذن" -> "انف / أذن / حنجرة", "صيدلية" -> "صيدليات", "دكتور أسنان" -> "طبيب اسنان"). A follow-up like "وفي خلدا؟" keeps the specialty of the previous directory request; never carry over an unrelated earlier request. Use null for questions about coverage, rules, prices or procedures,
   "department": the guild department that handles this request, chosen from the routing list below, or "",
   "urgency": one of %(urgency)s ("immediate" when someone needs care or a decision right now: a patient in hospital / an operation or treatment happening now, an emergency; "high" for late pension payments, double deductions, deaths, other time-sensitive money problems; otherwise "normal"/"medium"),
   "wants_old_versions": true only if the member explicitly asks about an old edition, a previous year, a draft or a proposal,
@@ -61,6 +62,8 @@ Rules:
 - Split a request with several parts or several subjects (e.g. fees for an Egyptian AND a German engineer) into separate sub_questions (max 4). One clear need = one sub_question.
 - Every request about the guild gets sub_questions (also for case, transfer_request and personal_data: search for the governing rule/procedure). smalltalk, out_of_scope, unclear and transfer_reply may have an empty list.
 - Search queries are ALWAYS in Arabic, even for an English message; never invent facts or numbers in them.
+- Jordanian dialect: "بدي أرخّص X" / "أطلّع رخصة X" means obtaining a licence / permit for X (not "cheapest"). English words written in Arabic letters keep their English meaning (فاير = fire -> الحريق، الإطفاء، الوقاية من الحريق، السلامة العامة؛ فايبر = fibre internet). Write the search queries with the formal Arabic terms.
+- A message that only states a fact about the member (e.g. "أنا خلصت الدبلوم سنة 2026") is a request only when the conversation gives one it answers (then resolve it into that request). Without such a request use intent "unclear", with one sub_question about what a member in that situation can do with the guild.
 - intent "transfer_reply" only when the message just answers the transfer offer ("yes", "ok go ahead", "no thanks"). If it also asks something new, use the intent of the new request and still set transfer_reply.
 - Giving the details the assistant asked for in order to send the case (date, numbers, amount, hospital, phone ...) is "accept": intent "transfer_reply", and put those details in case_summary. "decline" only when the member clearly refuses to be transferred ("لا شكراً", "ما بدي"); a "no" that answers a factual question in the same message (e.g. "لا، ولا إشعار" to "did you get a notification?") is not a decline.
 - "department": pick the department whose listed cases (after "الحالات:") match the KIND of case most closely (the kind of case decides, not only the topic or fund it mentions), and copy only its name (the text before " — ") exactly; use "" when none fits.
@@ -69,6 +72,7 @@ Rules:
 Today's date: %(today)s
 Guild departments (routing list):
 %(departments)s
+%(directory)s
 %(catalog)s"""
 
 
@@ -91,6 +95,7 @@ class Understanding:
     wants_old_versions: bool = False
     transfer_reply: str = "none"
     case_summary: str = ""
+    directory: Optional[Dict[str, str]] = None
     from_model: bool = True
 
     @property
@@ -111,7 +116,7 @@ class Understanding:
             "sub_questions": [{"question": s.question, "search_queries": s.search_queries} for s in self.sub_questions],
             "personal_data": self.personal_data, "department": self.department, "urgency": self.urgency,
             "wants_old_versions": self.wants_old_versions, "transfer_reply": self.transfer_reply,
-            "case_summary": self.case_summary, "from_model": self.from_model,
+            "case_summary": self.case_summary, "directory": self.directory, "from_model": self.from_model,
         }
 
 
@@ -149,6 +154,7 @@ def understand(
     departments: Optional[List[str]] = None,
     catalog_overview: str = "",
     personal_tools: Optional[List[str]] = None,
+    directory_vocab: Optional[Dict[str, List[str]]] = None,
 ) -> Understanding:
     from src.llm import LLMError, get_llm
 
@@ -165,6 +171,8 @@ def understand(
         "today": _dt.date.today().isoformat(),
         "departments": "\n".join(f"- {d}" for d in (departments or [])) or "- (none listed)",
         "catalog": f"Documents in the knowledge base (title: topics):\n{catalog_overview}" if catalog_overview else "",
+        "directory": "\n".join(f"DIRECTORY {k.replace('_', ' ')}: {' | '.join(v)}"
+                               for k, v in (directory_vocab or {}).items() if v),
     }
     convo = format_history(history)
     user = (f"Conversation so far:\n{convo}\n\n" if convo else "") + f"New member message:\n{message}"
@@ -192,6 +200,11 @@ def understand(
     u.wants_old_versions = bool(data.get("wants_old_versions"))
     u.transfer_reply = data.get("transfer_reply") if data.get("transfer_reply") in ("accept", "decline") else "none"
     u.case_summary = str(data.get("case_summary") or "").strip()
+    d = data.get("directory")
+    if directory_vocab and isinstance(d, dict) and d.get("kind") in ("medical", "office"):
+        fields = ("provider_type", "specialty", "classification", "area", "name")
+        u.directory = {"kind": d["kind"], **{f: str(d.get(f) or "").strip() for f in fields},
+                       "count_only": bool(d.get("count_only"))}
     if u.intent == "transfer_reply" and u.transfer_reply == "none":
         u.intent = "question"
     if u.intent == "personal_data" and not u.personal_data:

@@ -75,3 +75,52 @@ class TestLLMClient:
         assert captured["headers"]["anthropic-version"] == "2023-06-01"
         assert captured["json"]["system"] == "You are a guild colleague."
         assert captured["json"]["messages"] == [{"role": "user", "content": "Hello!"}]
+
+    def test_anthropic_temperature_deprecated_retry(self, monkeypatch):
+        attempts = []
+
+        def post(url, headers, json, timeout):
+            attempts.append(dict(json))
+            if len(attempts) == 1:
+                resp = MagicMock(status_code=400)
+                resp.text = '{"type":"error","error":{"type":"invalid_request_error","message":"`temperature` is deprecated for this model."}}'
+                return resp
+            resp = MagicMock(status_code=200)
+            resp.json.return_value = {
+                "id": "msg_456",
+                "type": "message",
+                "role": "assistant",
+                "content": [{"type": "text", "text": "success without temp"}],
+            }
+            return resp
+
+        monkeypatch.setattr(client_mod.requests, "post", post)
+        llm = LLMClient(provider="anthropic", api_key="sk-ant-test", model="claude-sonnet-5-5")
+        res = llm.chat([{"role": "user", "content": "hi"}], temperature=0.7)
+        assert res == "success without temp"
+        assert len(attempts) == 2
+        assert "temperature" in attempts[0]
+        assert "temperature" not in attempts[1]
+
+    def test_stream_json_answer_field(self):
+        from src.llm.client import stream_json_answer_field
+
+        chunks = ['{"action": "answer", "answer": "متطلبات ', 'الانتساب هي ', 'الشهادة الجامعية.", "claims": []}']
+        extracted = list(stream_json_answer_field(iter(chunks)))
+        assert "".join(extracted) == "متطلبات الانتساب هي الشهادة الجامعية."
+
+    def test_anthropic_chat_stream(self, monkeypatch):
+        sse_lines = [
+            'data: {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}',
+            'data: {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "Hello "}}',
+            'data: {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "world!"}}',
+            'data: {"type": "message_stop"}',
+        ]
+
+        resp = MagicMock(status_code=200)
+        resp.iter_lines.return_value = sse_lines
+
+        monkeypatch.setattr(client_mod.requests, "post", lambda *a, **k: resp)
+        llm = LLMClient(provider="anthropic", api_key="sk-ant-test", model="claude-sonnet-5-5")
+        tokens = list(llm.chat_stream([{"role": "user", "content": "hi"}]))
+        assert "".join(tokens) == "Hello world!"

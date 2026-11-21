@@ -71,7 +71,8 @@ MODERATION_WEBHOOK_TIMEOUT = float(os.getenv("MODERATION_WEBHOOK_TIMEOUT", "3.0"
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "").strip().lower()
 
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "").strip()
-ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-3-5-sonnet-20241022").strip()
+ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5").strip()
+ANTHROPIC_FAST_MODEL = (os.getenv("ANTHROPIC_FAST_MODEL") or ANTHROPIC_MODEL).strip()
 ANTHROPIC_BASE_URL = os.getenv("ANTHROPIC_BASE_URL", "https://api.anthropic.com").rstrip("/")
 
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
@@ -95,7 +96,11 @@ if not LLM_PROVIDER:
 
 if LLM_PROVIDER == "anthropic":
     LLM_API_KEY = ANTHROPIC_API_KEY or os.getenv("LLM_API_KEY", "")
-    LLM_MODEL = ANTHROPIC_MODEL or os.getenv("LLM_MODEL", "claude-sonnet-5-5")
+    LLM_MODEL = os.getenv("LLM_MODEL") or ANTHROPIC_MODEL or "claude-sonnet-5-5"
+    fast_env = os.getenv("LLM_FAST_MODEL") or os.getenv("ANTHROPIC_FAST_MODEL")
+    if fast_env and any(x in fast_env.lower() for x in ("qwen", "llama", "mistral")):
+        fast_env = None
+    LLM_FAST_MODEL = fast_env or ANTHROPIC_FAST_MODEL or LLM_MODEL
     LLM_BASE_URL = ANTHROPIC_BASE_URL
 elif LLM_PROVIDER == "ollama":
     raw_base = os.getenv("LLM_BASE_URL") or OLLAMA_BASE_URL
