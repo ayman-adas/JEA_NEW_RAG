@@ -7,7 +7,7 @@ aligned with JEA Backend (nestjs-i18n).
 """
 
 import re
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 # Supported language codes
 SUPPORTED_LANGUAGES = ("ar", "en")
@@ -202,8 +202,11 @@ def resolve_language(
     if text and isinstance(text, str) and text.strip():
         clean = text.strip().lower()
         # If text is an action payload or button reply, look to history or default to Arabic
-        if clean in SYSTEM_BUTTON_PAYLOADS or clean.startswith(
-            ("confirm_escalation_", "ticket_confirm_", "escalate_", "kb_action_")
+        short_acknowledgments = {"ok", "yes", "no", "sure", "cancel", "decline", "thanks", "thx"}
+        if (
+            clean in SYSTEM_BUTTON_PAYLOADS
+            or clean in short_acknowledgments
+            or clean.startswith(("confirm_escalation_", "ticket_confirm_", "escalate_", "kb_action_"))
         ):
             if history:
                 for h in reversed(history):

@@ -17,7 +17,7 @@ logger = logging.getLogger("assistant.retrieval")
 
 _ARABIC = re.compile(r"[\u0600-\u06FF]")
 # A parent passage longer than this is replaced by its child chunk in the prompt.
-_MAX_PASSAGE_CHARS = 3200
+_MAX_PASSAGE_CHARS = 4800
 # Context kept for published website answers (they take precedence over documents).
 _WEBSITE_CHARS = 6000
 
