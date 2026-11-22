@@ -519,6 +519,10 @@ class AssistantEngine:
         elif comp.transfer and comp.action in ("offer_transfer", "not_found"):
             self._remember_offer(session_id, {**comp.transfer, "question": u.standalone_question})
             result["can_escalate"] = True
+            result["quick_replies"] = [
+                {"id": "CONFIRM_ESCALATION_YES", "title": "نعم، حوّل طلبي"},
+                {"id": "CONFIRM_ESCALATION_NO", "title": "لا، شكراً"},
+            ]
         if comp.action in ("not_found", "offer_transfer") and not pack.evidence:
             self._log_unanswered(u, comp.action)
 

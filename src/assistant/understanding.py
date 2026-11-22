@@ -159,6 +159,38 @@ def understand(
     from src.llm import LLMError, get_llm
 
     lang = detect_language(message, None)
+
+    # Fast deterministic short-circuit for WhatsApp interactive buttons / payloads
+    clean_msg = (message or "").strip().lower()
+    affirmative_payloads = {
+        "confirm_escalation_yes", "ticket_confirm_yes", "escalate_yes",
+        "نعم، حوّل طلبي", "نعم، أريد التحويل", "نعم حول طلبي", "نعم أريد التحويل",
+    }
+    decline_payloads = {
+        "confirm_escalation_no", "ticket_confirm_no", "escalate_no",
+        "لا، شكراً", "لا شكرا", "إلغاء", "الغاء",
+    }
+    if clean_msg in affirmative_payloads:
+        return Understanding(
+            message=message,
+            language=lang,
+            intent="transfer_reply",
+            transfer_reply="accept",
+            standalone_question=message,
+            case_summary="",
+            from_model=False,
+        )
+    if clean_msg in decline_payloads:
+        return Understanding(
+            message=message,
+            language=lang,
+            intent="transfer_reply",
+            transfer_reply="decline",
+            standalone_question=message,
+            case_summary="",
+            from_model=False,
+        )
+
     llm = get_llm()
     if not llm.configured:
         return _fallback(message, lang)

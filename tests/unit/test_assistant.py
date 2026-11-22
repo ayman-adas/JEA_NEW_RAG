@@ -320,6 +320,33 @@ class TestEngine:
         assert "كم عدد الموظفين عندكم بالنقابة" in ticket_content
         assert "0791234567" in ticket_content
 
+    def test_interactive_quick_reply_payloads(self, monkeypatch):
+        from src.assistant.understanding import understand
+
+        # Deterministic button payloads
+        u_yes = understand("CONFIRM_ESCALATION_YES")
+        assert u_yes.intent == "transfer_reply" and u_yes.transfer_reply == "accept"
+
+        u_no = understand("CONFIRM_ESCALATION_NO")
+        assert u_no.intent == "transfer_reply" and u_no.transfer_reply == "decline"
+
+        u_ar = understand("نعم، حوّل طلبي")
+        assert u_ar.intent == "transfer_reply" and u_ar.transfer_reply == "accept"
+
+        offer = Composition(action="offer_transfer", answer="هل تريد تحويل طلبك؟",
+                            transfer={"department": "الاستعلامات العامة", "summary": "استفسار"})
+        eng, _, tickets, _ = _engine(monkeypatch, _u(), [offer])
+        first = eng.respond("سؤال غير مجاب عنه", session_id="s_btn")
+        assert first["action"] == "offer_transfer"
+        assert first["quick_replies"] is not None
+        assert any(b["id"] == "CONFIRM_ESCALATION_YES" for b in first["quick_replies"])
+
+        monkeypatch.setattr(engine_mod, "understand", lambda *a, **k: u_yes)
+        second = eng.respond("CONFIRM_ESCALATION_YES", session_id="s_btn")
+        assert second["action"] == "transfer_now"
+        assert second["escalated"]
+        assert second["ticket_id"] == 501
+
     def test_details_given_for_an_offer_reach_the_ticket(self, monkeypatch):
         offer = Composition(action="offer_transfer", answer="سأحوّلها للدائرة المالية. ما تاريخ العمليتين؟",
                             transfer={"department": "قسم القبول والتسجيل", "summary": "خصم مزدوج",
