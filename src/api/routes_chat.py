@@ -167,6 +167,15 @@ def chat_with_kb(
     user_dict: Optional[Dict[str, Any]] = None
     if req and req.user:
         user_dict = req.user.model_dump(exclude_none=True)
+    if user_dict is None:
+        user_dict = {}
+
+    # Extract phone from query or session if missing in user payload
+    if not user_dict.get("phone") and not user_dict.get("mobile"):
+        from src.normalization import extract_phone_number
+        ph = extract_phone_number(q) or extract_phone_number(session_id)
+        if ph:
+            user_dict["phone"] = ph
 
     bot = get_chatbot()
     response = bot.answer_question(
@@ -247,6 +256,15 @@ def chat_with_kb_stream(
     user_dict: Optional[Dict[str, Any]] = None
     if req and req.user:
         user_dict = req.user.model_dump(exclude_none=True)
+    if user_dict is None:
+        user_dict = {}
+
+    # Extract phone from query or session if missing in user payload
+    if not user_dict.get("phone") and not user_dict.get("mobile"):
+        from src.normalization import extract_phone_number
+        ph = extract_phone_number(q) or extract_phone_number(session_id)
+        if ph:
+            user_dict["phone"] = ph
 
     bot = get_chatbot()
 

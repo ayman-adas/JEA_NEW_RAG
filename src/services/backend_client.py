@@ -82,6 +82,14 @@ class BackendTicketingClient:
         }
 
         clean_priority = priority if priority in ("LOW", "MEDIUM", "HIGH", "CRITICAL") else "MEDIUM"
+        if not user_phone:
+            from src.normalization import extract_phone_number
+            user_phone = (
+                extract_phone_number(content)
+                or extract_phone_number(query)
+                or extract_phone_number(session_id)
+            )
+
         phone_to_send = str(user_phone).strip() if user_phone else "962700000000"
         name_to_send = str(user_name).strip() if user_name else "مستخدم المساعد الذكي"
 

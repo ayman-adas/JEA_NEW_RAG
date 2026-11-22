@@ -319,6 +319,8 @@ class TestEngine:
         # Relevant question and member confirmation with details MUST be present
         assert "كم عدد الموظفين عندكم بالنقابة" in ticket_content
         assert "0791234567" in ticket_content
+        assert sent[0]["user_phone"] == "0791234567"
+        assert "قيمة افتراضية" not in ticket_content
 
     def test_interactive_quick_reply_payloads(self, monkeypatch):
         from src.assistant.understanding import understand

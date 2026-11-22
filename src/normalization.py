@@ -131,3 +131,37 @@ def light_stem(token: str) -> str:
 def stem_tokens(text: str) -> list:
     """Tokenize then light-stem; the token stream used by the BM25 index."""
     return [light_stem(t) for t in tokenize(text)]
+
+
+_JORDAN_PHONE_RE = re.compile(
+    r"(?:(?:\+|00)?962[\s.-]?|0)?(7[789][\s.-]?\d[\s.-]?\d{3}[\s.-]?\d{3})\b"
+)
+
+
+def extract_phone_number(text: Optional[str]) -> Optional[str]:
+    """Extracts a valid 10-digit Jordanian mobile number (07xxxxxxxx) from text or metadata."""
+    if not text:
+        return None
+    # 1. Convert Arabic-Indic and extended Arabic-Indic digits to ASCII
+    cleaned = str(text).translate(_ARABIC_INDIC).translate(_EXTENDED_ARABIC_INDIC)
+
+    # 2. Match standard Jordanian mobile number patterns
+    m = _JORDAN_PHONE_RE.search(cleaned)
+    if m:
+        raw_digits = re.sub(r"\D", "", m.group(1))
+        if len(raw_digits) == 9 and raw_digits.startswith(("77", "78", "79")):
+            return f"0{raw_digits}"
+        if len(raw_digits) == 10 and raw_digits.startswith(("077", "078", "079")):
+            return raw_digits
+
+    # 3. Fallback: check stripped digits from structured fields (session_id, phone payloads)
+    digits_only = re.sub(r"\D", "", cleaned)
+    if len(digits_only) == 10 and digits_only.startswith(("077", "078", "079")):
+        return digits_only
+    if len(digits_only) == 12 and digits_only.startswith("9627"):
+        return f"0{digits_only[3:]}"
+    if len(digits_only) == 9 and digits_only.startswith(("77", "78", "79")):
+        return f"0{digits_only}"
+
+    return None
+

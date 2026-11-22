@@ -69,3 +69,33 @@ class TestBM25WithStemming:
         ])
         hits = idx.search("منفعة الحج", top_k=2)
         assert hits[0][0]["chunk_id"] == "a1"
+
+
+@pytest.mark.unit
+class TestExtractPhoneNumber:
+    def test_extract_phone_numbers(self):
+        from src.normalization import extract_phone_number
+
+        # Standard 10-digit Jordanian mobile numbers
+        assert extract_phone_number("رقمي 0785115632") == "0785115632"
+        assert extract_phone_number("0785115632") == "0785115632"
+        assert extract_phone_number("يرجى التواصل على 0791234567") == "0791234567"
+        assert extract_phone_number("0778889999") == "0778889999"
+
+        # Arabic-Indic numerals
+        assert extract_phone_number("رقمي ٠٧٨٥١١٥٦٣٢") == "0785115632"
+
+        # International and with separators
+        assert extract_phone_number("+962785115632") == "0785115632"
+        assert extract_phone_number("00962785115632") == "0785115632"
+        assert extract_phone_number("962785115632") == "0785115632"
+        assert extract_phone_number("078-511-5632") == "0785115632"
+        assert extract_phone_number("07 8511 5632") == "0785115632"
+
+        # WhatsApp session ID
+        assert extract_phone_number("session_962785115632@c.us") == "0785115632"
+
+        # Non-phones or empty
+        assert extract_phone_number("") is None
+        assert extract_phone_number(None) is None
+        assert extract_phone_number("12345") is None

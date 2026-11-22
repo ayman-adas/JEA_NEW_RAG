@@ -263,12 +263,34 @@ class AssistantEngine:
         )
         user = user or {}
         name = user.get("name") or "مستفيد"
+
+        # Resolve contact phone number from user context, message, history, session, or transfer summary
+        from src.normalization import extract_phone_number
+        resolved_phone = (
+            extract_phone_number(user.get("phone") or user.get("mobile"))
+            or extract_phone_number(u.message)
+            or extract_phone_number(u.case_summary)
+            or extract_phone_number(transfer.get("summary"))
+        )
+        if not resolved_phone and history:
+            for h in reversed(history):
+                if isinstance(h, dict) and h.get("role") == "user":
+                    ph = extract_phone_number(h.get("content"))
+                    if ph:
+                        resolved_phone = ph
+                        break
+        if not resolved_phone and session_id:
+            resolved_phone = extract_phone_number(session_id)
+
+        if resolved_phone:
+            user["phone"] = resolved_phone
+
         try:
             title = f"{transfer.get('request_kind', 'استفسار')} - {department} - {name}"
             result = BackendTicketingClient().create_internal_ticket(
                 title=f"تكملة للطلب #{earlier} - {title}" if earlier else title,
                 content=content,
-                user_phone=user.get("phone") or user.get("mobile"),
+                user_phone=resolved_phone or user.get("phone") or user.get("mobile"),
                 user_name=name,
                 session_id=session_id,
                 query=summary,
