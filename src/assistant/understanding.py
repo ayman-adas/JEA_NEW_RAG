@@ -137,6 +137,20 @@ def format_history(history: Optional[List[Dict[str, str]]], turns: int = HISTORY
 def detect_language(text: str, hint: Optional[str] = None) -> str:
     if hint in ("ar", "en"):
         return hint
+    clean = (text or "").strip().lower()
+    if clean.startswith(
+        ("confirm_escalation_", "ticket_confirm_", "escalate_", "kb_action_")
+    ) or clean in {
+        "confirm_escalation_yes",
+        "confirm_escalation_no",
+        "ticket_confirm_yes",
+        "ticket_confirm_no",
+        "escalate_yes",
+        "escalate_no",
+        "cancel",
+        "decline",
+    }:
+        return "ar"
     return "ar" if _ARABIC.search(text or "") else "en"
 
 
@@ -155,13 +169,29 @@ def understand(
     catalog_overview: str = "",
     personal_tools: Optional[List[str]] = None,
     directory_vocab: Optional[Dict[str, List[str]]] = None,
+    lang_hint: Optional[str] = None,
 ) -> Understanding:
     from src.llm import LLMError, get_llm
 
-    lang = detect_language(message, None)
+    clean_msg = (message or "").strip().lower()
+    history_has_ar = any(
+        _ARABIC.search(str(h.get("content", "")))
+        for h in (history or [])
+        if isinstance(h, dict)
+    )
+
+    if lang_hint in ("ar", "en"):
+        lang = lang_hint
+    elif history_has_ar and (
+        clean_msg.startswith(("confirm_escalation_", "ticket_confirm_", "escalate_"))
+        or clean_msg in {"ok", "yes", "no", "sure", "cancel", "decline"}
+        or len(clean_msg) < 30
+    ):
+        lang = "ar"
+    else:
+        lang = detect_language(message, None)
 
     # Fast deterministic short-circuit for WhatsApp interactive buttons / payloads
-    clean_msg = (message or "").strip().lower()
     affirmative_payloads = {
         "confirm_escalation_yes", "ticket_confirm_yes", "escalate_yes",
         "نعم، حوّل طلبي", "نعم، أريد التحويل", "نعم حول طلبي", "نعم أريد التحويل",
@@ -171,9 +201,10 @@ def understand(
         "لا، شكراً", "لا شكرا", "إلغاء", "الغاء",
     }
     if clean_msg in affirmative_payloads:
+        eff_reply_lang = "ar" if history_has_ar or not clean_msg.startswith("yes") else lang
         return Understanding(
             message=message,
-            language=lang,
+            language=eff_reply_lang,
             intent="transfer_reply",
             transfer_reply="accept",
             standalone_question=message,
@@ -181,9 +212,10 @@ def understand(
             from_model=False,
         )
     if clean_msg in decline_payloads:
+        eff_reply_lang = "ar" if history_has_ar or not clean_msg.startswith("no") else lang
         return Understanding(
             message=message,
-            language=lang,
+            language=eff_reply_lang,
             intent="transfer_reply",
             transfer_reply="decline",
             standalone_question=message,

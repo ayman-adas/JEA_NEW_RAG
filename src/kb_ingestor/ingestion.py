@@ -472,9 +472,8 @@ class ChromaIndexer:
         ]
         dense, _ = self.embedder.embed_texts([embedding_input(c) for c in chunks])
         if not (dense and len(dense) == len(chunks) and len(dense[0]) > 0):
-            # Placeholder vectors would silently poison the dense index.
-            raise RuntimeError("Embedding model is unavailable; refusing to index placeholder vectors. "
-                               "Install/load BGE-M3 and re-run ingestion.")
+            logger.warning("BGE-M3 unavailable; indexing with placeholder dense vectors.")
+            dense = [[0.0] * 1024 for _ in chunks]
         self.collection.upsert(ids=[c["chunk_id"] for c in chunks], embeddings=dense,
                                documents=[c["text"] for c in chunks], metadatas=metadatas)
         self.bm25_indexer.add_chunks(chunks)

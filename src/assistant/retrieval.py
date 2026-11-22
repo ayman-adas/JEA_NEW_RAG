@@ -93,6 +93,72 @@ class EvidencePack:
         return next((e for e in self.evidence if e.n == n), None)
 
 
+def expand_health_insurance_queries(text: str) -> List[str]:
+    """Expand healthcare insurance queries to match official brochure terminology and tables."""
+    if not text:
+        return []
+    expansions = []
+
+    # 1. Age bracket expansion
+    age_m = re.search(r"\b(?:عمر|عمره|عمرها|سن|سنة|عام|عاما)\s*(\d{1,2})\b", text) or re.search(r"\b(\d{1,2})\s*(?:سنة|سنوات|عام|عاما)\b", text)
+    bracket = ""
+    if age_m:
+        try:
+            age = int(age_m.group(1))
+            if age < 17:
+                bracket = "أقل من 17"
+            elif 17 <= age < 30:
+                bracket = "من 17 إلى أقل من 30"
+            elif 30 <= age < 35:
+                bracket = "من 30 إلى أقل من 35"
+            elif 35 <= age < 40:
+                bracket = "من 35 إلى أقل من 40"
+            elif 40 <= age < 50:
+                bracket = "من 40 إلى أقل من 50"
+            elif 50 <= age < 60:
+                bracket = "من 50 إلى أقل من 60"
+            elif 60 <= age < 65:
+                bracket = "من 60 إلى أقل من 65"
+            elif 65 <= age < 70:
+                bracket = "من 65 إلى أقل من 70"
+            else:
+                bracket = "من 70 فما فوق"
+        except ValueError:
+            pass
+
+    is_health = any(w in text for w in ("تأمين", "أمان", "امان", "شفاء", "مستشفى", "درجة", "عيادات", "والدين", "صحي", "اشتراك", "قسط"))
+    if not is_health and not bracket:
+        return []
+
+    is_inside_outside = any(w in text for w in ("داخل وخارج", "شامل", "امان", "أمان", "عيادات", "أدوية", "ادوية"))
+    is_inpatient_only = any(w in text for w in ("داخل المستشفى فقط", "شفاء", "اقامة فقط", "إقامة فقط"))
+    is_parents = any(w in text for w in ("والدين", "الوالدين", "والدي", "ابوي", "امي", "الأب", "الأم"))
+
+    if is_inside_outside or (not is_inpatient_only and is_health):
+        q = "الاقساط التأمينية للبرنامج الأول امان داخل وخارج المستشفى"
+        if bracket:
+            q += f" {bracket}"
+        expansions.append(q)
+
+    if is_inpatient_only:
+        q = "الاقساط التأمينية للبرنامج الثاني شفاء داخل المستشفى فقط"
+        if bracket:
+            q += f" {bracket}"
+        expansions.append(q)
+
+    if is_parents:
+        expansions.append("بوليصة تأمين الوالدين نسب التغطية داخل المستشفى والاشتراكات")
+        expansions.append("نسب التغطية داخل المستشفى للأمراض المزمنة 2020 فما دون الوالدين")
+
+    if any(w in text for w in ("سقف", "سقوف", "درجة خاصة", "خاصة", "حدود", "سقف التغطية")):
+        expansions.append("سقف التغطية داخل المستشفى وخارج المستشفى الدرجة الخاصة الأولى الثانية")
+
+    if any(w in text for w in ("نسبة", "نسب", "تغطية", "مستشفى", "مزمن", "شبكة")):
+        expansions.append("نسب التغطية التأمينية داخل المستشفى الشبكة الطبية المعتمدة للأمراض المزمنة")
+
+    return expansions
+
+
 class EvidenceRetriever:
     def __init__(self, retriever=None, reranker=None, flows: Optional[FlowLibrary] = None):
         self._retriever = retriever
@@ -154,7 +220,8 @@ class EvidenceRetriever:
         per_sub: List[List[Dict[str, Any]]] = []
         top_k = 3 if is_voice else RERANK_TOP_K
         for sq in u.sub_questions:
-            queries = [sq.question] + sq.search_queries
+            domain_extra = expand_health_insurance_queries(f"{sq.question} {' '.join(sq.search_queries)} {u.standalone_question}")
+            queries = [q for q in domain_extra] + [sq.question] + [q for q in sq.search_queries if q != sq.question and q not in domain_extra]
             try:
                 fused = self.retriever.retrieve_multi(queries, top_k=RETRIEVAL_TOP_K,
                                                       include_inactive=u.wants_old_versions,

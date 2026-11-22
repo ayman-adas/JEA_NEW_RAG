@@ -148,11 +148,11 @@ class RAGChatbot:
                         session_id: Optional[str] = None, user: Optional[Dict[str, Any]] = None,
                         lang: Optional[str] = None, **kwargs) -> Dict[str, Any]:
         query = (query or "").strip()[:4000]
-        eff_lang = resolve_language(lang_hint=lang, text=query)
+        eff_lang = resolve_language(lang_hint=lang, text=query, history=history)
         blocked = self._blocked(query, eff_lang)
         if blocked:
             return blocked
-        res = self.engine.respond(query, history=history or [], session_id=session_id, user=user)
+        res = self.engine.respond(query, history=history or [], session_id=session_id, user=user, lang=eff_lang)
         return self._shape(res, max(1, min(int(top_k), MAX_API_TOP_K)))
 
     def answer_question_stream(self, query: str, history: List[Dict[str, str]] = None, top_k: int = 15,
@@ -162,14 +162,14 @@ class RAGChatbot:
             return f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
 
         query = (query or "").strip()[:4000]
-        eff_lang = resolve_language(lang_hint=lang, text=query)
+        eff_lang = resolve_language(lang_hint=lang, text=query, history=history)
         blocked = self._blocked(query, eff_lang)
         if blocked:
             yield sse({"type": "token", "token": blocked["answer"]})
             yield sse({"type": "done", **blocked})
             return
         k = max(1, min(int(top_k), MAX_API_TOP_K))
-        for event in self.engine.respond_stream(query, history=history or [], session_id=session_id, user=user):
+        for event in self.engine.respond_stream(query, history=history or [], session_id=session_id, user=user, lang=eff_lang):
             if event["type"] == "done":
                 yield sse({"type": "done", **self._shape(event, k)})
             else:

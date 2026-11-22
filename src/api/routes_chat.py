@@ -35,6 +35,8 @@ class UserContext(BaseModel):
     p_srctyp: Optional[Any] = None
     p_eng_key: Optional[str] = None
     channel: Optional[str] = None
+    lang: Optional[str] = None
+    language: Optional[str] = None
 
 
 class ChatMessage(BaseModel):
@@ -129,9 +131,22 @@ def chat_with_kb(
     lang: Optional[str] = Query(None),
 ):
     q, k = extract_query_and_k(req, query, top_k)
+    session_id = (req.session_id or req.session) if req else None
+    session_mgr = get_session_manager()
+
+    # Support history or messages aliases from jea_backend, or fall back to stateful session store
+    hist_raw = req.history if (req and req.history) else (req.messages if req else [])
+    hist_dicts = [{"role": h.role, "content": h.content} for h in (hist_raw or [])]
+    if hist_dicts:
+        if session_id:
+            session_mgr.sync_history(session_id, hist_dicts)
+    elif session_id:
+        hist_dicts = session_mgr.get_history(session_id)
+
     accept_lang = request.headers.get("accept-language")
-    lang_hint = getattr(req, "lang", None) or getattr(req, "language", None) or lang
-    eff_lang = resolve_language(lang_hint=lang_hint, text=q, accept_language=accept_lang)
+    user_lang = getattr(req.user, "lang", None) or getattr(req.user, "language", None) if (req and req.user) else None
+    lang_hint = getattr(req, "lang", None) or getattr(req, "language", None) or user_lang or lang
+    eff_lang = resolve_language(lang_hint=lang_hint, text=q, accept_language=accept_lang, history=hist_dicts)
 
     if not q:
         raise HTTPException(status_code=400, detail=t("QUERY_EMPTY", lang=eff_lang))
@@ -151,18 +166,6 @@ def chat_with_kb(
             "black_reason": reason,
             "language": eff_lang,
         }
-
-    session_id = (req.session_id or req.session) if req else None
-    session_mgr = get_session_manager()
-
-    # Support history or messages aliases from jea_backend, or fall back to stateful session store
-    hist_raw = req.history if (req and req.history) else (req.messages if req else [])
-    hist_dicts = [{"role": h.role, "content": h.content} for h in (hist_raw or [])]
-    if hist_dicts:
-        if session_id:
-            session_mgr.sync_history(session_id, hist_dicts)
-    elif session_id:
-        hist_dicts = session_mgr.get_history(session_id)
 
     user_dict: Optional[Dict[str, Any]] = None
     if req and req.user:
@@ -221,9 +224,21 @@ def chat_with_kb_stream(
     lang: Optional[str] = Query(None),
 ):
     q, k = extract_query_and_k(req, query, top_k)
+    hist_raw = req.history if (req and req.history) else (req.messages if req else [])
+    hist_dicts = [{"role": h.role, "content": h.content} for h in (hist_raw or [])]
+
+    session_id = (req.session_id or req.session) if req else None
+    session_mgr = get_session_manager()
+    if hist_dicts:
+        if session_id:
+            session_mgr.sync_history(session_id, hist_dicts)
+    elif session_id:
+        hist_dicts = session_mgr.get_history(session_id)
+
     accept_lang = request.headers.get("accept-language")
-    lang_hint = getattr(req, "lang", None) or getattr(req, "language", None) or lang
-    eff_lang = resolve_language(lang_hint=lang_hint, text=q, accept_language=accept_lang)
+    user_lang = getattr(req.user, "lang", None) or getattr(req.user, "language", None) if (req and req.user) else None
+    lang_hint = getattr(req, "lang", None) or getattr(req, "language", None) or user_lang or lang
+    eff_lang = resolve_language(lang_hint=lang_hint, text=q, accept_language=accept_lang, history=hist_dicts)
 
     if not q:
         raise HTTPException(status_code=400, detail=t("QUERY_EMPTY", lang=eff_lang))
@@ -241,17 +256,6 @@ def chat_with_kb_stream(
         return StreamingResponse(blocked_stream(), media_type="text/event-stream")
 
     from fastapi.responses import StreamingResponse
-
-    hist_raw = req.history if (req and req.history) else (req.messages if req else [])
-    hist_dicts = [{"role": h.role, "content": h.content} for h in (hist_raw or [])]
-
-    session_id = (req.session_id or req.session) if req else None
-    session_mgr = get_session_manager()
-    if hist_dicts:
-        if session_id:
-            session_mgr.sync_history(session_id, hist_dicts)
-    elif session_id:
-        hist_dicts = session_mgr.get_history(session_id)
 
     user_dict: Optional[Dict[str, Any]] = None
     if req and req.user:

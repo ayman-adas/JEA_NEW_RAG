@@ -381,6 +381,7 @@ class AssistantEngine:
         user: Optional[Dict[str, Any]] = None,
         exclude_flows: Tuple[str, ...] = (),
         use_cache: bool = True,
+        lang: Optional[str] = None,
     ) -> Dict[str, Any]:
         started = time.perf_counter()
         timings: Dict[str, float] = {}
@@ -397,7 +398,7 @@ class AssistantEngine:
         # the model's rewrite of the question varies between calls). Re-indexing documents bumps
         # the cache version; editing the scenarios changes this key.
         flows_version = str(getattr(self.flows, "_signature", ""))[:12]
-        cache_lang = detect_language(message)
+        cache_lang = lang or detect_language(message)
         cache_key = f"{cache_lang}|{flows_version}|{' '.join(normalize_arabic(message).split())}"
         cacheable = use_cache and not history and not exclude_flows
         if cacheable:
@@ -414,10 +415,10 @@ class AssistantEngine:
         mark = time.perf_counter()
         u = understand(message, history, departments=self.flows.book.routing(),
                        catalog_overview=self._catalog_overview(), personal_tools=list(PERSONAL_DATA_TOOLS),
-                       directory_vocab=directory.vocabulary())
+                       directory_vocab=directory.vocabulary(), lang_hint=lang)
         mark = lap("understand", mark)
         u.department = self._route(u.department)
-        lang = u.language or detect_language(message)
+        lang = lang or u.language or detect_language(message)
         result: Dict[str, Any] = {
             "answer": "", "action": "answer", "sources": [], "transfer": None, "ticket_id": None,
             "escalated": False, "can_escalate": False, "cache_hit": False, "language": lang,
@@ -566,7 +567,7 @@ class AssistantEngine:
         return result
 
     def respond_stream(self, message: str, history=None, session_id=None, user=None,
-                       chunk_words: int = 3) -> Generator[Dict[str, Any], None, None]:
+                       chunk_words: int = 3, lang: Optional[str] = None) -> Generator[Dict[str, Any], None, None]:
         """Stream verified reply tokens in real-time from LLM via SSE."""
         from src.llm import get_llm
         from src.llm.client import stream_json_answer_field
@@ -576,7 +577,7 @@ class AssistantEngine:
 
         try:
             u = self.understand(message, history, session_id)
-            lang = u.language or "ar"
+            lang = lang or u.language or "ar"
             cache_key = self.cache.make_key(u.standalone_question or message, user=user)
             cached = self.cache.get(cache_key) if u.intent == "question" else None
             if cached:
@@ -589,7 +590,7 @@ class AssistantEngine:
                 return
 
             if u.intent != "question":
-                result = self.respond(message, history, session_id, user)
+                result = self.respond(message, history, session_id, user, lang=lang)
                 yield {"type": "meta", "sources": [], "cache_hit": False}
                 words = result["answer"].split(" ")
                 for i in range(0, len(words), chunk_words):
@@ -635,7 +636,7 @@ class AssistantEngine:
         except Exception as exc:
             logger.warning("Live token streaming encountered an error: %s; falling back to standard response", exc)
 
-        result = self.respond(message, history, session_id, user)
+        result = self.respond(message, history, session_id, user, lang=lang)
         yield {"type": "meta", "sources": result.get("sources", []), "cache_hit": result.get("cache_hit", False)}
         words = result["answer"].split(" ")
         for i in range(0, len(words), chunk_words):

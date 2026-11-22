@@ -150,9 +150,27 @@ def parse_accept_language(header: Optional[str]) -> Optional[str]:
     return None
 
 
+SYSTEM_BUTTON_PAYLOADS = {
+    "confirm_escalation_yes",
+    "confirm_escalation_no",
+    "ticket_confirm_yes",
+    "ticket_confirm_no",
+    "escalate_yes",
+    "escalate_no",
+    "cancel",
+    "decline",
+}
+
+
 def detect_text_language(text: Optional[str]) -> str:
     """Fast Unicode-based language detector (Arabic vs English)."""
     if not text or not text.strip():
+        return DEFAULT_LANGUAGE
+
+    clean = text.strip().lower()
+    if clean in SYSTEM_BUTTON_PAYLOADS or clean.startswith(
+        ("confirm_escalation_", "ticket_confirm_", "escalate_", "kb_action_")
+    ):
         return DEFAULT_LANGUAGE
 
     ar_matches = len(_ARABIC_CHAR_PATTERN.findall(text))
@@ -169,8 +187,9 @@ def resolve_language(
     lang_hint: Optional[str] = None,
     text: Optional[str] = None,
     accept_language: Optional[str] = None,
+    history: Optional[List[Dict[str, Any]]] = None,
 ) -> str:
-    """Resolves effective language ('ar' or 'en') considering hint, text, and header."""
+    """Resolves effective language ('ar' or 'en') considering hint, text, history, and header."""
     # 1. Direct explicit hint
     if lang_hint and isinstance(lang_hint, str):
         clean = lang_hint.strip().lower()
@@ -181,6 +200,20 @@ def resolve_language(
 
     # 2. Text-based detection if text is provided
     if text and isinstance(text, str) and text.strip():
+        clean = text.strip().lower()
+        # If text is an action payload or button reply, look to history or default to Arabic
+        if clean in SYSTEM_BUTTON_PAYLOADS or clean.startswith(
+            ("confirm_escalation_", "ticket_confirm_", "escalate_", "kb_action_")
+        ):
+            if history:
+                for h in reversed(history):
+                    c = str(h.get("content", "")) if isinstance(h, dict) else ""
+                    if _ARABIC_CHAR_PATTERN.search(c):
+                        return "ar"
+                    if len(_LATIN_CHAR_PATTERN.findall(c)) > 3 and not _ARABIC_CHAR_PATTERN.search(c):
+                        return "en"
+            return DEFAULT_LANGUAGE
+
         detected = detect_text_language(text)
         # If text is clearly English, respect the caller's text
         if detected == "en":
@@ -188,7 +221,16 @@ def resolve_language(
         if detected == "ar":
             return "ar"
 
-    # 3. HTTP Accept-Language header
+    # 3. History-based detection if conversation was ongoing
+    if history:
+        for h in reversed(history):
+            c = str(h.get("content", "")) if isinstance(h, dict) else ""
+            if _ARABIC_CHAR_PATTERN.search(c):
+                return "ar"
+            if len(_LATIN_CHAR_PATTERN.findall(c)) > 3 and not _ARABIC_CHAR_PATTERN.search(c):
+                return "en"
+
+    # 4. HTTP Accept-Language header
     if accept_language:
         from_header = parse_accept_language(accept_language)
         if from_header:
