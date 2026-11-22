@@ -195,13 +195,15 @@ def understand(
     affirmative_payloads = {
         "confirm_escalation_yes", "ticket_confirm_yes", "escalate_yes",
         "نعم، حوّل طلبي", "نعم، أريد التحويل", "نعم حول طلبي", "نعم أريد التحويل",
+        "yes, please", "yes please", "yes",
     }
     decline_payloads = {
         "confirm_escalation_no", "ticket_confirm_no", "escalate_no",
         "لا، شكراً", "لا شكرا", "إلغاء", "الغاء",
+        "no, thank you", "no thank you", "no thanks", "no",
     }
     if clean_msg in affirmative_payloads:
-        eff_reply_lang = "ar" if history_has_ar or not clean_msg.startswith("yes") else lang
+        eff_reply_lang = "en" if clean_msg.startswith("yes") and not history_has_ar else ("ar" if history_has_ar or not clean_msg.startswith("yes") else lang)
         return Understanding(
             message=message,
             language=eff_reply_lang,
@@ -212,7 +214,7 @@ def understand(
             from_model=False,
         )
     if clean_msg in decline_payloads:
-        eff_reply_lang = "ar" if history_has_ar or not clean_msg.startswith("no") else lang
+        eff_reply_lang = "en" if clean_msg.startswith("no") and not history_has_ar else ("ar" if history_has_ar or not clean_msg.startswith("no") else lang)
         return Understanding(
             message=message,
             language=eff_reply_lang,

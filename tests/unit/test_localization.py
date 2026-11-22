@@ -8,6 +8,10 @@ def test_detect_text_language():
     assert detect_text_language("Hello") == "en"
     assert detect_text_language("مرحبا") == "ar"
     assert detect_text_language("") == "ar"
+    # Button payloads must default to Arabic
+    assert detect_text_language("confirm_escalation_no") == "ar"
+    assert detect_text_language("CONFIRM_ESCALATION_NO") == "ar"
+    assert detect_text_language("ticket_confirm_yes") == "ar"
 
 
 def test_parse_accept_language():
@@ -24,6 +28,14 @@ def test_resolve_language():
     # Text detection fallback
     assert resolve_language(text="How to subscribe to health insurance?") == "en"
     assert resolve_language(text="كيفية الاشتراك بالتأمين الصحي؟") == "ar"
+
+    # Button payloads default to Arabic
+    assert resolve_language(text="confirm_escalation_no") == "ar"
+    assert resolve_language(text="CONFIRM_ESCALATION_YES") == "ar"
+
+    # History-based resolution
+    hist_ar = [{"role": "user", "content": "كيف حالك"}, {"role": "assistant", "content": "أهلاً بك"}]
+    assert resolve_language(text="ok", history=hist_ar) == "ar"
 
     # Header fallback
     assert resolve_language(accept_language="en-US,en;q=0.9") == "en"
