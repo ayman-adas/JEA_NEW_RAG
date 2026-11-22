@@ -34,8 +34,13 @@ from src.assistant.engine import get_engine
 from src.core.rag_engine import RAGChatbot
 
 
-def get_all_scenarios() -> List[Flow]:
-    """Retrieves all dialogue scenarios from the flowbook."""
+def get_all_scenarios(file_path: Optional[str] = None) -> List[Flow]:
+    """Retrieves all dialogue scenarios from the flowbook or a custom file."""
+    if file_path:
+        p = Path(file_path).resolve()
+        from src.assistant.flows import parse_flowbook
+        book = parse_flowbook(p.read_text(encoding="utf-8"), source_name=p.name)
+        return [f for f in book.flows if f.kind == "dialogue" and f.turns]
     lib = get_flow_library()
     flows = [f for f in lib.book.flows if f.kind == "dialogue" and f.turns]
     return flows
@@ -140,6 +145,7 @@ def main() -> None:
     parser.add_argument("--sample", type=int, default=None, help="Run a sample of N scenarios across sections")
     parser.add_argument("--limit", type=int, default=None, help="Limit number of scenarios")
     parser.add_argument("--all", action="store_true", help="Run all 198 scenarios")
+    parser.add_argument("--file", type=str, default=None, help="Path to custom scenarios .md file (defaults to data/flows/)")
     parser.add_argument("--output", type=str, default="AI_SCENARIO_ANSWERS.md", help="Output Markdown report path")
     parser.add_argument("--json", type=str, default=None, help="Optional output JSON file")
 
@@ -149,7 +155,7 @@ def main() -> None:
     print("🤖 نقابة المهندسين الأردنيين — مشغل سيناريوهات المساعد الذكي")
     print("=" * 80)
 
-    flows = get_all_scenarios()
+    flows = get_all_scenarios(args.file)
     print(f"تم تحميل {len(flows)} سيناريو معتمد من دليل الخدمات.")
 
     # Filtering
