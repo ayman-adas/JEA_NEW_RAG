@@ -105,6 +105,8 @@ class BackendTicketingClient:
             "sourceType": "AI",
             "userName": name_to_send,
             "userPhoneNumber": phone_to_send,
+            "sessionId": session_id,
+            "session_id": session_id,
             "skipWorkingHoursCheck": True,
         }
 
