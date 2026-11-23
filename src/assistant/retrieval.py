@@ -139,21 +139,25 @@ def expand_health_insurance_queries(text: str) -> List[str]:
         if bracket:
             q += f" {bracket}"
         expansions.append(q)
+        if bracket:
+            expansions.append(f"برامج المهندسين وعائلاتهم أمان {bracket} الدرجة الأولى الخاصة 2026")
 
-    if is_inpatient_only:
+    if is_inpatient_only or is_health:
         q = "الاقساط التأمينية للبرنامج الثاني شفاء داخل المستشفى فقط"
         if bracket:
             q += f" {bracket}"
         expansions.append(q)
 
     if is_parents:
-        expansions.append("بوليصة تأمين الوالدين نسب التغطية داخل المستشفى والاشتراكات")
-        expansions.append("نسب التغطية داخل المستشفى للأمراض المزمنة 2020 فما دون الوالدين")
+        expansions.append("تعليمات برنامج تأمين الوالدين نسب التغطية داخل المستشفى لجميع سنوات الاشتراك 2020 و2021 و2022 و2023 و2026")
+        expansions.append("بوليصة تأمين الوالدين نسب التغطية للأمراض المزمنة وباستثناء الأمراض المزمنة والاشتراكات")
 
     if any(w in text for w in ("سقف", "سقوف", "درجة خاصة", "خاصة", "حدود", "سقف التغطية")):
         expansions.append("سقف التغطية داخل المستشفى وخارج المستشفى الدرجة الخاصة الأولى الثانية")
+        expansions.append("برنامج أمان داخل وخارج المستشفى والحمل والولادة الدرجة الخاصة")
 
-    if any(w in text for w in ("نسبة", "نسب", "تغطية", "مستشفى", "مزمن", "شبكة")):
+    if any(w in text for w in ("نسبة", "نسب", "تغطية", "مستشفى", "مزمن", "شبكة", "أول اشتراك")):
+        expansions.append("نسب التغطية داخل المستشفى باستثناء الامراض المزمنة 85% وللأمراض المزمنة")
         expansions.append("نسب التغطية التأمينية داخل المستشفى الشبكة الطبية المعتمدة للأمراض المزمنة")
 
     return expansions

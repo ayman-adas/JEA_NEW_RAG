@@ -306,19 +306,10 @@ class FlowLibrary:
                     return self._vectors
         except Exception:
             pass
-        embedder = BGEM3Embedder()
-        if not embedder.is_available():
-            self._vectors = []
-            return None
-        dense, _ = embedder.embed_texts([f.search_text() for f in self.book.flows])
-        vectors = np.asarray(dense, dtype="float32")
-        vectors /= (np.linalg.norm(vectors, axis=1, keepdims=True) + 1e-9)
-        self._vectors = vectors
-        try:
-            cache.write_bytes(pickle.dumps({"signature": self._signature, "vectors": vectors}))
-        except OSError:
-            pass
-        return vectors
+        # Do not block turn execution by embedding hundreds of flows synchronously on CPU.
+        # Flow BM25 ranking is fast and effective.
+        self._vectors = []
+        return None
 
     # ---- search -------------------------------------------------------------
     def search(self, queries: List[str], k: int = 4, exclude: Tuple[str, ...] = (),
