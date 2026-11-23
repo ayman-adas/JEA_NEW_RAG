@@ -86,6 +86,9 @@ def format_assistant_reply(text: str, lang: str = "ar") -> str:
     # 8. Normalize redundant hash symbols before ticket numbers (e.g. '##1070' -> '#1070')
     formatted = re.sub(r"#{2,}(\d+)", r"#\1", formatted)
 
-    # 9. Strip trailing spaces per line and overall
+    # 9. Strip inline citation tags from user chat text (e.g. '[المصدر 1]', '[source 2]')
+    formatted = re.sub(r"\s*\[(?:المصدر|source)\s*\d+\]", "", formatted)
+
+    # 10. Strip trailing spaces per line and overall
     lines = [line.rstrip() for line in formatted.splitlines()]
     return "\n".join(lines).strip()

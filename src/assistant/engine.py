@@ -573,6 +573,11 @@ class AssistantEngine:
         if comp.action == "transfer_now" and comp.transfer and is_asking:
             comp.action = "offer_transfer"
 
+        if comp.action in ("offer_transfer", "not_found"):
+            # Strip premature or hallucinated ticket reference lines when waiting for user consent or details
+            answer = re.sub(r"\n*(?:تم\s+)?(?:تحويل|حوّلت)\s+طلبك\s+برقم\s+مرجعي[^\n]*", "", answer).strip()
+            answer = re.sub(r"\n*(?:تم\s+)?(?:فتح|إنشاء)\s+تذكرة\s+برقم[^\n]*", "", answer).strip()
+
         if comp.action == "transfer_now" and comp.transfer:
             transfer = {**comp.transfer, "question": u.standalone_question}
             ok, ticket_id = self._create_ticket(transfer, u, history, session_id, user)

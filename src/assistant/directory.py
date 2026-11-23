@@ -310,10 +310,13 @@ def format_reply(res: Dict[str, Any], lang: str = "ar") -> str:
     else:
         where = {"area": f" في *{area}*", "governorate": f" في *{gov}* (لا يوجد في {area} نفسها)",
                  "all": f" (لا يوجد في {area}؛ هذه النتائج من كل المناطق)" if area else ""}[scope]
-        head = f"*{subject}*{where} ضمن {directory} — {total} نتيجة:"
+        total_label = f"{total} نتائج" if 3 <= total <= 10 else ("نتيجتان" if total == 2 else f"{total} نتيجة")
+        head = f"*{subject}*{where} ضمن {directory} — {total_label}:"
         if res.get("fuzzy"):
             head = "أقرب النتائج للاسم كما كتبته — " + head
-        more = f"\n\nوهناك {total - MAX_LISTED} نتيجة أخرى؛ أرسل اسماً أو منطقة أدق لتضييق القائمة." \
+        rem = total - MAX_LISTED
+        rem_label = f"{rem} نتائج أخرى" if 3 <= rem <= 10 else f"{rem} نتيجة أخرى"
+        more = f"\n\nوهناك {rem_label}؛ أرسل اسماً أو منطقة أدق لتضييق القائمة." \
             if total > MAX_LISTED else ""
         foot = f"\n\n_آخر تحديث للدليل: {res['updated']}._" if res.get("updated") else ""
     items = "\n".join(f"{i}. {line(r)}" for i, r in enumerate(records[:MAX_LISTED], 1))

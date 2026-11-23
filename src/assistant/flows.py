@@ -244,6 +244,7 @@ class FlowLibrary:
         self._idf: Dict[str, float] = {}
         self._vectors = None
         self._signature = ""
+        self._building_vectors = False
         self._lock = threading.RLock()
         self.reload()
 
@@ -285,17 +286,64 @@ class FlowLibrary:
         n = max(1, len(self._tokens))
         self._idf = {t: math.log((n - c + 0.5) / (c + 0.5) + 1.0) for t, c in df.items()}
 
+    def _build_vectors_background(self) -> None:
+        """Asynchronously compute and persist BGE-M3 dense embeddings for all flows."""
+        try:
+            import numpy as np
+            from src.kb_ingestor.ingestion import BGEM3Embedder
+
+            embedder = BGEM3Embedder()
+            if not embedder.is_available():
+                return
+            flows = list(self.book.flows)
+            if not flows:
+                return
+            texts = [f.search_text() for f in flows]
+            # Fast batch encoding with capped sequence length for compact flow titles/turns
+            if hasattr(embedder.model, "encode"):
+                with embedder._lock:
+                    out = embedder.model.encode(
+                        texts, batch_size=16, max_length=256,
+                        return_dense=True, return_sparse=False, return_colbert_vecs=False,
+                    )
+                dense = out["dense_vecs"].tolist()
+            else:
+                dense, _ = embedder.embed_texts(texts)
+            vectors = np.asarray(dense, dtype="float32")
+            vectors /= (np.linalg.norm(vectors, axis=1, keepdims=True) + 1e-9)
+            with self._lock:
+                self._vectors = vectors
+            cache = Path(FLOW_VECTORS_PATH)
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            cache.write_bytes(pickle.dumps({"signature": self._signature, "vectors": vectors}))
+            logger.info("Successfully cached %d flow vectors in background to %s", len(vectors), FLOW_VECTORS_PATH)
+        except Exception as exc:
+            logger.warning("Background flow vector computation failed: %s", exc)
+        finally:
+            self._building_vectors = False
+
+    def warmup(self, wait: bool = False) -> Optional[Any]:
+        """Pre-compute or load flow dense vectors during startup."""
+        vecs = self._dense()
+        if wait and vecs is None and getattr(self, "_building_vectors", False):
+            # If requested on startup, wait briefly for background generation
+            import time
+            for _ in range(60):
+                time.sleep(0.5)
+                if self._vectors is not None and len(self._vectors):
+                    return self._vectors
+                if not getattr(self, "_building_vectors", False):
+                    break
+        return self._vectors
+
     def _dense(self):
         if not self.use_dense:
             return None
-        if self._vectors is not None:
-            return self._vectors if len(self._vectors) else None
+        if self._vectors is not None and len(self._vectors):
+            return self._vectors
         try:
             import numpy as np
-
-            from src.kb_ingestor.ingestion import BGEM3Embedder
         except Exception:
-            self._vectors = []
             return None
         cache = Path(FLOW_VECTORS_PATH)
         try:
@@ -306,9 +354,11 @@ class FlowLibrary:
                     return self._vectors
         except Exception:
             pass
-        # Do not block turn execution by embedding hundreds of flows synchronously on CPU.
-        # Flow BM25 ranking is fast and effective.
-        self._vectors = []
+        # Cache missing or stale: trigger asynchronous background generation so the turn
+        # is never blocked, and use fast BM25 lexical ranking as seamless fallback.
+        if not getattr(self, "_building_vectors", False):
+            self._building_vectors = True
+            threading.Thread(target=self._build_vectors_background, daemon=True, name="FlowVectorsBuilder").start()
         return None
 
     # ---- search -------------------------------------------------------------

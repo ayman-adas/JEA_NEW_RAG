@@ -420,14 +420,35 @@ class JeaUserQueryService:
             eng_key, user_type, phone = self.extract_identity(user_context, query, history)
 
         if not eng_key:
+            # If user asks about remaining outpatient ceiling (APP-19), provide direct app guidance and limits
+            if any(w in query for w in ["سقف", "سقوف", "عيادات", "عيادة", "معالجات"]):
+                msg = (
+                    "افتح خدمة *«أسقف المعالجات الطبية للسنة الحالية والسابقة»* في تطبيق النقابة الموحد، "
+                    "فترى ما استهلكته وما تبقى لك ولكل فرد في عائلتك. "
+                    "وللعلم، سقف أمان خارج المستشفى 750 ديناراً للفرد للخاصة والأولى و675 للثانية "
+                    "(975 و850 للمصرحين بمرض مزمن)."
+                    if lang == "ar" else
+                    "Open the *Medical Treatment Ceilings* service in the JEA mobile app to view your consumed and remaining balance. "
+                    "The annual outpatient ceiling under Aman is 750 JD for Special/First Class and 675 JD for Second Class."
+                )
+                return {"answer": msg, "type": "app_service_guidance", "sources": []}
+
             service = PERSONAL_DATA_TOOLS[intent][0 if lang == "ar" else 1]
+            app_service_names = {
+                "financial": "«الاستعلام المالي والذمم المستحقة»",
+                "health_card": "«بطاقة التأمين الصحي والمستفيدين»",
+                "pension_statement": "«كشف مسددات صندوق التقاعد»",
+                "experience": "«عرض الخبرات الهندسية المعتمدة»",
+                "profile": "«البيانات النقابية المسجلة»",
+            }
+            sname = app_service_names.get(intent, f"«{service}»")
             if PERSONAL_DATA_REQUIRE_AUTH:
                 msg = (
-                    f"لعرض {service} يجب أن تكون مسجلاً الدخول بحسابك في تطبيق النقابة أو البوابة الإلكترونية، "
-                    "حتى أتحقق من هويتك قبل عرض أي بيانات شخصية. سجّل الدخول ثم أعد السؤال."
+                    f"يمكنك الاطلاع على تفاصيل {service} مباشرة من خدمة *{sname}* في تطبيق النقابة الموحد أو البوابة الإلكترونية. "
+                    f"ولعرض بياناتك الشخصية هنا داخل المحادثة، يجب تسجيل الدخول بحسابك أولاً للتحقق من الهوية."
                     if lang == "ar" else
-                    f"To show {service} you need to be signed in to the JEA app or portal, so your identity "
-                    "is verified before any personal data is shown. Please sign in and ask again."
+                    f"You can view {service} directly via *{sname}* in the JEA app or portal. "
+                    "To display your personal records in chat, please sign in to verify your identity."
                 )
             else:
                 msg = (

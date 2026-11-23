@@ -74,7 +74,15 @@ async def lifespan(app: FastAPI):
             if STRICT_STARTUP:
                 raise
 
-    # 4. Background Periodic Maintenance Cron Scheduler
+    # 4. Initialize Flow Library dense vectors in background / cache
+    try:
+        from src.assistant.flows import get_flow_library
+        get_flow_library().warmup(wait=False)
+        logger.info("Flow library dense vectors warm-up started.")
+    except Exception as e:  # noqa: BLE001
+        logger.warning("Flow library warm-up skipped: %s", e)
+
+    # 5. Background Periodic Maintenance Cron Scheduler
     try:
         from src.core.cronjob import get_cron_scheduler
         await get_cron_scheduler().start()
