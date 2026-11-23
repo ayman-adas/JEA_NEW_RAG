@@ -99,20 +99,32 @@ def clean_document_text(text: str) -> str:
 # Chunking
 # --------------------------------------------------------------------------- #
 class _ChunkLocator:
-    """Finds the page and section heading a chunk came from, so answers can cite them."""
+    """Finds the page and hierarchical section breadcrumbs a chunk came from, so answers can cite them."""
 
     _PAGE_RE = re.compile(r"<!--\s*=+\s*Page\s+(\d+)\s*=+\s*-->")
-    _HEADING_RE = re.compile(r"^[ \t]*#{1,6}[ \t]+(.+?)[ \t]*$", re.MULTILINE)
+    _HEADING_RE = re.compile(r"^[ \t]*(#{1,6})[ \t]+(.+?)[ \t]*$", re.MULTILINE)
     _ARTICLE_RE = re.compile(r"^[ \t]*\**[ \t]*(المادة\s*[\(\[]?\s*\d+\s*[\)\]]?)", re.MULTILINE)
+    _SUBTITLE_RE = re.compile(r"^[ \t]*([أ-ي]\s*[-–—\.].+?|[0-9]+[\.\-\)].+?|\*{0,2}(?:أولاً|ثانياً|ثالثاً|رابعاً|خامساً|سادساً|سابعاً|ثامناً|تاسعاً|عاشراً)[:\s].+?|البرنامج\s+(?:الأول|الثاني|الثالث|الرابع)[:\s].+?|بوليصة\s+الوالدين[:\s].+?)[ \t]*$", re.MULTILINE)
 
     def __init__(self, text: str, doc_title: str = ""):
         self.text = text
         self.cursor = 0
         self.pages = [(m.start(), int(m.group(1))) for m in self._PAGE_RE.finditer(text)]
-        marks = [(m.start(), m.group(1).replace("*", "").strip()) for m in self._HEADING_RE.finditer(text)]
-        marks += [(m.start(), re.sub(r"\s+", " ", m.group(1)).strip()) for m in self._ARTICLE_RE.finditer(text)]
         title = normalize_arabic(doc_title or "")
-        self.marks = sorted((p, label) for p, label in marks if normalize_arabic(label) != title)
+        marks: List[Tuple[int, int, str]] = []
+        for m in self._HEADING_RE.finditer(text):
+            lbl = m.group(2).replace("*", "").strip()
+            if normalize_arabic(lbl) != title:
+                marks.append((m.start(), len(m.group(1)), lbl))
+        for m in self._ARTICLE_RE.finditer(text):
+            lbl = re.sub(r"\s+", " ", m.group(1)).strip()
+            if normalize_arabic(lbl) != title:
+                marks.append((m.start(), 3, lbl))
+        for m in self._SUBTITLE_RE.finditer(text):
+            lbl = m.group(1).replace("*", "").strip()
+            if normalize_arabic(lbl) != title and len(lbl) < 120:
+                marks.append((m.start(), 4, lbl))
+        self.marks = sorted(marks, key=lambda x: x[0])
 
     @staticmethod
     def _last_before(items, pos):
@@ -123,11 +135,26 @@ class _ChunkLocator:
             found = value
         return found
 
+    def _breadcrumb_before(self, pos: int) -> str:
+        """Construct hierarchical breadcrumb path of active headings at pos."""
+        active: Dict[int, str] = {}
+        for start, level, label in self.marks:
+            if start > pos:
+                break
+            active[level] = label
+            for deeper in [lvl for lvl in active if lvl > level]:
+                del active[deeper]
+        parts = [active[k] for k in sorted(active.keys()) if active[k]]
+        unique_parts = []
+        for p in parts:
+            if not unique_parts or unique_parts[-1] != p:
+                unique_parts.append(p)
+        return " > ".join(unique_parts) if unique_parts else ""
+
     def locate(self, chunk: str) -> Dict[str, Any]:
         lines = [ln.strip() for ln in chunk.splitlines() if ln.strip()]
         if not lines:
             return {"page": 0, "page_end": 0, "section": ""}
-        # A split table repeats its header; locate it by its first data row instead.
         probe = next((ln for ln in lines if not ln.startswith("|")), None) or (lines[2] if len(lines) > 2 else lines[0])
         first, last = probe[:80], lines[-1][-60:]
         pos = self.text.find(first, self.cursor)
@@ -139,9 +166,15 @@ class _ChunkLocator:
         end = self.text.find(last, pos)
         end = end + len(last) if end >= 0 else pos
         page = self._last_before(self.pages, pos) or 0
-        section = self._last_before(self.marks, pos) or next(
-            (label for start, label in self.marks if pos <= start <= end), "")
-        return {"page": page, "page_end": self._last_before(self.pages, end) or page, "section": section}
+        section = self._last_before([(s, lbl) for s, _, lbl in self.marks], pos) or next(
+            (lbl for s, _, lbl in self.marks if pos <= s <= end), "")
+        breadcrumbs = self._breadcrumb_before(pos)
+        return {
+            "page": page,
+            "page_end": self._last_before(self.pages, end) or page,
+            "section": section,
+            "breadcrumbs": breadcrumbs,
+        }
 
 
 class TextChunker:
@@ -356,11 +389,50 @@ class TextChunker:
 # --------------------------------------------------------------------------- #
 # Embedding & indexing
 # --------------------------------------------------------------------------- #
+def flatten_markdown_table(text: str) -> str:
+    """Render markdown table rows into explicit natural Arabic statements so embedder and BM25 link headers to values."""
+    if not text or "|" not in text:
+        return ""
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    table_lines = [ln for ln in lines if ln.startswith("|") and ln.endswith("|")]
+    if len(table_lines) < 2:
+        return ""
+    is_sep = [bool(re.fullmatch(r"\|?[\s:\-|]+\|?", ln)) for ln in table_lines]
+    if len(table_lines) >= 2 and is_sep[1]:
+        header_line = table_lines[0]
+        row_lines = [r for r, sep in zip(table_lines[2:], is_sep[2:]) if not sep]
+    else:
+        header_line = table_lines[0]
+        row_lines = [r for r, sep in zip(table_lines[1:], is_sep[1:]) if not sep]
+
+    clean_heads = [c.strip() for c in header_line.split("|") if c.strip()]
+    if len(clean_heads) < 2:
+        return ""
+
+    summaries = []
+    for r in row_lines:
+        cells = [c.strip() for c in r.split("|") if c.strip()]
+        if not cells or len(cells) < 2:
+            continue
+        row_label = cells[0]
+        details = []
+        for h, v in zip(clean_heads[1:], cells[1:]):
+            if v and v != "-":
+                details.append(f"{h}: {v}")
+        if details:
+            summaries.append(f"• {row_label}: " + "، ".join(details))
+    return "\n".join(summaries)
+
+
 def embedding_input(chunk: Dict[str, Any]) -> str:
-    """Title and section are embedded with the text, so a chunk that only says
-    "the ceiling is 2500" is still tied to the benefit it belongs to."""
-    head = " - ".join(p for p in (chunk.get("doc_title", ""), chunk.get("section", "")) if p)
-    return f"{head}\n{chunk.get('text', '')}".strip()
+    """Title, hierarchical breadcrumbs, section, and flattened table relations are embedded with the text."""
+    crumbs = chunk.get("breadcrumbs", "") or chunk.get("section", "")
+    head = " - ".join(p for p in (chunk.get("doc_title", ""), crumbs) if p)
+    body = chunk.get("text", "")
+    flat = flatten_markdown_table(body)
+    if flat:
+        return f"{head}\n{body}\n\n{flat}".strip()
+    return f"{head}\n{body}".strip()
 
 
 class BGEM3Embedder:

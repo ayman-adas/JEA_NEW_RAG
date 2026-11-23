@@ -133,6 +133,11 @@ def expand_health_insurance_queries(text: str) -> List[str]:
     is_inside_outside = any(w in text for w in ("داخل وخارج", "شامل", "امان", "أمان", "عيادات", "أدوية", "ادوية"))
     is_inpatient_only = any(w in text for w in ("داخل المستشفى فقط", "شفاء", "اقامة فقط", "إقامة فقط"))
     is_parents = any(w in text for w in ("والدين", "الوالدين", "والدي", "ابوي", "امي", "الأب", "الأم"))
+    is_general_programs = (any(w in text for w in ("برامج", "برنامج", "انواع", "أنواع")) and any(w in text for w in ("تأمين", "تامين", "صحي"))) or any(p in text for p in ("برامج التأمين", "برامج التامين"))
+
+    if is_general_programs:
+        expansions.append("برامج التأمين الصحي المتاحة أمان وشفاء والمهندسين الشباب وبوليصة الوالدين")
+        expansions.append("برنامج تأمين صحي للمهندسين وعائلاتهم أمان وشفاء")
 
     if is_inside_outside or (not is_inpatient_only and is_health):
         q = "الاقساط التأمينية للبرنامج الأول امان داخل وخارج المستشفى"

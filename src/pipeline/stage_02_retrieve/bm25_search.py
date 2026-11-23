@@ -26,9 +26,20 @@ def tokenize_arabic(text: str) -> List[str]:
 
 
 def _searchable_text(chunk: Dict[str, Any]) -> str:
-    # Title and section heading are searchable too, so "منفعة الحج" finds a chunk
-    # whose body never repeats the title.
-    return f"{chunk.get('doc_title', '')} {chunk.get('section', '')} {chunk.get('text', '')}"
+    # Title and section heading (plus breadcrumbs and flattened table text) are searchable too,
+    # so "منفعة الحج" finds a chunk whose body never repeats the title, and specific table column
+    # values match table row headers.
+    crumbs = chunk.get("breadcrumbs", "") or chunk.get("section", "")
+    body = chunk.get("text", "")
+    try:
+        from src.kb_ingestor.ingestion import flatten_markdown_table
+        flat = flatten_markdown_table(body)
+    except ImportError:
+        flat = ""
+    parts = [chunk.get("doc_title", ""), crumbs, body]
+    if flat:
+        parts.append(flat)
+    return " ".join(p for p in parts if p)
 
 
 class BM25Indexer:
