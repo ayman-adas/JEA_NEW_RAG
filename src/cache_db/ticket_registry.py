@@ -88,19 +88,41 @@ class TicketRegistry:
 
         return self.get_ticket(ticket_id) or {"id": ticket_id, "status": "open"}
 
-    def find_open(self, session_id: Optional[str], query: str) -> Optional[Dict[str, Any]]:
-        """An already-open ticket for the same session and question (avoids duplicates)."""
-        if not session_id or not query:
+    def find_open(self, session_id: Optional[str], query: str = "") -> Optional[Dict[str, Any]]:
+        """An already-open ticket for the same session (avoids duplicates)."""
+        if not session_id:
             return None
         with self._lock, self._connection() as conn:
             cursor = conn.cursor()
-            cursor.execute(
-                "SELECT * FROM support_tickets WHERE session_id = ? AND query = ? AND status = 'open' "
-                "ORDER BY id DESC LIMIT 1;",
-                (session_id, query),
-            )
+            if query:
+                cursor.execute(
+                    "SELECT * FROM support_tickets WHERE session_id = ? AND query = ? AND status = 'open' "
+                    "ORDER BY id DESC LIMIT 1;",
+                    (session_id, query),
+                )
+            else:
+                cursor.execute(
+                    "SELECT * FROM support_tickets WHERE session_id = ? AND status = 'open' "
+                    "ORDER BY id DESC LIMIT 1;",
+                    (session_id,),
+                )
             row = cursor.fetchone()
             return self._format_row(dict(row)) if row else None
+
+    def update_phone(self, session_id: Optional[str], ticket_id: Any, phone: str) -> bool:
+        """Attaches a valid user phone number to an existing open ticket."""
+        if not phone:
+            return False
+        with self._lock, self._connection() as conn:
+            cursor = conn.cursor()
+            # Clean content if it had the placeholder note
+            cursor.execute(
+                "UPDATE support_tickets SET user_phone = ?, updated_at = CURRENT_TIMESTAMP "
+                "WHERE (id = ? OR reference_id = ?) OR (session_id = ? AND status = 'open');",
+                (phone, str(ticket_id), str(ticket_id), session_id),
+            )
+            conn.commit()
+            return cursor.rowcount > 0
 
     def list_tickets(self, status: Optional[str] = None) -> List[Dict[str, Any]]:
         with self._lock, self._connection() as conn:

@@ -412,6 +412,39 @@ class AssistantEngine:
                     "verification": None, "timings": timings,
                 }
 
+        # 0. Check if user is sending their contact phone number for a recently created or open ticket
+        from src.normalization import extract_phone_number
+        msg_phone = extract_phone_number(message)
+        if session_id and msg_phone:
+            with self._pending_lock:
+                last_ticket = self._last_ticket.get(session_id)
+            from src.cache_db.ticket_registry import ticket_registry
+            open_ticket = ticket_registry.find_open(session_id) if not last_ticket else None
+            existing_ticket_id = (last_ticket[1] if last_ticket and (time.time() - last_ticket[0] < _PENDING_TTL_SEC) else None) or (open_ticket.get("reference_id") or open_ticket.get("id") if open_ticket else None)
+            dept = (last_ticket[2] if last_ticket else None) or (open_ticket.get("department") if open_ticket else "النقابة")
+
+            # If message is providing a phone number following a ticket creation
+            if existing_ticket_id and (len(message.strip()) < 35 or any(k in message for k in ["رقمي", "هاتفي", "موبايلي", "الرقم", "تلفوني", "phone"])):
+                ticket_registry.update_phone(session_id, existing_ticket_id, msg_phone)
+                from src.services.backend_client import BackendTicketingClient
+                BackendTicketingClient().update_ticket_contact(existing_ticket_id, msg_phone)
+                ack_msg = f"تم حفظ رقم هاتفك ({msg_phone}) وتحديث طلبك برقم مرجعي #{existing_ticket_id}. سيتواصل معك الموظف المختص."
+                timings["total"] = round((time.perf_counter() - started) * 1000.0, 1)
+                return {
+                    "answer": ack_msg,
+                    "action": "answer",
+                    "sources": [],
+                    "transfer": None,
+                    "ticket_id": existing_ticket_id,
+                    "escalated": True,
+                    "can_escalate": False,
+                    "cache_hit": False,
+                    "language": lang or "ar",
+                    "understanding": {"intent": "contact_update"},
+                    "verification": None,
+                    "timings": timings,
+                }
+
         mark = time.perf_counter()
         u = understand(message, history, departments=self.flows.book.routing(),
                        catalog_overview=self._catalog_overview(), personal_tools=list(PERSONAL_DATA_TOOLS),
@@ -534,10 +567,17 @@ class AssistantEngine:
                 verdict = Verdict(True, [], [])
 
         answer = comp.answer
+        # If action is transfer_now but the answer asks the user for confirmation or missing details,
+        # treat it as offer_transfer to prevent premature ticket creation before details are supplied.
+        is_asking = any(q in answer for q in ["هل توافق", "هل تود", "هل تريد أن أحول", "هل تزودني", "يرجى تزويدي"]) or (comp.action == "transfer_now" and answer.rstrip().endswith("؟"))
+        if comp.action == "transfer_now" and comp.transfer and is_asking:
+            comp.action = "offer_transfer"
+
         if comp.action == "transfer_now" and comp.transfer:
             transfer = {**comp.transfer, "question": u.standalone_question}
             ok, ticket_id = self._create_ticket(transfer, u, history, session_id, user)
-            answer = f"{answer}\n\n{self._ticket_message(ok, ticket_id, transfer['department'], lang)}"
+            if "برقم مرجعي" not in answer:
+                answer = f"{answer}\n\n{self._ticket_message(ok, ticket_id, transfer['department'], lang)}"
             result.update(ticket_id=ticket_id, escalated=ok)
         elif comp.transfer and comp.action in ("offer_transfer", "not_found"):
             self._remember_offer(session_id, {**comp.transfer, "question": u.standalone_question})

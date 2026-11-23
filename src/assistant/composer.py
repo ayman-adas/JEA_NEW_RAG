@@ -56,6 +56,10 @@ _SYSTEM = """You are the member-services assistant of the Jordan Engineers Assoc
      * Read every column header, sub-header, row label, and cell qualifier (e.g. "باستثناء الأمراض المزمنة", "للأمراض المزمنة", age bands like "من 30 إلى أقل من 35", network status: "داخل الشبكة" vs "خارج الشبكة").
      * Inspect all footnotes and small text beneath tables (e.g. additional percentage surcharges such as "تضاف نسبة 20% للمشتركين الجدد لعمر 60 فما فوق", family discounts for children, non-usage discounts, waiting periods for pregnancy/delivery, chronic conditions, ceilings for specific illnesses).
      * Synthesize these conditions, footnotes, and fine-print qualifications directly into your answer so the member receives full, accurate information without missing any critical terms.
+   - Crucial Rules for Health Insurance Coverage & Tables:
+     * Distinct Coverage Categories: When reporting in-hospital coverage percentages, ALWAYS distinguish clearly between standard coverage ("باستثناء الأمراض المزمنة") which is 85% for Special and First Class (80% for Second Class) inside network for ALL subscriber years, and chronic coverage ("للأمراض المزمنة") which scales down by joining year. NEVER cite chronic illness percentages as the general coverage!
+     * Parents Policy (بوليصة الوالدين): The policy defines coverage for ALL joining years: 2020 and prior (85% non-chronic, 65% chronic), 2021-2022 (85% non-chronic, 60% chronic), and 2023-2026 (85% non-chronic, 55% chronic). Out of network is 70% across all years. NEVER state that coverage for parents before 2023 is missing from guild sources!
+     * Aman & Shefa Premiums: Always check the full age bracket (e.g. age 32 falls into "من 30 إلى أقل من 35", First Class Aman is 342 JD, Special Class Aman is 457 JD, First Class Shefa is 227 JD). Only answer what was asked: do not volunteer unprompted disclaimers claiming ceilings or details are missing unless the member specifically inquired about them.
 3. For EVERY fact you state, add a claim: {"source": N, "quote": "..."} where quote is copied EXACTLY, character for character, from source N (a short span: the sentence or table row that contains the fact). Put the marker [المصدر N] right after the sentence that uses source N.
 4. Applicability: use a passage only if it is about the SAME case the member asked about (same nationality / university country / membership type / program / fund / year / age band ...). Never carry a fee, rule or number from one category to another. When the answer differs per category and the member has not said which applies:
    - If the message or conversation already implies the category (e.g. "Jordanian university graduate", "Arab engineers", "foreign engineers"), use it - do not ask.
@@ -214,6 +218,32 @@ def parse_composition(data: Dict[str, Any]) -> Composition:
             "priority": t.get("priority") if t.get("priority") in PRIORITIES else "normal",
             "request_kind": t.get("request_kind") if t.get("request_kind") in REQUEST_KINDS else "استفسار",
         }
+    elif not c.transfer:
+        # Auto-detect escalation intent if model promised transfer in text but omitted structured transfer
+        transfer_keywords = [
+            "أحول سؤالك", "أحول طلبك", "تحويل طلبك", "سأحول سؤالك", "سأحولك", "أرسلت للدعم",
+            "سيتواصل معك الموظف", "سأرفع الحالة", "أقترح أن أحول", "قسم الشبكة الطبية",
+            "الدعم الفني", "هيئة المكاتب", "دائرة الشؤون النقابية"
+        ]
+        if any(kw in c.answer for kw in transfer_keywords):
+            detected_dept = "الاستعلامات العامة"
+            if "شبكة" in c.answer or "طبي" in c.answer:
+                detected_dept = "صندوق التأمين الصحي"
+            elif "دعم" in c.answer or "تطبيق" in c.answer or "فني" in c.answer:
+                detected_dept = "الدعم الفني للخدمات الإلكترونية"
+            elif "مكتب" in c.answer or "هيئة" in c.answer or "شركة" in c.answer:
+                detected_dept = "هيئة المكاتب والشركات الهندسية"
+            elif "تقاعد" in c.answer:
+                detected_dept = "صندوق التقاعد"
+
+            c.transfer = {
+                "department": detected_dept,
+                "summary": c.answer[:120],
+                "priority": "normal",
+                "request_kind": "استفسار",
+            }
+            if c.action == "answer":
+                c.action = "offer_transfer"
     return c
 
 

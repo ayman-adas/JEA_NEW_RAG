@@ -181,3 +181,28 @@ class BackendTicketingClient:
                 "fallback": True,
                 "message": f"تم تسجيل تذكرة الدعم الفني محلياً برقم مرجعي #{ref_id}",
             }
+
+    def update_ticket_contact(self, ticket_id: Any, phone: str) -> bool:
+        """Updates contact phone for an existing ticket on the backend."""
+        if not TICKETING_ENABLED or not ticket_id or not phone:
+            return False
+        clean_id = str(ticket_id).lstrip("#")
+        endpoint = f"{self.base_url}/api/v1/tickets/{clean_id}"
+        headers = {
+            "Content-Type": "application/json",
+            "x-internal-token": self.bypass_token,
+        }
+        payload = {
+            "userPhoneNumber": str(phone).strip(),
+            "note": f"تم تزويد رقم الهاتف للتواصل: {phone}",
+        }
+        try:
+            resp = self.session.patch(endpoint, json=payload, headers=headers, timeout=5.0)
+            if resp.status_code in (200, 204):
+                return True
+            note_ep = f"{self.base_url}/api/v1/tickets/{clean_id}/notes"
+            self.session.post(note_ep, json={"content": f"رقم هاتف المستخدم للتواصل: {phone}"}, headers=headers, timeout=5.0)
+            return True
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Failed to update remote ticket contact: %s", exc)
+            return False

@@ -69,8 +69,11 @@ class CrossEncoderReranker:
         scored = [dict(c) for c in candidates]
         scores: Optional[List[float]] = None
         if self.model:
+            # On CPU, score only the top candidates to avoid thread starvation and high latency
+            max_to_score = 8 if self._device == "cpu" else len(scored)
+            to_score = scored[:max_to_score]
             pairs = []
-            for c in scored:
+            for c in to_score:
                 parent = c.get("parent_text") or ""
                 child = c.get("text") or ""
                 if parent and len(parent) <= self.MAX_RERANK_CHARS:
@@ -85,13 +88,19 @@ class CrossEncoderReranker:
                 pairs.append([query, f"{head}\n{body}".strip()])
             try:
                 with self._lock:
-                    raw = self.model.compute_score(pairs, normalize=True, batch_size=8, max_length=512)
+                    max_len = 256 if self._device == "cpu" else 512
+                    batch_sz = 4 if self._device == "cpu" else 8
+                    raw = self.model.compute_score(pairs, normalize=True, batch_size=batch_sz, max_length=max_len)
                 scores = [float(raw)] if isinstance(raw, (int, float)) else [float(s) for s in raw]
             except Exception as exc:  # noqa: BLE001
                 logger.warning("Cross-encoder scoring failed: %s", exc)
         for i, c in enumerate(scored):
-            c["relevance"] = round(scores[i], 4) if scores else round(self._fallback_relevance(c), 4)
-            c["relevance_source"] = "cross_encoder" if scores else "fusion"
+            if scores and i < len(scores):
+                c["relevance"] = round(scores[i], 4)
+                c["relevance_source"] = "cross_encoder"
+            else:
+                c["relevance"] = round(self._fallback_relevance(c), 4)
+                c["relevance_source"] = "fusion"
         scored.sort(key=lambda c: c["relevance"], reverse=True)
         return scored
 

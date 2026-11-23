@@ -412,3 +412,26 @@ class TestEngine:
         events = list(eng.respond_stream("كم رسوم الانتساب؟"))
         assert events[0]["type"] == "meta" and events[-1]["type"] == "done"
         assert "".join(e["token"] for e in events if e["type"] == "token") == events[-1]["answer"]
+
+    def test_followup_phone_number_updates_existing_ticket(self, monkeypatch):
+        import time
+        eng, _, tickets, _ = _engine(monkeypatch, _u(), [GOOD])
+        eng._last_ticket["sess_test_1"] = (time.time(), 1073, "دائرة الشؤون النقابية")
+
+        res = eng.respond("رقمي 0785115632", session_id="sess_test_1")
+        assert res["ticket_id"] == 1073
+        assert "0785115632" in res["answer"]
+        assert "1073" in res["answer"]
+        assert len(tickets) == 0  # No new duplicate ticket created!
+
+    def test_composer_transfer_auto_recovery(self):
+        from src.assistant.composer import parse_composition
+        data = {
+            "action": "answer",
+            "answer": "أرسلت للدعم الفني بخصوص المشكلة وسيتواصل معك الموظف قريباً.",
+            "transfer": None,
+        }
+        comp = parse_composition(data)
+        assert comp.action == "offer_transfer"
+        assert comp.transfer is not None
+        assert comp.transfer["department"] == "الدعم الفني للخدمات الإلكترونية"

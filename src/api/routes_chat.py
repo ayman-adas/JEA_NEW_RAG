@@ -181,14 +181,34 @@ def chat_with_kb(
             user_dict["phone"] = ph
 
     bot = get_chatbot()
-    response = bot.answer_question(
-        query=q,
-        history=hist_dicts,
-        top_k=k,
-        session_id=session_id,
-        user=user_dict,
-        lang=eff_lang,
-    )
+    try:
+        response = bot.answer_question(
+            query=q,
+            history=hist_dicts,
+            top_k=k,
+            session_id=session_id,
+            user=user_dict,
+            lang=eff_lang,
+        )
+    except Exception as exc:
+        logger.error("Unhandled error in chat turn: %s", exc, exc_info=True)
+        fallback_msg = (
+            "عذراً، حدث خطأ مؤقت أثناء معالجة استفسارك. يرجى إعادة المحاولة أو التواصل مع الدعم الفني."
+            if eff_lang == "ar" else
+            "Sorry, a temporary error occurred while processing your request. Please try again or contact support."
+        )
+        return {
+            "answer": fallback_msg,
+            "action": "answer",
+            "sources": [],
+            "transfer": None,
+            "ticket_id": None,
+            "escalated": False,
+            "can_escalate": False,
+            "cache_hit": False,
+            "language": eff_lang,
+            "error": str(exc),
+        }
 
     ans = response.get("answer", "")
     if session_id and q and ans:
