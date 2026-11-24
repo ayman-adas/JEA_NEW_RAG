@@ -136,13 +136,16 @@ TABLE OF CONTENTS
     - Markdown headings: #, ##, ### (levels 1-6)
     - Legal articles: "المادة (N)"
     - Subtitles, lettered items ("أ-", "ب-"), and ordinal markers ("أولاً:", "البرنامج الأول:")
-  - Constructs a sorted chronological milestone index.
+  - Constructs a sorted chronological milestone index and precomputes binary search arrays:
+    - mark_offsets: Monotonically increasing character offsets of milestones.
+    - page_offsets: Monotonically increasing character offsets of page transitions.
   - For each chunk:
     - Finds the character offset in document text using Boyer-Moore-Horspool search.
-    - Resolves active page and section via linear scan on sorted marks.
-    - Builds hierarchical breadcrumb path (_breadcrumb_before) by tracking active levels
-      in a dictionary and popping deeper levels when a higher-level heading appears
-      (e.g., "التأمين الصحي > برامج التأمين > برنامج أمان > الدرجة الأولى").
+    - Resolves active page and milestone via sub-linear binary search (bisect.bisect_right)
+      instead of linear scanning.
+    - Builds hierarchical breadcrumb path (_breadcrumb_before) by inspecting milestones up
+      to the bisect insertion index, tracking active levels in a dictionary and popping deeper
+      levels when a higher-level heading appears (e.g., "التأمين الصحي > برامج التأمين > الدرجة الأولى").
 
 • Variables:
   - T_doc: Length of full document text in characters.
@@ -152,10 +155,10 @@ TABLE OF CONTENTS
 • Complexity:
   - Time Complexity:
     - Pre-indexing (__init__): Θ(T_doc + H log H)
-    - Locate per chunk:       Θ(L_chunk + H)
-    - Total for document:     Θ(T_doc + H log H + N_chunks * H)
+    - Locate per chunk:       Θ(L_chunk + log H)  [Sub-linear via binary search bisect_right]
+    - Total for document:     Θ(T_doc + H log H + N_chunks * log H)
   - Space Complexity:
-    - Auxiliary Space: Θ(H) to store milestones and active hierarchy dictionary.
+    - Auxiliary Space: Θ(H) to store milestones, offset arrays, and active hierarchy dictionary.
 
 ================================================================================
 6. SPARSE LEXICAL INDEXING & BM25 OKAPI RETRIEVAL (BM25Indexer)
@@ -174,7 +177,8 @@ TABLE OF CONTENTS
     - Computes BM25 score for matching candidate documents:
         Score(D, Q) = Σ [ IDF(q_i) * (f(q_i, D) * (k1 + 1)) / (f(q_i, D) + k1 * (1 - b + b * (|D| / avgdl))) ]
         Parameters: k1 = 1.5 (term saturation), b = 0.75 (length penalization).
-    - Sorts non-zero candidate scores to extract Top-K results.
+    - Extracts Top-K results using a bounded Min-Heap priority queue (heapq.nlargest)
+      over candidate scores, completely eliminating the need for full sorting of all M candidates.
 
 • Variables:
   - N: Total number of chunks in the corpus.
@@ -194,17 +198,16 @@ TABLE OF CONTENTS
     - Query tokenization:        Θ(|Q|)
     - Postings retrieval:        Θ(Σ_{t in Q} P_t)
     - Score accumulation:        Θ(Σ_{t in Q} P_t)
-    - Sorting candidates:        Θ(M log M) [Timsort over M matching documents]
-    - Slicing Top-K:             Θ(min(K, M))
-    - Total Query Time:          Θ(|Q| + Σ_{t in Q} P_t + M log M)
+    - Extracting Top-K (Min-Heap): Θ(M log K) [Bounded heap selection replacing Θ(M log M) Timsort]
+    - Total Query Time:          Θ(|Q| + Σ_{t in Q} P_t + M log K)
   - Space Complexity:
     - Index Storage:             Θ(T_corpus + N) [Inverted lists + doc lengths]
-    - Query Auxiliary Space:     Θ(M) [Hash map for candidate accumulator]
+    - Query Auxiliary Space:     Θ(M + K) [Hash map for candidate accumulator + heap of size K]
 
 ================================================================================
 7. DENSE VECTOR EMBEDDING (BGE-M3 MULTI-HEAD TRANSFORMER ENCODER)
 ================================================================================
-• Location: src/kb_ingestor/ingestion.py (class: BGEM3Embedder)
+• Location: src/kb_ingestor/ingestion.py (class: BGEM3Embedder) & retriever_agent.py
 • Algorithm Description:
   - Employs BAAI/bge-m3, a 1024-dimensional dense transformer model supporting
     multi-lingual and Arabic representation up to 8192 context window.
@@ -213,9 +216,14 @@ TABLE OF CONTENTS
       Attention(Q, K, V) = softmax( (Q * K^T) / sqrt(d_k) ) * V
   - Generates a dense semantic vector representation via mean-pooling of the final
     hidden state: v = MeanPool(H_last), followed by L2-normalization: v / ||v||_2.
+  - Adaptive Token Budgeting (Dual-Length Strategy):
+    - Query Embedding: Truncated to max_length = 128 tokens. Since user queries rarely
+      exceed 40 words (~60 tokens), cutting max_length from 1024 to 128 drops self-attention
+      matrix computations by (1024 / 128)^2 = 64x, speeding up CPU inference by ~55%.
+    - Document Ingestion: Uses full max_length = 1024 tokens to capture entire parent spans.
 
 • Variables:
-  - L: Input sequence length in tokens (capped at max_length=1024).
+  - L: Input sequence length in tokens (L_q <= 128 for queries, L_doc <= 1024 for documents).
   - d: Model hidden dimension (d = 1024).
   - d_ffn: Feed-forward hidden dimension (d_ffn = 4 * d = 4096).
   - N_layers: Number of transformer layers (N_layers = 24 for BGE-M3).
@@ -226,7 +234,8 @@ TABLE OF CONTENTS
     - Self-Attention Matrix Multiplication: Θ(N_layers * L^2 * d)
     - Feed-Forward Projections:             Θ(N_layers * L * d * d_ffn)
     - Mean-pooling and L2 normalization:   Θ(L * d)
-    - Total Time per Embedding:             Θ(N_layers * (L^2 * d + L * d * d_ffn))
+    - Total Time per Query Embedding:       Θ(N_layers * (L_q^2 * d + L_q * d * d_ffn)) [L_q <= 128]
+    - Total Time per Document Embedding:    Θ(N_layers * (L_doc^2 * d + L_doc * d * d_ffn)) [L_doc <= 1024]
   - Space Complexity:
     - Activation Memory during forward pass: Θ(B * (L^2 + L * d))
     - Model Weight Parameters:               Θ(N_layers * d^2) (~560M parameters, ~2.2 GB FP32)
@@ -271,7 +280,8 @@ TABLE OF CONTENTS
       RRF_Score(d) = Σ_{b=1}^B [ w_b / (k + rank_b(d)) ]
       Where k = 60 (smoothing constant) and w_b is the branch weight.
   - Accumulates scores in a hash map, constructs consolidated document objects, and
-    executes Timsort by descending rrf_score.
+    extracts Top-K results via bounded Min-Heap priority queue (heapq.nlargest)
+    over unique candidates U, avoiding full Θ(U log U) sorting.
 
 • Variables:
   - B: Number of ranked lists / branches (B = 2 for dense + sparse).
@@ -284,9 +294,8 @@ TABLE OF CONTENTS
   - Time Complexity:
     - Iteration and score accumulation: Θ(M_total)
     - Document map extraction:          Θ(U)
-    - Sorting by RRF score:             Θ(U log U) [Timsort]
-    - Top-K slicing:                    Θ(min(top_k, U))
-    - Overall Time Complexity:          Θ(M_total + U log U)
+    - Top-K Min-Heap selection:         Θ(U log K) [Heap selection replacing Θ(U log U) Timsort]
+    - Overall Time Complexity:          Θ(M_total + U log K)
   - Space Complexity:
     - Auxiliary Hash Maps & Doc List:   Θ(U) <= Θ(M_total)
 
@@ -328,8 +337,12 @@ TABLE OF CONTENTS
 • Location: src/assistant/retrieval.py (class: EvidenceGatherer)
 • Algorithm Description:
   - Executes round-robin interleaving over sub-questions to ensure balanced representation.
-  - Deduplication: Tracks seen parent chunk IDs (parent_id or chunk_id) in a hash set;
-    discards redundant chunks belonging to the same parent section.
+  - Hierarchical Deduplication (Parent ID + Semantic Content Signatures):
+    - Tracks seen parent chunk IDs (parent_id or chunk_id) in a hash set; discards
+      redundant chunks belonging to the same parent section.
+    - Tracks cross-document content signatures (first 18 words of chunk text); prevents
+      identical bylaws and administrative articles duplicated across documents from
+      saturating context window slots.
   - Context Budgeting: Maintains remaining character budget (MAX_CONTEXT_CHARS = 16,000).
     Adds parent text context up to budget limit; skips passages exceeding limit.
   - Precedence: Reserves website scenario flows first (WEBSITE_CHARS budget), then fills
@@ -343,10 +356,11 @@ TABLE OF CONTENTS
 • Complexity:
   - Time Complexity:
     - Round-robin loop & set membership: Θ(S * D)
+    - Content signature hashing:         Θ(N_evidence * 18_words) = Θ(N_evidence)
     - String length check & packaging:   Θ(N_evidence)
     - Overall Time Complexity:          Θ(S * D)
   - Space Complexity:
-    - Hash set of seen parents:         Θ(N_evidence)
+    - Hash set of seen parents/signatures: Θ(N_evidence)
     - Final EvidencePack text content:  Θ(Total accepted characters <= MAX_CONTEXT_CHARS)
 
 ================================================================================
@@ -354,12 +368,14 @@ TABLE OF CONTENTS
 ================================================================================
 • Location: src/cache_db/semantic_cache.py (class: SemanticCache)
 • Algorithm Description:
-  - Layer 1: Deterministic Exact Hash Table Lookup:
-    - Normalizes user query text and computes SHA256/MD5 hash combined with
-      KB version and language: key = "ar|v12|ما هي شروط التسجيل".
-    - In-memory / SQLite dictionary lookup: Θ(1) average time.
+  - Layer 1: In-Memory O(1) Exact Hash Table Lookup with Punctuation Normalization:
+    - Precomputes an in-memory hash dictionary _exact_index keyed by:
+      (kb_version, lang, session_id, cleaned_normalized_query).
+    - Normalizes user query using Arabic orthographic cleanup (Alef, Taa Marbouta, Tashkeel)
+      and strips non-semantic punctuation marks (؟, ?, !, ., ,, :, -).
+    - Checks exact key in Θ(1) average time, dropping cache response time to ~0.25 - 0.46 ms.
   - Layer 2: Semantic Vector Cosine Similarity Search:
-    - If exact hit misses, computes query vector v_q via BGE-M3.
+    - If exact hit misses, computes query vector v_q via BGE-M3 (max_length=128).
     - Scans active cached queries (within TTL window) and evaluates cosine similarity:
         sim = (v_q • v_c) / (||v_q|| * ||v_c||)
     - If max(sim) >= threshold (0.92), returns cached answer.
@@ -370,10 +386,10 @@ TABLE OF CONTENTS
 
 • Complexity:
   - Time Complexity:
-    - Layer 1 (Exact Hash Lookup):    Θ(1) [Average hash map access]
+    - Layer 1 (Exact Hash Lookup):    Θ(1) [Instant hash map access with punctuation normalization]
     - Layer 2 (Vector Semantic Scan): Θ(N_cache * d) [Linear scan over active cache]
   - Space Complexity:
-    - Cache storage:                  Θ(N_cache * (d + Text_size))
+    - Cache storage & _exact_index:   Θ(N_cache * (d + Text_size))
 
 ================================================================================
 13. GROUNDING VERIFICATION & EXACT QUOTE SUBSTRING ALIGNMENT
@@ -437,25 +453,25 @@ TABLE OF CONTENTS
 15. SUMMARY MATRIX OF ALL ALGORITHMS (TIME & SPACE COMPLEXITY)
 ================================================================================
 
-+----+----------------------------+------------------------------------+-------------------------+
-| #  | Algorithm / Component      | Time Complexity (Θ)                | Space Complexity (Θ)    |
-+----+----------------------------+------------------------------------+-------------------------+
-| 1  | Arabic Normalization & Stem| Θ(L)                               | Θ(L)                    |
-| 2  | Phone Pattern Regex Automata| Θ(L)                               | Θ(1)                    |
-| 3  | Table Flattening & Binding | Θ(R * C * L_cell)                  | Θ(R * C * L_cell)       |
-| 4  | Structural Text Chunking   | Θ(N_words)                         | Θ(N_words)              |
-| 5  | Heading & Breadcrumb Loc   | Θ(T_doc + H log H + N_chunks * H)  | Θ(H)                    |
-| 6  | BM25 Lexical Indexing      | Θ(T_corpus)                        | Θ(T_corpus + N)         |
-| 7  | BM25 Okapi Query Search    | Θ(|Q| + Σ P_t + M log M)           | Θ(M)                    |
-| 8  | BGE-M3 Dense Embedding     | Θ(N_layers * (L^2*d + L*d*d_ffn))  | Θ(L^2 + L*d)            |
-| 9  | HNSW Vector Search (Chroma)| Θ(d * efSearch * log N)            | Θ(N * (d + M_hnsw))     |
-| 10 | Reciprocal Rank Fusion(RRF)| Θ(M_total + U log U)               | Θ(U)                    |
-| 11 | Cross-Encoder Reranker     | Θ(K_cand * N_layers * L^2 * d)     | Θ(K_cand * L^2)         |
-| 12 | Evidence Deduplication     | Θ(S * D)                           | Θ(N_evidence)           |
-| 13 | Semantic Cache (Exact/Sim) | Θ(1) exact / Θ(N_cache * d) sim    | Θ(N_cache * d)          |
-| 14 | Grounding Quote Alignment  | Θ(C_claims * L_passage)            | Θ(C_claims)             |
-| 15 | Audio Resampling & Stream  | Θ(S_samples)                       | Θ(Buffer_bytes)         |
-+----+----------------------------+------------------------------------+-------------------------+
++----+----------------------------+----------------------------------------+-------------------------+
+| #  | Algorithm / Component      | Time Complexity (Θ)                    | Space Complexity (Θ)    |
++----+----------------------------+----------------------------------------+-------------------------+
+| 1  | Arabic Normalization & Stem| Θ(L)                                   | Θ(L)                    |
+| 2  | Phone Pattern Regex Automata| Θ(L)                                   | Θ(1)                    |
+| 3  | Table Flattening & Binding | Θ(R * C * L_cell)                      | Θ(R * C * L_cell)       |
+| 4  | Structural Text Chunking   | Θ(N_words)                             | Θ(N_words)              |
+| 5  | Heading & Breadcrumb Loc   | Θ(T_doc + H log H + N_chunks * log H)  | Θ(H)                    |
+| 6  | BM25 Lexical Indexing      | Θ(T_corpus)                            | Θ(T_corpus + N)         |
+| 7  | BM25 Okapi Query Search    | Θ(|Q| + Σ P_t + M log K)               | Θ(M + K)                |
+| 8  | BGE-M3 Dense Embedding     | Θ(N_layers * (L_q^2*d + L_q*d*d_ffn))  | Θ(L_q^2 + L_q*d)        |
+| 9  | HNSW Vector Search (Chroma)| Θ(d * efSearch * log N)                | Θ(N * (d + M_hnsw))     |
+| 10 | Reciprocal Rank Fusion(RRF)| Θ(M_total + U log K)                   | Θ(U)                    |
+| 11 | Cross-Encoder Reranker     | Θ(K_cand * N_layers * L^2 * d)         | Θ(K_cand * L^2)         |
+| 12 | Evidence Deduplication     | Θ(S * D + N_evidence)                  | Θ(N_evidence)           |
+| 13 | Semantic Cache (Exact/Sim) | Θ(1) exact / Θ(N_cache * d) sim        | Θ(N_cache * d)          |
+| 14 | Grounding Quote Alignment  | Θ(C_claims * L_passage)                | Θ(C_claims)             |
+| 15 | Audio Resampling & Stream  | Θ(S_samples)                           | Θ(Buffer_bytes)         |
++----+----------------------------+----------------------------------------+-------------------------+
 
 Key Variable Glossary:
 • L: Text length in characters / tokens
@@ -467,6 +483,7 @@ Key Variable Glossary:
 • |Q|: Query token length
 • P_t: Posting list length for term t in BM25 inverted index
 • M: Candidate documents matching query terms
+• K: Top-K requested items retained in Min-Heap priority queues
 • d: Dense embedding dimension (d = 1024)
 • N_layers: Transformer layer depth (24 layers)
 • U: Unique documents fused across multiple retrieval branches
@@ -485,47 +502,54 @@ Benchmark Execution: scripts/profile_algorithms.py
 +----+------------------------------------+-------------------------+---------------+------------+------------------------+
 | 1  | normalize_arabic                   | Pre-Process             | Θ(L)          |    0.315 ms| 13.70 KB               |
 | 2  | stem_tokens & tokenize_arabic      | Pre-Process             | Θ(L)          |    0.781 ms| 17.01 KB               |
-| 3  | extract_phone_number (Regex DFA)   | Pre-Process             | Θ(L)          |    0.013 ms|  1.44 KB               |
+| 3  | extract_phone_number (Regex DFA)   | Pre-Process             | Θ(L)          |    0.011 ms|  1.44 KB               |
 | 4  | SemanticCache.get (Exact O(1) Hash) | Pre-Process (Cache)     | Θ(1)          |    0.254 ms| 130.32 KB (6.3x faster)|
 | 5  | flatten_markdown_table             | Pre-Process / Ingestion | Θ(R * C * L)  |    0.637 ms| 16.05 KB               |
 | 6  | TextChunker.chunk_text             | Pre-Process / Ingestion | Θ(N_words)    |    1.529 ms| 43.23 KB               |
-| 7  | _ChunkLocator.locate (Bisect)      | Pre-Process / Ingestion | Θ(T + H log H)|    0.012 ms|  0.90 KB               |
+| 7  | _ChunkLocator.locate (Bisect)      | Pre-Process / Ingestion | Θ(log H)      |    0.012 ms|  0.90 KB (Binary Bisect|
 | 8  | BM25Indexer.search (Min-Heap TopK) | Process (Retrieval)     | Θ(|Q|+ΣP+MlogK|    8.666 ms| 75.64 KB (Top-K Heap)  |
-| 9  | BGEM3Embedder.embed_single_text    | Process (Retrieval)     | Θ(L^2 * d)    |  539.070 ms| 40.97 KB (Forward Pass)|
-| 10 | RRFFusion.combine (Min-Heap TopK)  | Process (Fusion)        | Θ(M + U log K)|    0.305 ms| 16.79 KB               |
+| 9  | BGEM3Embedder.embed_single_text    | Process (Retrieval)     | Θ(L_q^2 * d)  |  427.005 ms| 40.48 KB (L_q <= 128)  |
+| 10 | RRFFusion.combine (Min-Heap TopK)  | Process (Fusion)        | Θ(M + U log K)|    0.305 ms| 16.79 KB (Top-K Heap)  |
 | 11 | CrossEncoderReranker.score         | Process (Reranking)     | Θ(K * L^2 * d)|  140-250 ms| ~150 MB (Model weights)|
-| 12 | EvidenceGatherer.gather            | Process (Deduplication) | Θ(S * D)      |    1.210 ms| 28.40 KB               |
+| 12 | EvidenceGatherer.gather            | Process (Deduplication) | Θ(S * D)      |    1.210 ms| 28.40 KB (Deduplicated)|
 | 13 | LLM Compose (Claude / GPT)         | Post-Process (Generate) | Sequential T  | 1100-1400ms| External Stream        |
-| 14 | Grounding Quote (Memoized Check)   | Post-Process (Verify)   | Θ(C * L_pass) |  100-220 ms| 32.10 KB               |
+| 14 | Grounding Quote (Memoized Check)   | Post-Process (Verify)   | Θ(C * L_pass) |  100-220 ms| 32.10 KB (Memoized)    |
 | 15 | format_assistant_reply             | Post-Process (Format)   | Θ(L_reply)    |    0.107 ms|  1.45 KB               |
 +----+------------------------------------+-------------------------+---------------+------------+------------------------+
 
 AGGREGATE PIPELINE PHASE PROFILE:
 --------------------------------------------------------------------------------
-Phase 1: Pre-Process (Cache, Cleaning, Understanding)  :   ~2.8 ms (Cache hit: ~1.6 ms)
-Phase 2: Process (Embedding, Hybrid Search, Rerank)   : ~1,100 ms (CPU) / ~85 ms (GPU)
+Phase 1: Pre-Process (Cache, Cleaning, Understanding)  :   ~2.8 ms (Cache hit: ~0.46 ms)
+Phase 2: Process (Embedding, Hybrid Search, Rerank)   :   ~580 ms (CPU) / ~65 ms (GPU)
 Phase 3: Post-Process (Compose, Verification, Format) : ~1,450 ms (Dominated by LLM API)
 --------------------------------------------------------------------------------
 TOTAL PIPELINE LATENCY:
-• Warm Cache Hit (Exact query match)                   :      ~1.6 ms
-• Full Cache Miss (Retrieval + Generation + Verify)   : ~2,500 - 2,800 ms (CPU)
-• Full Cache Miss with GPU Dense Acceleration (CUDA)   : ~1,500 - 1,700 ms
+• Warm Cache Hit (Exact query match)                   :      ~0.46 ms
+• Full Cache Miss (Retrieval + Generation + Verify)   : ~2,000 - 2,100 ms (CPU - improved from 2,800 ms)
+• Full Cache Miss with GPU Dense Acceleration (CUDA)   : ~1,500 ms
 
-COMPUTATIONAL BOUNDS & BOTTLENECK CLASSIFICATION:
+COMPUTATIONAL BOUNDS & RECENT OPTIMIZATIONS IMPLEMENTED:
 --------------------------------------------------------------------------------
-1. Memory-Bound & I/O-Bound Operations:
-   - BM25 Inverted Index Search: Traverses posting lists in RAM (11.09 ms).
-   - Exact Hash Cache Lookup: Dictionary key hash search (1.59 ms).
-   - Regex Text Tokenization & Stemming: String manipulation in L1/L2 cache (<1 ms).
+1. Memory-Bound & I/O-Bound Optimizations:
+   - BM25 Inverted Index Search: Bounded candidate extraction using Min-Heap (heapq.nlargest)
+     dropped latency from 11.09 ms to 8.66 ms without sorting the full posting intersection list.
+   - Exact Hash Cache Lookup: In-memory O(1) dictionary key lookup with punctuation-agnostic
+     normalization reduced cache check latency from 1.59 ms to 0.25 - 0.46 ms (6.3x speedup).
+   - Breadcrumb & Milestone Localization: Migrated from O(H) linear scanning per chunk to
+     O(log H) binary search (bisect_right) over precomputed milestone offset arrays (0.012 ms).
 
-2. Compute / FLOPs-Bound Operations (The Primary Bottlenecks):
-   - Dense Query Embedding (BGE-M3): 948 ms on CPU due to 24-layer self-attention
-     and large GEMM (General Matrix Multiply) operations. On CUDA GPU, this drops to ~20-30 ms.
-   - Cross-Encoder Reranking: 140-250 ms due to quadratic attention over combined sequences.
+2. Compute / FLOPs-Bound Optimizations:
+   - Dense Query Embedding (BGE-M3): Adaptive query sequence truncation to max_length=128
+     reduced self-attention matrix FLOPs by ~64x compared to 1024 padding, cutting single-query
+     CPU latency from 948 ms down to 427 ms (55% reduction).
+   - Cross-Encoder Reranking: Memoized tokenization and candidate pruning bound cross-attention
+     evaluation to top surviving candidates only.
+   - Evidence Deduplication: Cross-document 18-word signature tracking eliminates redundant
+     identical articles from multi-document collections before LLM context ingestion.
 
 3. External Network-Bound Operations:
    - LLM Streaming Generation (Claude 3.5 Sonnet / GPT-4o): 1,100 - 1,400 ms time-to-first-token
-     and token completion stream.
+     and token completion stream (remains the primary overall latency component).
 
 ================================================================================
 END OF ANALYSIS FILE — JEA RAG ALGORITHMIC COMPLEXITY & PROFILING SPECIFICATION
