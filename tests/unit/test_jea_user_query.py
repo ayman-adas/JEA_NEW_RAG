@@ -43,6 +43,18 @@ class TestUserIdentityExtraction:
         num, utype, phone = self.service.extract_identity(None, query, history)
         assert num == "54321"
 
+    def test_rejects_uuid_and_tracking_ids_as_engineer_number(self):
+        # A browser session / visitor UUID must NEVER be parsed as an engineer number
+        ctx = {"user_id": "4bca607f-f6d5-46f3-9135-61240ff2aa08"}
+        num, utype, phone = self.service.extract_identity(ctx, "كم الذمم المالية؟")
+        assert num is None
+
+    def test_prefers_text_number_when_context_contains_uuid(self):
+        ctx = {"user_id": "4bca607f-f6d5-46f3-9135-61240ff2aa08"}
+        query = "أنا مهندس ورقمي 998877 كم رصيدي؟"
+        num, utype, phone = self.service.extract_identity(ctx, query)
+        assert num == "998877"
+
 
 @pytest.mark.unit
 class TestPersonalDataRouting:

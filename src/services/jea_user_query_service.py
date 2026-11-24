@@ -102,6 +102,19 @@ class JeaUserQueryService:
 
     # ─── Identity & Intent Resolution ──────────────────────────────────────────
 
+    @staticmethod
+    def is_valid_eng_key(val: Any) -> bool:
+        """Validate if a value is a legitimate JEA engineering number or national ID.
+        Rejects UUIDs, tracking IDs, non-numeric strings, and placeholders."""
+        if val is None:
+            return False
+        s = str(val).strip().lstrip("#")
+        if not s or s.lower() in ("none", "null", "0", "undefined", "guest", "anonymous"):
+            return False
+        # A valid JEA membership number is numeric (1-7 digits) or national ID (10 digits)
+        # Any string containing hyphens, hex letters (like UUIDs), or length > 10 is NOT a membership number
+        return s.isdigit() and (1 <= len(s) <= 10)
+
     def extract_identity(
         self,
         user_context: Optional[Dict[str, Any]] = None,
@@ -110,19 +123,16 @@ class JeaUserQueryService:
     ) -> Tuple[Optional[str], int, Optional[str]]:
         """Extracts (engineer_number, user_type_code, phone) from context or text."""
         ctx = user_context or {}
-        num = (
-            ctx.get("engineer_number")
-            or ctx.get("p_eng_key")
-            or ctx.get("user_id")
-            or ctx.get("national_id")
-            or ctx.get("number")
-        )
-        if num is not None:
-            num = str(num).strip()
-            if num.lower() in ("none", "null", "0", ""):
-                num = None
+        num = None
 
-        # Fallback: Extract from user text if not in context
+        # 1. Search candidate fields in context, but strictly validate numeric engineer / national IDs
+        for key in ("engineer_number", "p_eng_key", "national_id", "number", "user_id"):
+            val = ctx.get(key)
+            if self.is_valid_eng_key(val):
+                num = str(val).strip().lstrip("#")
+                break
+
+        # 2. Fallback: Extract from user text if not in context
         if not num and text:
             # Pattern: رقمي 12345 or رقم المهندس 12345 or #12345
             match = re.search(
@@ -138,7 +148,7 @@ class JeaUserQueryService:
                 if match_digits:
                     num = match_digits.group(1).strip()
 
-        # Fallback: Check history for previous mention of number
+        # 3. Fallback: Check history for previous mention of number
         if not num and history:
             for turn in reversed(history):
                 if isinstance(turn, dict) and turn.get("role") == "user":
