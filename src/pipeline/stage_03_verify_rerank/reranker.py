@@ -39,6 +39,22 @@ class CrossEncoderReranker:
 
     def _load(self):
         if self.model is None:
+            from pathlib import Path
+            onnx_dir = Path("models/bge-reranker-int8")
+            if onnx_dir.exists() and any(onnx_dir.iterdir()):
+                try:
+                    from optimum.onnxruntime import ORTModelForSequenceClassification
+                    from transformers import AutoTokenizer
+
+                    logger.info("Loading ONNX INT8 Reranker from %s", onnx_dir)
+                    self._onnx_tokenizer = AutoTokenizer.from_pretrained(str(onnx_dir))
+                    self._onnx_model = ORTModelForSequenceClassification.from_pretrained(str(onnx_dir))
+                    self._is_onnx = True
+                    self.model = True
+                    return
+                except Exception as exc:
+                    logger.warning("Could not load ONNX Reranker (%s); falling back to FlagReranker.", exc)
+
             try:
                 from FlagEmbedding import FlagReranker
 
@@ -86,14 +102,27 @@ class CrossEncoderReranker:
                     body = child
                 head = " - ".join(p for p in (c.get("doc_title", ""), c.get("section", "")) if p)
                 pairs.append([query, f"{head}\n{body}".strip()])
-            try:
-                with self._lock:
-                    max_len = 256 if self._device == "cpu" else 512
-                    batch_sz = 4 if self._device == "cpu" else 8
-                    raw = self.model.compute_score(pairs, normalize=True, batch_size=batch_sz, max_length=max_len)
-                scores = [float(raw)] if isinstance(raw, (int, float)) else [float(s) for s in raw]
-            except Exception as exc:  # noqa: BLE001
-                logger.warning("Cross-encoder scoring failed: %s", exc)
+            max_len = 256 if self._device == "cpu" else 512
+            if getattr(self, "_is_onnx", False):
+                import numpy as np
+                try:
+                    with self._lock:
+                        inputs = self._onnx_tokenizer(
+                            pairs, padding=True, truncation=True, max_length=max_len, return_tensors="np"
+                        )
+                        logits = self._onnx_model(**inputs).logits
+                        raw_scores = 1.0 / (1.0 + np.exp(-logits.flatten()))
+                    scores = [float(s) for s in raw_scores]
+                except Exception as exc:
+                    logger.warning("ONNX Cross-encoder scoring failed: %s", exc)
+            else:
+                try:
+                    with self._lock:
+                        batch_sz = 4 if self._device == "cpu" else 8
+                        raw = self.model.compute_score(pairs, normalize=True, batch_size=batch_sz, max_length=max_len)
+                    scores = [float(raw)] if isinstance(raw, (int, float)) else [float(s) for s in raw]
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("Cross-encoder scoring failed: %s", exc)
         for i, c in enumerate(scored):
             if scores and i < len(scores):
                 c["relevance"] = round(scores[i], 4)

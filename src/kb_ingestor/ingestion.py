@@ -463,6 +463,21 @@ class BGEM3Embedder:
         return cls._instance
 
     def _load_model(self):
+        onnx_dir = Path("models/bge-m3-int8")
+        if onnx_dir.exists() and any(onnx_dir.iterdir()):
+            try:
+                from optimum.onnxruntime import ORTModelForFeatureExtraction
+                from transformers import AutoTokenizer
+
+                logger.info("Loading ONNX INT8 BGE-M3 from %s", onnx_dir)
+                self._onnx_tokenizer = AutoTokenizer.from_pretrained(str(onnx_dir))
+                self._onnx_model = ORTModelForFeatureExtraction.from_pretrained(str(onnx_dir))
+                self._is_onnx = True
+                self.model = True
+                return
+            except Exception as exc:
+                logger.warning("Could not load ONNX BGE-M3 (%s); falling back to PyTorch.", exc)
+
         try:
             from FlagEmbedding import BGEM3FlagModel
         except ImportError as exc:
@@ -484,6 +499,20 @@ class BGEM3Embedder:
     def embed_texts(self, texts: List[str], max_length: int = 1024) -> Tuple[List[List[float]], List[Dict[str, float]]]:
         if not texts or not self.model:
             return [], []
+        if getattr(self, "_is_onnx", False):
+            import numpy as np
+            with self._lock:
+                inputs = self._onnx_tokenizer(
+                    texts, padding=True, truncation=True, max_length=max_length, return_tensors="np"
+                )
+                hidden = self._onnx_model(**inputs).last_hidden_state
+                mask = np.expand_dims(inputs["attention_mask"], -1).astype(np.float32)
+                summed = (hidden * mask).sum(axis=1)
+                counts = np.clip(mask.sum(axis=1), 1e-9, None)
+                vecs = summed / counts
+                norms = np.linalg.norm(vecs, axis=1, keepdims=True) + 1e-9
+                vecs = vecs / norms
+            return vecs.tolist(), []
         with self._lock:
             out = self.model.encode(
                 texts, batch_size=8, max_length=max_length,

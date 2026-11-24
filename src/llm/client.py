@@ -168,6 +168,7 @@ class LLMClient:
         headers = {
             "x-api-key": self.api_key,
             "anthropic-version": "2023-06-01",
+            "anthropic-beta": "prompt-caching-2024-07-31",
             "content-type": "application/json",
         }
         system_prompt = ""
@@ -194,7 +195,16 @@ class LLMClient:
             "messages": claude_messages,
         }
         if system_prompt:
-            payload["system"] = system_prompt
+            if len(system_prompt) >= 1000:
+                payload["system"] = [
+                    {
+                        "type": "text",
+                        "text": system_prompt,
+                        "cache_control": {"type": "ephemeral"},
+                    }
+                ]
+            else:
+                payload["system"] = system_prompt
         if model not in self._no_temperature and 0.0 < temperature <= 1.0:
             payload["temperature"] = temperature
 
@@ -329,6 +339,7 @@ class LLMClient:
         headers = {
             "x-api-key": self.api_key,
             "anthropic-version": "2023-06-01",
+            "anthropic-beta": "prompt-caching-2024-07-31",
             "content-type": "application/json",
         }
         system_prompt = ""
@@ -356,7 +367,16 @@ class LLMClient:
             "stream": True,
         }
         if system_prompt:
-            payload["system"] = system_prompt
+            if len(system_prompt) >= 1000:
+                payload["system"] = [
+                    {
+                        "type": "text",
+                        "text": system_prompt,
+                        "cache_control": {"type": "ephemeral"},
+                    }
+                ]
+            else:
+                payload["system"] = system_prompt
         if model not in self._no_temperature and 0.0 < temperature <= 1.0:
             payload["temperature"] = temperature
 
