@@ -44,6 +44,11 @@ class RetrieverAgent:
 
         self.client = chromadb.PersistentClient(path=str(CHROMA_PERSIST_DIR),
                                                 settings=ChromaSettings(anonymized_telemetry=False))
+        try:
+            import chromadb.telemetry.product.posthog as _chroma_ph
+            _chroma_ph.Posthog.capture = lambda *args, **kwargs: None
+        except Exception:
+            pass
         self.collection = self.client.get_or_create_collection(
             name=CHROMA_COLLECTION_NAME,
             metadata={"hnsw:space": "cosine", "description": "Guild Knowledge Base BGE-M3 Embeddings"},
