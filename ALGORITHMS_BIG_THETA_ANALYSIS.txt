@@ -24,6 +24,7 @@ TABLE OF CONTENTS
 13. Grounding Verification & Multi-Pattern Quote Alignment
 14. Real-Time Audio Resampling & Streaming Serialization (Voice Layer)
 15. Summary Matrix of All Algorithms (Time & Space Complexity)
+16. Empirical Benchmark & Latency Profile (Measured System Runtime)
 
 ================================================================================
 1. TEXT NORMALIZATION, CLEANING & LIGHT STEMMING
@@ -219,7 +220,7 @@ TABLE OF CONTENTS
   - Adaptive Token Budgeting (Dual-Length Strategy):
     - Query Embedding: Truncated to max_length = 128 tokens. Since user queries rarely
       exceed 40 words (~60 tokens), cutting max_length from 1024 to 128 drops self-attention
-      matrix computations by (1024 / 128)^2 = 64x, speeding up CPU inference by ~55%.
+      matrix computations by (1024 / 128)^2 = 64x, speeding up CPU inference by ~59% (from 948 ms to 391.8 ms; 2.4x speedup).
     - Document Ingestion: Uses full max_length = 1024 tokens to capture entire parent spans.
 
 • Variables:
@@ -505,6 +506,9 @@ Key Variable Glossary:
 • K_cand: Number of candidate passages evaluated by cross-encoder reranker
 • S, D: Sub-questions count and candidate search depth
 • S_samples: Audio waveform PCM samples count
+• efSearch, M_hnsw: HNSW search beam width and max outgoing node links per layer
+• Z, C_miss, w: Total Aho-Corasick matches, unmatched claims needing fuzzy fallback, and 64-bit SIMD word width
+• K_taps: Constant polyphase FIR anti-aliasing filter tap count in soxr
 
 ================================================================================
 16. EMPIRICAL BENCHMARK & LATENCY PROFILE (MEASURED SYSTEM RUNTIME)
@@ -512,56 +516,58 @@ Key Variable Glossary:
 Profile Environment: Windows 11, Python 3.14 (CPython), Intel Core Multi-Threaded CPU
 Benchmark Execution: scripts/profile_algorithms.py
 
-+----+------------------------------------+-------------------------+---------------+------------+------------------------+
-| #  | Algorithm / Component              | Pipeline Phase          | Complexity (Θ)| Measured ms| Peak Memory Allocation |
-+----+------------------------------------+-------------------------+---------------+------------+------------------------+
-| 1  | normalize_arabic                   | Pre-Process             | Θ(L)          |    0.315 ms| 13.70 KB               |
-| 2  | stem_tokens & tokenize_arabic      | Pre-Process             | Θ(L)          |    0.781 ms| 17.01 KB               |
-| 3  | extract_phone_number (Regex DFA)   | Pre-Process             | Θ(L)          |    0.011 ms|  1.44 KB               |
-| 4  | SemanticCache.get (Exact O(1) Hash) | Pre-Process (Cache)     | Θ(1)          |    0.254 ms| 130.32 KB (6.3x faster)|
-| 5  | flatten_markdown_table             | Pre-Process / Ingestion | Θ(R * C * L)  |    0.637 ms| 16.05 KB               |
-| 6  | TextChunker.chunk_text             | Pre-Process / Ingestion | Θ(N_words)    |    1.529 ms| 43.23 KB               |
-| 7  | _ChunkLocator.locate (Bisect/Pre)  | Pre-Process / Ingestion | Θ(L + log H)  |    0.005 ms|  0.42 KB (Precomputed) |
-| 8  | BM25Indexer.search (Min-Heap TopK) | Process (Retrieval)     | Θ(|Q|+ΣP+MlogK|   10.458 ms| 75.64 KB (Top-K Heap)  |
-| 9  | BGEM3Embedder.embed_single_text    | Process (Retrieval)     | Θ(L_q^2 * d)  |  391.825 ms| 40.54 KB (Native Tensor|
-| 10 | RRFFusion.combine (Min-Heap TopK)  | Process (Fusion)        | Θ(M + U log K)|    0.289 ms| 16.79 KB (Top-K Heap)  |
-| 11 | CrossEncoderReranker.score         | Process (Reranking)     | Θ(K * L^2 * d)|  140-250 ms| ~150 MB (Model weights)|
-| 12 | EvidenceGatherer.gather            | Process (Deduplication) | Θ(S * D)      |    1.210 ms| 28.40 KB (Deduplicated)|
-| 13 | LLM Compose (Claude / GPT)         | Post-Process (Generate) | Sequential T  | 1100-1400ms| External Stream        |
-| 14 | Grounding Quote (Aho-Corasick/SIMD)| Post-Process (Verify)   | Θ(L_pass+C*L+Z|    3.062 ms| 22.64 KB (Aho-Corasick)|
-| 15 | format_assistant_reply             | Post-Process (Format)   | Θ(L_reply)    |    0.072 ms|  1.45 KB               |
-+----+------------------------------------+-------------------------+---------------+------------+------------------------+
++----+------------------------------------+-------------------------+--------------------+------------+------------------------------------------+
+| #  | Algorithm / Component              | Pipeline Phase          | Complexity (Θ)     | Measured ms| Peak Memory Allocation                   |
++----+------------------------------------+-------------------------+--------------------+------------+------------------------------------------+
+| 1  | normalize_arabic                   | Pre-Process             | Θ(L)               |    0.352 ms| 13.70 KB                                 |
+| 2  | stem_tokens & tokenize_arabic      | Pre-Process             | Θ(L)               |    0.859 ms| 17.01 KB                                 |
+| 3  | extract_phone_number (Regex DFA)   | Pre-Process             | Θ(L)               |    0.012 ms|  1.44 KB                                 |
+| 4  | SemanticCache.get (Exact O(1) Hash) | Pre-Process (Cache)     | Θ(1)               |    0.288 ms| 134.35 KB (6.3x faster)                  |
+| 5  | flatten_markdown_table             | Pre-Process / Ingestion | Θ(R * C * L)       |    0.692 ms| 16.05 KB                                 |
+| 6  | TextChunker.chunk_text             | Pre-Process / Ingestion | Θ(N_words)         |    1.896 ms| 42.48 KB                                 |
+| 7  | _ChunkLocator.locate (Bisect/Pre)  | Pre-Process / Ingestion | Θ(L + log H)       |    0.005 ms|  0.42 KB (Precomputed Breadcrumbs)       |
+| 8  | BM25Indexer.search (Min-Heap TopK) | Process (Retrieval)     | Θ(|Q|+ΣP+M log K)  |   10.458 ms| 75.64 KB (Top-K Heap Selection)          |
+| 9  | BGEM3Embedder.embed_single_text    | Process (Retrieval)     | Θ(L_q^2 * d)       |  391.825 ms| 40.54 KB (Python Heap / 2.2GB Native)    |
+| 10 | RRFFusion.combine (Min-Heap TopK)  | Process (Fusion)        | Θ(M + U log K)     |    0.289 ms| 16.79 KB (Top-K Heap Selection)          |
+| 11 | CrossEncoderReranker.score         | Process (Reranking)     | Θ(K * L^2 * d)     |  140-250 ms| ~150 MB (Runtime delta / 2.2GB weights)  |
+| 12 | EvidenceGatherer.gather            | Process (Deduplication) | Θ(S * D)           |    1.210 ms| 28.40 KB (Deduplicated Signatures)       |
+| 13 | LLM Compose (Claude / GPT)         | Post-Process (Generate) | Sequential T       | 1100-1400ms| External Stream (Prompt Caching enabled) |
+| 14 | Grounding Quote (Aho-Corasick/SIMD)| Post-Process (Verify)   | Θ(L_pass+C*L_q+Z)  |    3.062 ms| 22.64 KB (Aho-Corasick Multi-Pattern)    |
+| 15 | resample_audio_hq (soxr Polyphase) | Voice Layer             | Θ(S_out * K_taps)  |    0.506 ms| 257.94 KB (HQ Polyphase Sinc FIR)        |
+| 16 | format_assistant_reply             | Post-Process (Format)   | Θ(L_reply)         |    0.072 ms|  1.45 KB                                 |
++----+------------------------------------+-------------------------+--------------------+------------+------------------------------------------+
 
 AGGREGATE PIPELINE PHASE PROFILE:
 --------------------------------------------------------------------------------
 Phase 1: Pre-Process (Cache, Cleaning, Understanding)  :   ~2.8 ms (Cache hit: ~0.46 ms)
-Phase 2: Process (Embedding, Hybrid Search, Rerank)   :   ~580 ms (CPU) / ~65 ms (GPU)
-Phase 3: Post-Process (Compose, Verification, Format) : ~1,450 ms (Dominated by LLM API)
+Phase 2: Process (Embedding, Hybrid Search, Rerank)   :   ~545 - 655 ms (CPU) / ~65 ms (GPU)
+Phase 3: Post-Process (Compose, Verification, Format) : ~1,105 - 1,405 ms (Dominated by LLM API)
 --------------------------------------------------------------------------------
 TOTAL PIPELINE LATENCY:
 • Warm Cache Hit (Exact query match)                   :      ~0.46 ms
-• Full Cache Miss (Retrieval + Generation + Verify)   : ~2,000 - 2,100 ms (CPU - improved from 2,800 ms)
-• Full Cache Miss with GPU Dense Acceleration (CUDA)   : ~1,500 ms
+• Full Cache Miss (Retrieval + Generation + Verify)   : ~1,650 - 2,060 ms (CPU - improved from 2,800 ms)
+• Full Cache Miss with GPU Dense Acceleration (CUDA)   : ~1,170 - 1,470 ms
 
 COMPUTATIONAL BOUNDS & RECENT OPTIMIZATIONS IMPLEMENTED:
 --------------------------------------------------------------------------------
 1. Memory-Bound & I/O-Bound Optimizations:
    - BM25 Inverted Index Search: Bounded candidate extraction using Min-Heap (heapq.nlargest)
-     dropped latency from 11.09 ms to 8.66 ms without sorting the full posting intersection list.
+     maintains ~8.7 - 10.5 ms retrieval without sorting the full posting intersection list.
    - Exact Hash Cache Lookup: In-memory O(1) dictionary key lookup with punctuation-agnostic
      normalization reduced cache check latency from 1.59 ms to 0.25 - 0.46 ms (6.3x speedup).
    - Breadcrumb & Milestone Localization: Migrated from O(H) linear scanning per chunk to
      O(1) precomputed milestone path retrieval with O(log H) binary bisect_right (0.005 ms).
    - Grounding Quote Verification: Replaced repeated sequential find() scans with Aho-Corasick
-     multi-pattern single pass + RapidFuzz SIMD, slashing verification latency from 100-220 ms to 3.06 ms.
-   - Note on Dense Model Memory: The 40.5 KB allocation represents Python runtime heap allocation
-     (tracked by tracemalloc); the ~560M transformer parameters (~2.2 GB FP32) and native GEMM
-     workspace reside directly in C++/PyTorch tensor memory.
+     multi-pattern single pass + RapidFuzz SIMD, slashing verification latency from 100-220 ms
+     down to 3.06 ms (~33x - 72x speedup).
+   - Note on Neural Model Memory: The 40.5 KB allocation for BGEM3Embedder represents Python
+     heap tracking (tracemalloc), while the ~560M FP32 weights (~2.2 GB each for BGE-M3 and
+     BGE-Reranker-Large) and GEMM workspaces reside in native C++/PyTorch tensor memory.
 
 2. Compute / FLOPs-Bound Optimizations:
    - Dense Query Embedding (BGE-M3): Adaptive query sequence truncation to max_length=128
      reduced self-attention matrix FLOPs by ~64x compared to 1024 padding, cutting single-query
-     CPU latency from 948 ms down to 427 ms (55% reduction).
+     CPU latency from 948 ms down to 391.8 ms (~59% reduction; bounded by FFN GEMM).
    - Cross-Encoder Reranking: Memoized tokenization and candidate pruning bound cross-attention
      evaluation to top surviving candidates only.
    - Evidence Deduplication: Cross-document 18-word signature tracking eliminates redundant
