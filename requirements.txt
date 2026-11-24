@@ -43,6 +43,12 @@ av>=17.1.0
 pytest==8.3.2
 httpx==0.27.2
 
+# ─── High-Performance Algorithmic Extensions (Round 2 Optimizations) ────────
+pyahocorasick>=2.1.0
+rapidfuzz>=3.9.0
+hnswlib>=0.8.0
+soxr>=0.5.0
+
 # ─── Utilities ───────────────────────────────────────────────────────────────
 nltk==3.9.1
 tqdm==4.66.5
