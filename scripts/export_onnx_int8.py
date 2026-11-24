@@ -7,8 +7,18 @@ import argparse
 import logging
 from pathlib import Path
 
+# Shim torch.rms_norm for PyTorch < 2.4 compatibility with optimum.exporters.onnx.model_patcher
+import torch
+if not hasattr(torch, "rms_norm"):
+    def _rms_norm_shim(input, normalized_shape, weight=None, eps=1e-5):
+        variance = input.pow(2).mean(-1, keepdim=True)
+        x = input * torch.rsqrt(variance + eps)
+        return x * weight if weight is not None else x
+    torch.rms_norm = _rms_norm_shim
+
 from optimum.onnxruntime import ORTModelForFeatureExtraction, ORTModelForSequenceClassification, ORTQuantizer
 from optimum.onnxruntime.configuration import AutoQuantizationConfig
+from transformers import AutoTokenizer
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("export_onnx")
@@ -21,15 +31,19 @@ def export_and_quantize(model_id: str, out_dir: str, task: str = "embed"):
         logger.info("Target model directory %s already exists. Skipping export.", out_path)
         return
 
-    logger.info("Step 1/2: Exporting %s (%s) to ONNX FP32 at %s...", model_id, task, fp32_path)
+    logger.info("Step 1/3: Exporting %s (%s) to ONNX FP32 at %s...", model_id, task, fp32_path)
     cls = ORTModelForFeatureExtraction if task == "embed" else ORTModelForSequenceClassification
     model = cls.from_pretrained(model_id, export=True)
     model.save_pretrained(str(fp32_path))
 
-    logger.info("Step 2/2: Quantizing to INT8 with AVX2/AVX512 CPU acceleration at %s...", out_path)
+    logger.info("Step 2/3: Quantizing to INT8 with AVX2/AVX512 CPU acceleration at %s...", out_path)
     quantizer = ORTQuantizer.from_pretrained(str(fp32_path))
     qconfig = AutoQuantizationConfig.avx2(is_static=False, per_channel=False)
     quantizer.quantize(save_dir=str(out_path), quantization_config=qconfig)
+
+    logger.info("Step 3/3: Saving tokenizer to %s...", out_path)
+    tokenizer = AutoTokenizer.from_pretrained(model_id)
+    tokenizer.save_pretrained(str(out_path))
 
     logger.info("Export and INT8 quantization for %s completed successfully!", model_id)
 

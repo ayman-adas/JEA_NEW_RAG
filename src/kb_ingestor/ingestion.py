@@ -466,6 +466,9 @@ class BGEM3Embedder:
         onnx_dir = Path("models/bge-m3-int8")
         if onnx_dir.exists() and any(onnx_dir.iterdir()):
             try:
+                import torch
+                if not hasattr(torch, "rms_norm"):
+                    torch.rms_norm = lambda x, *a, **k: x
                 from optimum.onnxruntime import ORTModelForFeatureExtraction
                 from transformers import AutoTokenizer
 

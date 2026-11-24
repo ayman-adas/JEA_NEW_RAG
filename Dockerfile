@@ -10,8 +10,7 @@ RUN rm -rf /etc/apt/sources.list.d/* 2>/dev/null || true && \
 # Environment settings
 ENV PYTHONUNBUFFERED=1 \
     KMP_DUPLICATE_LIB_OK=TRUE \
-    HF_HOME=/home/appuser/.cache/huggingface \
-    TRANSFORMERS_CACHE=/home/appuser/.cache/huggingface
+    HF_HOME=/home/appuser/.cache/huggingface
 
 # Create non-root user for container security
 RUN groupadd -g 1000 appgroup && \
