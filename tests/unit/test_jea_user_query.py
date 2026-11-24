@@ -68,6 +68,12 @@ class TestPersonalDataRouting:
         assert self.service.handle_personal_inquiry("ما هي شروط التقاعد؟", ctx, intent=None) is None
         assert self.service.handle_personal_inquiry("x", ctx, intent="weather") is None
 
+    def test_general_pension_fund_question_is_not_handled_as_personal_data(self):
+        ctx = {"engineer_number": "12345", "user_type": "2"}
+        # General query about pension fund and financial situation should return None to let RAG answer it
+        res = self.service.handle_personal_inquiry("اخبرني عن صندوق التقاعد والوضع المالي", ctx, intent="financial")
+        assert res is None
+
     @patch("src.services.jea_user_query_service.JeaUserQueryService.get_experiences", return_value=[])
     @patch("src.services.jea_user_query_service.JeaUserQueryService.format_experiences", return_value="خبرات")
     def test_known_tool_runs_for_the_signed_in_member(self, mock_fmt, mock_get):

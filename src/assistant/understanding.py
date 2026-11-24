@@ -35,7 +35,7 @@ Read the conversation and the member's new message and return ONLY a JSON object
   "sub_questions": [
     {"question": "one information need, self-contained", "search_queries": ["2-3 short Modern Standard ARABIC search queries using the vocabulary of official guild documents (e.g. 'رسوم الانتساب للمهندسين العرب', 'شروط تسجيل المهندسين الأجانب الوثائق المطلوبة')"]}
   ],
-  "personal_data": one of %(tools)s or "" - only when the member asks you to SHOW them, now, their own records and one of these tools returns exactly those records (balance, dues, card, pension statement, experience, profile). Use "" (and intent "question") when they ask WHERE or HOW to see or get something ("وين بشوف شريحتي؟"), ask for a document or certificate to be issued (tax statement, clearance, salary certificate), or ask about records no tool covers,
+  "personal_data": one of %(tools)s or "" - ONLY when the member explicitly asks to see THEIR OWN personal records (e.g. "كم رصيدي", "كم علي ذمم", "كشف حسابي التقاعدي", "بطاقتي التأمينية", "خبراتي"). NEVER use personal_data for general, educational, or policy questions about the syndicate's funds, pension fund status, actuarial studies, or financial situation (e.g. "أخبرني عن صندوق التقاعد والوضع المالي", "ما هو الوضع المالي للصندوق؟", "معلومات عن صندوق التقاعد") — these are ALWAYS intent "question" with personal_data: "",
   "directory": null, or - ONLY when the main request is to FIND / LIST approved providers or offices (names, places, phone numbers), or to check whether a named doctor, hospital, pharmacy, lab or engineering office is in the approved list - {"kind": "medical" or "office", "provider_type": one of DIRECTORY provider types or "", "specialty": for medical one of DIRECTORY specialties, for offices the engineering specialty in plain Arabic (e.g. "مساحة", "كهرباء"), or "", "classification": for offices one of DIRECTORY office classifications or "", "area": the place the member names (area, street or city), always written in Arabic script since the directory is Arabic (e.g. "Shmeisani" -> "الشميساني"), or "", "name": the doctor / facility / office name or number the member gives, in Arabic script and without titles like "د." / "Dr.", or "", "count_only": true when the member asks HOW MANY ("كم عدد ...") rather than for the list}. Map everyday words to the listed names (e.g. "نسائية" -> "نسائية وتوليد", "دكتور أنف وأذن" -> "انف / أذن / حنجرة", "صيدلية" -> "صيدليات", "دكتور أسنان" -> "طبيب اسنان"). A follow-up like "وفي خلدا؟" keeps the specialty of the previous directory request; never carry over an unrelated earlier request. Use null for questions about coverage, rules, prices or procedures,
   "department": the guild department that handles this request, chosen from the routing list below, or "",
   "urgency": one of %(urgency)s ("immediate" when someone needs care or a decision right now: a patient in hospital / an operation or treatment happening now, an emergency; "high" for late pension payments, double deductions, deaths, other time-sensitive money problems; otherwise "normal"/"medium"),
@@ -273,6 +273,20 @@ def understand(
                        "count_only": bool(d.get("count_only"))}
     if u.intent == "transfer_reply" and u.transfer_reply == "none":
         u.intent = "question"
+    if u.intent == "personal_data":
+        # Guardrail: Check if message is a general informational inquiry rather than an individual's personal lookup
+        msg_clean = message.lower()
+        general_markers = [
+            "اخبرني عن", "أخبرني عن", "حدثني عن", "معلومات عن", "شرح عن", "ما هو وضع",
+            "ما هي أوضاع", "الوضع المالي لصندوق", "صندوق التقاعد والوضع المالي", "الوضع المالي للنقابة"
+        ]
+        personal_markers = [
+            "رصيدي", "ذممي", "كشفي", "بطاقتي", "خبراتي", "حسابي", "بياناتي", "علي ذمم",
+            "كم علي", "كم ادفع", "رقمي"
+        ]
+        if any(g in msg_clean for g in general_markers) and not any(p in msg_clean for p in personal_markers):
+            u.intent = "question"
+            u.personal_data = ""
     if u.intent == "personal_data" and not u.personal_data:
         u.intent = "case"
     return u

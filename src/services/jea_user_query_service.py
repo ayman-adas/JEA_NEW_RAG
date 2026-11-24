@@ -422,6 +422,19 @@ class JeaUserQueryService:
         if intent not in PERSONAL_DATA_TOOLS:
             return None
 
+        # Guardrail: Check if query is a general knowledge question about syndicate funds/financial health
+        q_lower = (query or "").lower()
+        general_indicators = [
+            "اخبرني عن", "أخبرني عن", "حدثني عن", "معلومات عن", "شرح عن", "ما هو وضع",
+            "ما هي أوضاع", "الوضع المالي لصندوق", "صندوق التقاعد والوضع المالي", "الوضع المالي للنقابة"
+        ]
+        personal_indicators = [
+            "رصيدي", "ذممي", "كشفي", "بطاقتي", "خبراتي", "حسابي", "بياناتي", "علي ذمم",
+            "كم علي", "كم ادفع", "رقمي"
+        ]
+        if any(gi in q_lower for gi in general_indicators) and not any(pi in q_lower for pi in personal_indicators):
+            return None
+
         if PERSONAL_DATA_REQUIRE_AUTH:
             # Only the identity the backend authenticated may be used: a number typed
             # in the chat could belong to someone else.
