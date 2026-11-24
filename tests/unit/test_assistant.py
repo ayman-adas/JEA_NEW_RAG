@@ -435,3 +435,41 @@ class TestEngine:
         assert comp.action == "offer_transfer"
         assert comp.transfer is not None
         assert comp.transfer["department"] == "الدعم الفني للخدمات الإلكترونية"
+
+    def test_details_with_phone_creates_new_ticket_even_if_old_ticket_existed(self, monkeypatch):
+        import time
+        offer = Composition(action="offer_transfer", answer="هل توافق على التحويل؟ يرجى تزويدي بالاسم والهاتف",
+                            transfer={"department": "إدارة الشؤون النقابية", "summary": "نزاع رواتب مكتب"})
+        eng, _, tickets, _ = _engine(monkeypatch, _u(), [offer])
+        # Simulate an older ticket existing in session
+        eng._last_ticket["sess_office_dispute"] = (time.time() - 400, 1060, "الاستعلامات العامة")
+        # First turn: bot offers transfer
+        eng.respond("أنا بشتغل بمكتب والراتب 250", session_id="sess_office_dispute")
+        # Second turn: member provides details with phone
+        reply_u = _u(
+            message="مكتب 206532 رقم عضويتي 121215 اتخرجت السنة الماضية شهر 3 تلفوني 0788445632",
+            intent="case",
+            case_summary="مهندس بمكتب 206532 يتقاضى 250 دينار",
+        )
+        monkeypatch.setattr(engine_mod, "understand", lambda *a, **k: reply_u)
+        res = eng.respond("مكتب 206532 رقم عضويتي 121215 اتخرجت السنة الماضية شهر 3 تلفوني 0788445632", session_id="sess_office_dispute")
+        assert res["action"] == "transfer_now"
+        assert res["escalated"] is True
+        assert res["ticket_id"] == 501  # new ticket created!
+        assert len(tickets) == 1
+        assert "0788445632" in tickets[0]["summary"]
+
+    def test_explicit_ticket_request_creates_ticket_immediately(self, monkeypatch):
+        ticket_u = _u(
+            message="عندي مشكلة في التأمين الصحي وبدي افتح تذكرة",
+            intent="transfer_request",
+            department="صندوق التأمين الصحي",
+            case_summary="مشكلة في التأمين الصحي",
+        )
+        eng, _, tickets, _ = _engine(monkeypatch, ticket_u, [])
+        res = eng.respond("عندي مشكلة في التأمين الصحي وبدي افتح تذكرة", session_id="sess_direct_ticket")
+        assert res["action"] == "transfer_now"
+        assert res["escalated"] is True
+        assert res["ticket_id"] == 501
+        assert len(tickets) == 1
+        assert tickets[0]["department"] == "صندوق التأمين الصحي"

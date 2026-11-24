@@ -235,7 +235,7 @@ class AssistantEngine:
         summary = transfer.get("summary") or u.case_summary or u.standalone_question
         question = transfer.get("question") or u.standalone_question
         if session_id:
-            existing = ticket_registry.find_open(session_id, summary)
+            existing = ticket_registry.find_open(session_id, summary, 180)
             if existing:
                 return True, existing.get("reference_id") or existing.get("id")
 
@@ -469,21 +469,37 @@ class AssistantEngine:
         else:
             timings["cache_lookup"] = round((time.perf_counter() - t_cache) * 1000.0, 1)
 
-        # 0. Check if user is sending their contact phone number for a recently created or open ticket
+        # 0. Check if user is sending their contact phone number for a recently created ticket
         t_norm = time.perf_counter()
         from src.normalization import extract_phone_number
         msg_phone = extract_phone_number(message)
         timings["normalization"] = round((time.perf_counter() - t_norm) * 1000.0, 1)
-        if session_id and msg_phone:
+
+        has_pending_offer = False
+        if session_id:
+            with self._pending_lock:
+                has_pending_offer = session_id in self._pending
+
+        # Step 0 ONLY applies as a follow-up to a ticket that was JUST created in this active conversation,
+        # and NEVER when there is a pending transfer offer waiting to be accepted or when the message has case details.
+        if session_id and msg_phone and not has_pending_offer:
             with self._pending_lock:
                 last_ticket = self._last_ticket.get(session_id)
-            from src.cache_db.ticket_registry import ticket_registry
-            open_ticket = ticket_registry.find_open(session_id) if not last_ticket else None
-            existing_ticket_id = (last_ticket[1] if last_ticket and (time.time() - last_ticket[0] < _PENDING_TTL_SEC) else None) or (open_ticket.get("reference_id") or open_ticket.get("id") if open_ticket else None)
-            dept = (last_ticket[2] if last_ticket else None) or (open_ticket.get("department") if open_ticket else "النقابة")
+            # Only consider a ticket created in the last 5 minutes (300 seconds)
+            existing_ticket_id = (last_ticket[1] if last_ticket and (time.time() - last_ticket[0] < 300) else None)
 
-            # If message is providing a phone number following a ticket creation
-            if existing_ticket_id and (len(message.strip()) < 35 or any(k in message for k in ["رقمي", "هاتفي", "موبايلي", "الرقم", "تلفوني", "phone"])):
+            # Pure phone update message: short and contains no complex case or complaint keywords
+            case_keywords = [
+                "مكتب", "عضوية", "عضويتي", "تخرج", "تخرجت", "شكوى", "مشكلة", "راتب", "راتبي",
+                "استفسار", "طلب", "قضية", "لجنة", "صندوق", "تقاعد", "تأمين", "تامين"
+            ]
+            is_pure_contact_update = (
+                len(message.strip()) <= 45
+                and not any(kw in message for kw in case_keywords)
+            )
+
+            if existing_ticket_id and is_pure_contact_update:
+                from src.cache_db.ticket_registry import ticket_registry
                 ticket_registry.update_phone(session_id, existing_ticket_id, msg_phone)
                 from src.services.backend_client import BackendTicketingClient
                 BackendTicketingClient().update_ticket_contact(existing_ticket_id, msg_phone)
@@ -516,8 +532,27 @@ class AssistantEngine:
             "understanding": u.to_dict(), "verification": None, "timings": timings,
         }
 
-        # 1. Consent to a transfer offered in the previous turn.
-        if u.intent == "transfer_reply" and u.transfer_reply == "accept":
+        # 1. Consent to a transfer offered in the previous turn, or follow-up details completing an offer.
+        clean_msg_lower = (message or "").strip().lower()
+        is_decline = (
+            u.transfer_reply == "decline"
+            or any(clean_msg_lower == d for d in ["لا", "لا شكرا", "لا شكراً", "إلغاء", "الغاء", "no", "no thanks", "no, thank you", "cancel"])
+        )
+
+        is_accept = (
+            not is_decline
+            and (
+                (u.intent == "transfer_reply" and u.transfer_reply == "accept")
+                or (u.transfer_reply == "accept")
+                or (has_pending_offer and (
+                    bool(msg_phone)
+                    or any(k in message for k in ["نعم", "موافق", "أوافق", "ياريت", "تمام", "أكيد", "اكيد", "افتح", "تذكرة", "حول", "حوّل", "مكتب", "عضويتي", "عضوية", "تخرجت", "تخرج", "هاتف", "تلفون", "phone", "yes", "sure", "ok"])
+                    or u.intent in ("transfer_reply", "transfer_request", "case")
+                ))
+            )
+        )
+
+        if is_accept:
             offer = self._take_offer(session_id)
             if not offer and history:
                 prev_user_msgs = [
@@ -535,8 +570,8 @@ class AssistantEngine:
                 }
             elif not offer:
                 offer = {
-                    "department": u.department,
-                    "summary": u.case_summary,
+                    "department": u.department or "الاستعلامات العامة",
+                    "summary": u.case_summary or u.standalone_question,
                     "priority": u.urgency,
                     "request_kind": "استفسار",
                     "question": u.standalone_question,
@@ -558,6 +593,12 @@ class AssistantEngine:
                         offer["summary"] = f"{prev_summary} - {clean_case}"
                     else:
                         offer["summary"] = clean_case
+            elif message.strip() and message.strip() not in affirmations:
+                prev_summary = (offer.get("summary") or "").strip()
+                offer["summary"] = f"{prev_summary} - {message.strip()}"
+
+            if msg_phone and msg_phone not in offer.get("summary", ""):
+                offer["summary"] = f"{offer.get('summary', '')} (هاتف: {msg_phone})".strip()
 
             ok, ticket_id = self._create_ticket(offer, u, history, session_id, user)
             if ticket_id is not None:
@@ -567,10 +608,34 @@ class AssistantEngine:
             result.update(answer=self._ticket_message(ok, ticket_id, department, lang), action="transfer_now",
                           transfer=offer, ticket_id=ticket_id, escalated=ok, ticket_created=ok)
             return finalize_and_return(result)
-        if u.transfer_reply == "decline":
+
+        if is_decline:
             self._take_offer(session_id)
+            result.update(answer=t("TRANSFER_DECLINED", lang=lang), action="smalltalk")
+            return finalize_and_return(result)
+
         if u.intent == "transfer_reply":
             result.update(answer=t("TRANSFER_DECLINED", lang=lang), action="smalltalk")
+            return finalize_and_return(result)
+
+        # 1.5 Explicit user request to open a ticket immediately from turn 1
+        if u.intent == "transfer_request":
+            dept = u.department or "الاستعلامات العامة"
+            transfer = {
+                "department": dept,
+                "summary": u.case_summary or u.standalone_question or message,
+                "priority": _PRIORITY_TO_TICKET.get(u.urgency, "MEDIUM"),
+                "request_kind": "طلب تذكرة",
+                "question": u.standalone_question or message,
+            }
+            ok, ticket_id = self._create_ticket(transfer, u, history, session_id, user)
+            if ticket_id is not None:
+                s_id = str(ticket_id).lstrip("#")
+                ticket_id = int(s_id) if s_id.isdigit() else s_id
+            msg = self._ticket_message(ok, ticket_id, dept, lang)
+            if not msg_phone and not (user or {}).get("phone"):
+                msg += "\n\nيرجى تزويدنا برقم هاتفك ليتواصل معك الموظف المختص."
+            result.update(answer=msg, action="transfer_now", transfer=transfer, ticket_id=ticket_id, escalated=ok, ticket_created=ok)
             return finalize_and_return(result)
 
         # 2. The member's own records.
@@ -621,10 +686,10 @@ class AssistantEngine:
                 verdict = Verdict(True, [], [])
 
         answer = comp.answer
-        # If action is transfer_now but the answer asks the user for confirmation or missing details,
-        # treat it as offer_transfer to prevent premature ticket creation before details are supplied.
-        is_asking = any(q in answer for q in ["هل توافق", "هل تود", "هل تريد أن أحول", "هل تزودني", "يرجى تزويدي"]) or (comp.action == "transfer_now" and answer.rstrip().endswith("؟"))
-        if comp.action == "transfer_now" and comp.transfer and is_asking:
+        # If action is transfer_now but the answer asks the user for confirmation,
+        # treat it as offer_transfer to prevent premature ticket creation before user consent.
+        is_asking = any(q in answer for q in ["هل توافق", "هل تود", "هل تريد أن أحول", "هل ترغب بالتحويل"]) or (comp.action == "transfer_now" and answer.rstrip().endswith("؟") and "يرجى" not in answer)
+        if comp.action == "transfer_now" and comp.transfer and is_asking and u.intent != "transfer_request":
             comp.action = "offer_transfer"
 
         if comp.action in ("offer_transfer", "not_found"):

@@ -191,18 +191,30 @@ def understand(
     else:
         lang = detect_language(message, None)
 
-    # Fast deterministic short-circuit for WhatsApp interactive buttons / payloads
+    # Fast deterministic short-circuit for WhatsApp interactive buttons / payloads and explicit confirmations
     affirmative_payloads = {
         "confirm_escalation_yes", "ticket_confirm_yes", "escalate_yes",
         "نعم، حوّل طلبي", "نعم، أريد التحويل", "نعم حول طلبي", "نعم أريد التحويل",
-        "yes, please", "yes please", "yes",
+        "نعم", "موافق", "أوافق", "ياريت", "تمام", "أكيد", "اكيد", "بالتأكيد", "تفضل",
+        "yes, please", "yes please", "yes", "sure", "ok", "yep", "please do",
     }
     decline_payloads = {
         "confirm_escalation_no", "ticket_confirm_no", "escalate_no",
         "لا، شكراً", "لا شكرا", "إلغاء", "الغاء",
         "no, thank you", "no thank you", "no thanks", "no",
     }
-    if clean_msg in affirmative_payloads:
+    explicit_ticket_markers = [
+        "افتح تذكرة", "افتحلي تذكرة", "افتح لي تذكرة", "بدي افتح تذكرة", "بدنا نفتح تذكرة",
+        "اريد فتح تذكرة", "أريد فتح تذكرة", "فتح تذكرة", "اعمل تذكرة", "سوي تذكرة",
+        "open a ticket", "open ticket", "create a ticket", "create ticket",
+        "حوّل طلبي لموظف", "حول طلبي لموظف", "تحويل لموظف", "بدي احكي مع موظف", "بدي موظف",
+    ]
+    has_prior_offer = any(
+        isinstance(h, dict) and h.get("role") == "assistant"
+        and any(q in str(h.get("content", "")) for q in ["هل توافق", "هل تود", "أحول", "نفتح تذكرة", "يرجى تزويدي"])
+        for h in (history or [])[-2:]
+    )
+    if clean_msg in affirmative_payloads or (has_prior_offer and any(m in clean_msg for m in explicit_ticket_markers)):
         eff_reply_lang = "en" if clean_msg.startswith("yes") and not history_has_ar else ("ar" if history_has_ar or not clean_msg.startswith("yes") else lang)
         return Understanding(
             message=message,
@@ -289,4 +301,14 @@ def understand(
             u.personal_data = ""
     if u.intent == "personal_data" and not u.personal_data:
         u.intent = "case"
+
+    # Explicit ticket request guardrail
+    msg_clean = message.lower()
+    if any(m in msg_clean for m in explicit_ticket_markers):
+        if has_prior_offer:
+            u.intent = "transfer_reply"
+            u.transfer_reply = "accept"
+        else:
+            u.intent = "transfer_request"
+
     return u

@@ -88,24 +88,28 @@ class TicketRegistry:
 
         return self.get_ticket(ticket_id) or {"id": ticket_id, "status": "open"}
 
-    def find_open(self, session_id: Optional[str], query: str = "") -> Optional[Dict[str, Any]]:
-        """An already-open ticket for the same session (avoids duplicates)."""
+    def find_open(self, session_id: Optional[str], query: str = "", max_age_seconds: int = 300) -> Optional[Dict[str, Any]]:
+        """An already-open ticket for the same session within max_age_seconds (avoids duplicates)."""
         if not session_id:
             return None
         with self._lock, self._connection() as conn:
             cursor = conn.cursor()
-            if query:
+            if query and len(query.strip()) >= 5:
                 cursor.execute(
                     "SELECT * FROM support_tickets WHERE session_id = ? AND query = ? AND status = 'open' "
+                    "AND datetime(created_at) >= datetime('now', ? || ' seconds') "
                     "ORDER BY id DESC LIMIT 1;",
-                    (session_id, query),
+                    (session_id, query, -max_age_seconds),
                 )
-            else:
+            elif not query:
                 cursor.execute(
                     "SELECT * FROM support_tickets WHERE session_id = ? AND status = 'open' "
+                    "AND datetime(created_at) >= datetime('now', ? || ' seconds') "
                     "ORDER BY id DESC LIMIT 1;",
-                    (session_id,),
+                    (session_id, -max_age_seconds),
                 )
+            else:
+                return None
             row = cursor.fetchone()
             return self._format_row(dict(row)) if row else None
 
