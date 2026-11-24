@@ -93,7 +93,7 @@ def main():
 
     locator = _ChunkLocator(doc["full_text"], "نظام التأمين الصحي")
     res = profile_callable("6. _ChunkLocator.locate", locator.locate, sample_text[:100], iterations=50)
-    results.append({**res, "phase": "Pre-Process / Ingestion", "complexity": "Θ(T_doc + H log H)"})
+    results.append({**res, "phase": "Pre-Process / Ingestion", "complexity": "Θ(L + log H)"})
 
     # ---------------------------------------------------------
     # 3. BM25 Search
@@ -102,7 +102,7 @@ def main():
     bm25 = BM25Indexer()
     query = "ما هي شروط الاشتراك في برنامج أمان للتأمين الصحي وأقساط فئة 30 سنة؟"
     res = profile_callable("7. BM25Indexer.search", bm25.search, query, top_k=15, iterations=20)
-    results.append({**res, "phase": "Process (Retrieval)", "complexity": "Θ(|Q| + Σ P_t + M log M)"})
+    results.append({**res, "phase": "Process (Retrieval)", "complexity": "Θ(|Q| + Σ P_t + M log K)"})
 
     # ---------------------------------------------------------
     # 4. Dense Embedding (BGE-M3)
@@ -111,7 +111,7 @@ def main():
     embedder = BGEM3Embedder()
     if embedder.is_available():
         res = profile_callable("8. BGEM3Embedder.embed_single_text", embedder.embed_single_text, query, iterations=5)
-        results.append({**res, "phase": "Process (Retrieval)", "complexity": "Θ(N_layers * (L^2*d + L*d*d_ffn))"})
+        results.append({**res, "phase": "Process (Retrieval)", "complexity": "Θ(N_layers * (L_q^2*d + L_q*d*d_ffn))"})
     else:
         results.append({"name": "8. BGEM3Embedder", "phase": "Process", "status": "skipped (CPU/disabled)", "latency_ms": 0.0, "peak_kb": 0.0, "complexity": "Θ(L^2*d)"})
 
@@ -123,7 +123,7 @@ def main():
     sparse_mock = [{"chunk_id": f"c_{i + 5}", "text": f"مستند رقم {i + 5}", "bm25_score": 15.0 - i * 0.5} for i in range(25)]
     rrf = RRFFusion()
     res = profile_callable("9. RRFFusion.combine", rrf.combine, [dense_mock, sparse_mock], top_k=15, iterations=50)
-    results.append({**res, "phase": "Process (Fusion)", "complexity": "Θ(M_total + U log U)"})
+    results.append({**res, "phase": "Process (Fusion)", "complexity": "Θ(M_total + U log K)"})
 
     # ---------------------------------------------------------
     # 6. Cross-Encoder Reranker
@@ -138,7 +138,7 @@ def main():
         results.append({"name": "10. CrossEncoderReranker", "phase": "Process", "status": "fallback", "latency_ms": 0.05, "peak_kb": 0.0, "complexity": "Θ(K_cand log K_cand)"})
 
     # ---------------------------------------------------------
-    # 7. Semantic Cache (Exact & Vector)
+    # 7. Semantic Cache (Exact & Vector HNSW)
     # ---------------------------------------------------------
     from src.cache_db.semantic_cache import SemanticCache
     cache = SemanticCache()
@@ -146,21 +146,45 @@ def main():
     results.append({**res, "phase": "Pre-Process (Cache)", "complexity": "Θ(1)"})
 
     # ---------------------------------------------------------
-    # 8. Post-Process Formatter
+    # 8. Grounding Verification (Aho-Corasick + RapidFuzz)
+    # ---------------------------------------------------------
+    from src.assistant.verifier import check
+    from src.assistant.composer import Composition
+    from src.assistant.retrieval import EvidencePack, Evidence
+    sample_pack = EvidencePack()
+    sample_pack.evidence.append(Evidence(n=1, kind="doc", title="تعليمات التأمين", text=sample_text, source_id="s1"))
+    sample_comp = Composition(
+        answer="يرجى مراجعة القسم المختص مع تقديم الأوراق الثبوتية [المصدر 1].",
+        action="answer",
+        claims=[{"source": 1, "quote": "تقديم الأوراق الثبوتية والشهادات الأصلية للتسجيل"}]
+    )
+    res = profile_callable("12. check (Aho-Corasick + RapidFuzz)", check, sample_comp, sample_pack, "ما هي الأوراق المطلوبة؟", iterations=50)
+    results.append({**res, "phase": "Post-Process (Verify)", "complexity": "Θ(L_pass + C*L_q + Z)"})
+
+    # ---------------------------------------------------------
+    # 9. Audio Resampling (soxr Polyphase Sinc)
+    # ---------------------------------------------------------
+    from src.voice.gpt_live import resample_audio_hq
+    pcm_sample = b"\x00\x7f" * 16000  # 1 sec of 16kHz audio
+    res = profile_callable("13. resample_audio_hq (soxr FIR)", resample_audio_hq, pcm_sample, 16000, 24000, iterations=50)
+    results.append({**res, "phase": "Voice Layer", "complexity": "Θ(S_out)"})
+
+    # ---------------------------------------------------------
+    # 10. Post-Process Formatter
     # ---------------------------------------------------------
     from src.assistant.formatter import format_assistant_reply
     sample_reply = "• رسوم التسجيل: 136 ديناراً.\n[المصدر 1] يمكن الدفع عبر إي فواتيركم.\n[المصدر 2] الشروط موضحة أعلاه."
-    res = profile_callable("12. format_assistant_reply", format_assistant_reply, sample_reply, "ar", iterations=100)
+    res = profile_callable("14. format_assistant_reply", format_assistant_reply, sample_reply, "ar", iterations=100)
     results.append({**res, "phase": "Post-Process", "complexity": "Θ(L_reply)"})
 
     # ---------------------------------------------------------
     # Print Profile Table
     # ---------------------------------------------------------
-    print(f"\n{'Algorithm / Component':<38} | {'Phase':<20} | {'Complexity (Θ)':<22} | {'Latency (ms)':<12} | {'Peak RAM':<10}")
-    print("-" * 115)
+    print(f"\n{'Algorithm / Component':<38} | {'Phase':<22} | {'Complexity (Θ)':<24} | {'Latency (ms)':<12} | {'Peak RAM':<10}")
+    print("-" * 118)
     for r in results:
-        print(f"{r['name']:<38} | {r.get('phase', ''):<20} | {r.get('complexity', ''):<22} | {str(r.get('latency_ms', 0)) + ' ms':<12} | {str(r.get('peak_kb', 0)) + ' KB':<10}")
-    print("=" * 115)
+        print(f"{r['name']:<38} | {r.get('phase', ''):<22} | {r.get('complexity', ''):<24} | {str(r.get('latency_ms', 0)) + ' ms':<12} | {str(r.get('peak_kb', 0)) + ' KB':<10}")
+    print("=" * 118)
 
 
 if __name__ == "__main__":
