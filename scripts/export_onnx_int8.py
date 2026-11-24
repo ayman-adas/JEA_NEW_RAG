@@ -7,7 +7,7 @@ import argparse
 import logging
 from pathlib import Path
 
-# Shim torch.rms_norm for PyTorch < 2.4 compatibility with optimum.exporters.onnx.model_patcher
+# Shim torch < 2.4 / < 2.5 compatibility with optimum and onnxruntime (rms_norm, int4, uint4, int2, uint2)
 import torch
 if not hasattr(torch, "rms_norm"):
     def _rms_norm_shim(input, normalized_shape, weight=None, eps=1e-5):
@@ -15,6 +15,15 @@ if not hasattr(torch, "rms_norm"):
         x = input * torch.rsqrt(variance + eps)
         return x * weight if weight is not None else x
     torch.rms_norm = _rms_norm_shim
+
+if not hasattr(torch, "int4"):
+    torch.int4 = torch.int8
+if not hasattr(torch, "uint4"):
+    torch.uint4 = torch.uint8
+if not hasattr(torch, "int2"):
+    torch.int2 = torch.int8
+if not hasattr(torch, "uint2"):
+    torch.uint2 = torch.uint8
 
 from optimum.onnxruntime import ORTModelForFeatureExtraction, ORTModelForSequenceClassification, ORTQuantizer
 from optimum.onnxruntime.configuration import AutoQuantizationConfig

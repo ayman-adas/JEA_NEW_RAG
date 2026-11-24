@@ -469,6 +469,10 @@ class BGEM3Embedder:
                 import torch
                 if not hasattr(torch, "rms_norm"):
                     torch.rms_norm = lambda x, *a, **k: x
+                if not hasattr(torch, "int4"):
+                    torch.int4 = torch.int8
+                if not hasattr(torch, "uint4"):
+                    torch.uint4 = torch.uint8
                 from optimum.onnxruntime import ORTModelForFeatureExtraction
                 from transformers import AutoTokenizer
 
