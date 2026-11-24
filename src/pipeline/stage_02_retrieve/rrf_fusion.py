@@ -60,5 +60,5 @@ class RRFFusion:
             doc["ranks"] = rank_details[doc_id]
             combined_docs.append(doc)
 
-        combined_docs.sort(key=lambda x: x["rrf_score"], reverse=True)
-        return combined_docs[:top_k]
+        import heapq
+        return heapq.nlargest(top_k, combined_docs, key=lambda x: x["rrf_score"])

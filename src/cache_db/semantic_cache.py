@@ -74,8 +74,20 @@ class SemanticCache:
         self.persist_path = Path(persist_path)
         self.version_fn = version_fn
         self.entries: List[Dict[str, Any]] = []
+        self._exact_index: Dict[Tuple[int, Optional[str], Optional[str], str], Dict[str, Any]] = {}
         self._lock = threading.RLock()
         self._load()
+
+    def _rebuild_exact_index(self):
+        self._exact_index = {}
+        for e in self.entries:
+            key = (
+                e.get("kb_version", 0),
+                e.get("lang"),
+                e.get("session_id"),
+                e.get("query_normalized", "")
+            )
+            self._exact_index[key] = e
 
     # ------------------------------------------------------------------ #
     # Persistence
@@ -87,9 +99,11 @@ class SemanticCache:
                     with open(self.persist_path, "r", encoding="utf-8") as f:
                         data = json.load(f)
                     self.entries = data if isinstance(data, list) else []
+                    self._rebuild_exact_index()
                 except Exception as exc:  # noqa: BLE001
                     logger.warning("Could not load cache from %s: %s", self.persist_path, exc)
                     self.entries = []
+                    self._exact_index = {}
 
     def _save(self):
         # Caller holds the lock.
@@ -118,8 +132,13 @@ class SemanticCache:
         q_norm = query.strip().lower()
         words = q_norm.split()
         version = self.version_fn()
+        exact_key = (version, lang, session_id if session_id else None, q_norm)
 
         with self._lock:
+            # 1. Instant O(1) exact hash match.
+            if exact_key in self._exact_index:
+                return self._exact_index[exact_key]
+
             # Same corpus version, same language, same session scope only.
             candidate_entries = [
                 e for e in self.entries
@@ -130,7 +149,7 @@ class SemanticCache:
             if not candidate_entries:
                 return None
 
-            # 1. Exact string match.
+            # Fallback exact string match if index didn't hit.
             for entry in candidate_entries:
                 if entry.get("query_normalized") == q_norm:
                     return entry
@@ -190,6 +209,7 @@ class SemanticCache:
             self.entries = [e for e in self.entries if e.get("kb_version", 0) == version]
             self.entries.insert(0, entry)
             self.entries = self.entries[:CACHE_MAX_ENTRIES]
+            self._rebuild_exact_index()
             self._save()
 
     # ------------------------------------------------------------------ #
@@ -199,6 +219,7 @@ class SemanticCache:
         """Clear the entire cache (e.g. at startup)."""
         with self._lock:
             self.entries = []
+            self._exact_index = {}
             self._save()
 
     def invalidate_all(self):
@@ -208,6 +229,7 @@ class SemanticCache:
     def invalidate_session(self, session_id: str):
         with self._lock:
             self.entries = [e for e in self.entries if e.get("session_id") != session_id]
+            self._rebuild_exact_index()
             self._save()
 
     def stats(self) -> Dict[str, Any]:

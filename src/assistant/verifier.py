@@ -139,16 +139,19 @@ def _squash(text: str) -> str:
     return " ".join(tokenize(text or ""))
 
 
-def quote_supported(quote: str, source_text: str) -> bool:
-    q, s = _squash(quote), _squash(source_text)
+def quote_supported(quote: str, source_text: str, s: Optional[str] = None, s_tokens: Optional[Set[str]] = None) -> bool:
+    q = _squash(quote)
     if not q:
         return False
+    if s is None:
+        s = _squash(source_text)
     if q in s:
         return True
     q_tokens = q.split()
     if len(q_tokens) < 3:
         return False
-    s_tokens = set(s.split())
+    if s_tokens is None:
+        s_tokens = set(s.split())
     coverage = sum(1 for t in q_tokens if t in s_tokens) / len(q_tokens)
     return coverage >= _QUOTE_COVERAGE and numbers_in(quote) <= numbers_in(source_text)
 
@@ -169,12 +172,18 @@ def check(comp: Composition, pack: EvidencePack, member_text: str) -> Verdict:
 
     valid_claims = 0
     cited: List[int] = []
+    squashed_cache: Dict[int, str] = {}
+    tokens_cache: Dict[int, Set[str]] = {}
+
     for claim in comp.claims:
         ev = pack.by_number(claim["source"])
         if ev is None:
             problems.append(f"Claim cites [المصدر {claim['source']}], which does not exist.")
             continue
-        if not quote_supported(claim["quote"], ev.text):
+        if ev.n not in squashed_cache:
+            squashed_cache[ev.n] = _squash(ev.text)
+            tokens_cache[ev.n] = set(squashed_cache[ev.n].split())
+        if not quote_supported(claim["quote"], ev.text, s=squashed_cache[ev.n], s_tokens=tokens_cache[ev.n]):
             problems.append(f"The quote «{claim['quote'][:120]}» is not in [المصدر {ev.n}]; copy it exactly.")
             continue
         valid_claims += 1

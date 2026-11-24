@@ -6,6 +6,7 @@ the embedder is actually created, so the chunker and helpers stay cheap to impor
 
 from __future__ import annotations
 
+import bisect
 import gc
 import hashlib
 import logging
@@ -125,22 +126,26 @@ class _ChunkLocator:
             if normalize_arabic(lbl) != title and len(lbl) < 120:
                 marks.append((m.start(), 4, lbl))
         self.marks = sorted(marks, key=lambda x: x[0])
+        self.mark_offsets = [s for s, _, _ in self.marks]
+        self.page_offsets = [s for s, _ in self.pages]
 
     @staticmethod
     def _last_before(items, pos):
-        found = None
-        for start, value in items:
-            if start > pos:
-                break
-            found = value
-        return found
+        if not items:
+            return None
+        offsets = [s for s, _ in items]
+        idx = bisect.bisect_right(offsets, pos) - 1
+        return items[idx][1] if idx >= 0 else None
 
     def _breadcrumb_before(self, pos: int) -> str:
-        """Construct hierarchical breadcrumb path of active headings at pos."""
+        """Construct hierarchical breadcrumb path of active headings at pos using binary search."""
+        if not self.marks:
+            return ""
+        max_idx = bisect.bisect_right(self.mark_offsets, pos)
+        if max_idx <= 0:
+            return ""
         active: Dict[int, str] = {}
-        for start, level, label in self.marks:
-            if start > pos:
-                break
+        for start, level, label in self.marks[:max_idx]:
             active[level] = label
             for deeper in [lvl for lvl in active if lvl > level]:
                 del active[deeper]

@@ -219,9 +219,10 @@ class BM25Indexer:
                 score = idf_val * (tf * (self.k1 + 1.0)) / denom
                 scores[idx] += score
 
-        results = [(self.corpus[i], score) for i, score in scores.items() if score > 0]
-        results.sort(key=lambda x: x[1], reverse=True)
-        return results[:top_k]
+        import heapq
+        candidates = [(score, i) for i, score in scores.items() if score > 0]
+        top_items = heapq.nlargest(top_k, candidates)
+        return [(self.corpus[i], score) for score, i in top_items]
 
     def save(self):
         self.index_path.parent.mkdir(parents=True, exist_ok=True)
