@@ -1,8 +1,11 @@
 FROM python:3.12-slim
 
-# Install system dependencies including build-essential for C++ extensions (hnswlib) and curl for health checks
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential libgl1 libglib2.0-0 curl ca-certificates && rm -rf /var/lib/apt/lists/*
+# Fix Debian repository HTTP 403 Forbidden on restricted networks using HTTPS mirrors
+RUN rm -rf /etc/apt/sources.list.d/* 2>/dev/null || true && \
+    echo "deb https://deb.debian.org/debian bookworm main" > /etc/apt/sources.list && \
+    echo "deb https://deb.debian.org/debian-security bookworm-security main" >> /etc/apt/sources.list && \
+    apt-get update && apt-get install -y --no-install-recommends \
+    libgl1 libglib2.0-0 curl ca-certificates && rm -rf /var/lib/apt/lists/*
 
 # Environment settings
 ENV PYTHONUNBUFFERED=1 \
