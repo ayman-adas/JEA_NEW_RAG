@@ -328,13 +328,20 @@ class AssistantEngine:
         return verdict
 
     def _compose_verified(self, u: Understanding, pack: EvidencePack, history, member_context: str,
-                          member_text: str, is_voice: bool = False) -> Tuple[Composition, Verdict, int]:
+                          member_text: str, is_voice: bool = False,
+                          timings: Optional[Dict[str, Any]] = None) -> Tuple[Composition, Verdict, int]:
         kwargs = dict(rules=self.flows.book.rules, departments=self.flows.book.routing(),
                       member_context=member_context, is_voice=is_voice)
+        t_comp = time.perf_counter()
         comp = compose(u, pack, history, **kwargs)
+        if timings is not None:
+            timings["compose"] = round((time.perf_counter() - t_comp) * 1000.0, 1)
         if comp.error:
             return comp, Verdict(False, [comp.error]), 1
+        t_ver = time.perf_counter()
         verdict = self._verify(comp, pack, u, member_text)
+        if timings is not None:
+            timings["verify"] = round((time.perf_counter() - t_ver) * 1000.0, 1)
         if verdict.ok or is_voice:
             return comp, verdict, 1
         feedback: List[str] = []
@@ -343,11 +350,17 @@ class AssistantEngine:
             rounds += 1
             feedback += [p for p in verdict.problems if p not in feedback]
             logger.info("Repairing reply (round %d): %s", rounds, verdict.problems)
+            t_comp = time.perf_counter()
             repaired = compose(u, pack, history, feedback=feedback, previous=comp.raw,
                                strip=attempt == _REPAIR_ROUNDS - 1, **kwargs)
+            if timings is not None:
+                timings["compose"] = round(timings.get("compose", 0.0) + (time.perf_counter() - t_comp) * 1000.0, 1)
             if repaired.error:
                 break
+            t_ver = time.perf_counter()
             comp, verdict = repaired, self._verify(repaired, pack, u, member_text)
+            if timings is not None:
+                timings["verify"] = round(timings.get("verify", 0.0) + (time.perf_counter() - t_ver) * 1000.0, 1)
             if verdict.ok:
                 break
         return comp, verdict, rounds
@@ -384,8 +397,49 @@ class AssistantEngine:
         lang: Optional[str] = None,
     ) -> Dict[str, Any]:
         started = time.perf_counter()
-        timings: Dict[str, float] = {}
+        timings: Dict[str, Any] = {}
         history = history or []
+
+        def finalize_and_return(res: Dict[str, Any]) -> Dict[str, Any]:
+            total_ms = round((time.perf_counter() - started) * 1000.0, 1)
+            pre_process_ms = round(
+                timings.get("cache_lookup", 0.0) +
+                timings.get("normalization", 0.0) +
+                timings.get("understand", 0.0), 1
+            )
+            process_ms = round(timings.get("retrieve", 0.0), 1)
+            post_process_ms = round(
+                timings.get("compose_verify", 0.0) +
+                timings.get("format", 0.0), 1
+            )
+            if process_ms == 0.0 and post_process_ms == 0.0:
+                pre_process_ms = total_ms
+
+            timings["pre_process"] = pre_process_ms
+            timings["process"] = process_ms
+            timings["post_process"] = post_process_ms
+            timings["total"] = total_ms
+
+            timings["profile"] = {
+                "pre_process_ms": pre_process_ms,
+                "process_ms": process_ms,
+                "post_process_ms": post_process_ms,
+                "total_ms": total_ms,
+                "breakdown": {
+                    "cache_lookup": timings.get("cache_lookup", 0.0),
+                    "normalization": timings.get("normalization", 0.0),
+                    "understand": timings.get("understand", 0.0),
+                    "embedding": timings.get("embedding", 0.0),
+                    "search_official": timings.get("search_official", 0.0),
+                    "flows_search": timings.get("flows_search", 0.0),
+                    "rerank": timings.get("rerank", 0.0),
+                    "compose": timings.get("compose", 0.0),
+                    "verify": timings.get("verify", 0.0),
+                    "format": timings.get("format", 0.0),
+                }
+            }
+            res["timings"] = timings
+            return res
 
         def lap(name: str, since: float) -> float:
             now = time.perf_counter()
@@ -401,20 +455,25 @@ class AssistantEngine:
         cache_lang = lang or detect_language(message)
         cache_key = f"{cache_lang}|{flows_version}|{' '.join(normalize_arabic(message).split())}"
         cacheable = use_cache and not history and not exclude_flows
+        t_cache = time.perf_counter()
         if cacheable:
             hit = self.cache.get(cache_key, query_vec=None, lang=cache_lang)
+            timings["cache_lookup"] = round((time.perf_counter() - t_cache) * 1000.0, 1)
             if hit:
-                timings["total"] = round((time.perf_counter() - started) * 1000.0, 1)
-                return {
+                return finalize_and_return({
                     "answer": format_assistant_reply(hit["answer"], cache_lang), "action": "answer", "sources": hit.get("sources", []),
                     "transfer": None, "ticket_id": None, "escalated": False, "can_escalate": False,
                     "cache_hit": True, "language": cache_lang, "understanding": {"intent": "question"},
                     "verification": None, "timings": timings,
-                }
+                })
+        else:
+            timings["cache_lookup"] = round((time.perf_counter() - t_cache) * 1000.0, 1)
 
         # 0. Check if user is sending their contact phone number for a recently created or open ticket
+        t_norm = time.perf_counter()
         from src.normalization import extract_phone_number
         msg_phone = extract_phone_number(message)
+        timings["normalization"] = round((time.perf_counter() - t_norm) * 1000.0, 1)
         if session_id and msg_phone:
             with self._pending_lock:
                 last_ticket = self._last_ticket.get(session_id)
@@ -429,8 +488,7 @@ class AssistantEngine:
                 from src.services.backend_client import BackendTicketingClient
                 BackendTicketingClient().update_ticket_contact(existing_ticket_id, msg_phone)
                 ack_msg = f"تم حفظ رقم هاتفك ({msg_phone}) وتحديث طلبك برقم مرجعي #{existing_ticket_id}. سيتواصل معك الموظف المختص."
-                timings["total"] = round((time.perf_counter() - started) * 1000.0, 1)
-                return {
+                return finalize_and_return({
                     "answer": ack_msg,
                     "action": "answer",
                     "sources": [],
@@ -443,7 +501,7 @@ class AssistantEngine:
                     "understanding": {"intent": "contact_update"},
                     "verification": None,
                     "timings": timings,
-                }
+                })
 
         mark = time.perf_counter()
         u = understand(message, history, departments=self.flows.book.routing(),
@@ -508,14 +566,12 @@ class AssistantEngine:
             department = offer.get("department") or u.department
             result.update(answer=self._ticket_message(ok, ticket_id, department, lang), action="transfer_now",
                           transfer=offer, ticket_id=ticket_id, escalated=ok, ticket_created=ok)
-            timings["total"] = round((time.perf_counter() - started) * 1000.0, 1)
-            return result
+            return finalize_and_return(result)
         if u.transfer_reply == "decline":
             self._take_offer(session_id)
         if u.intent == "transfer_reply":
             result.update(answer=t("TRANSFER_DECLINED", lang=lang), action="smalltalk")
-            timings["total"] = round((time.perf_counter() - started) * 1000.0, 1)
-            return result
+            return finalize_and_return(result)
 
         # 2. The member's own records.
         if u.intent == "personal_data":
@@ -527,8 +583,7 @@ class AssistantEngine:
                 result.update(answer=format_assistant_reply(personal["answer"], lang), action="personal_data",
                               sources=personal.get("sources", []))
                 result["understanding"]["personal_result"] = personal.get("type")
-                timings["total"] = round((time.perf_counter() - started) * 1000.0, 1)
-                return result
+                return finalize_and_return(result)
 
         # 3. Approved providers / offices, answered from the synced directory records.
         if u.directory:
@@ -537,25 +592,24 @@ class AssistantEngine:
                 result.update(answer=format_assistant_reply(found["answer"], lang), action="answer",
                               sources=found["sources"])
                 result["understanding"]["directory_result"] = {"count": found["count"], "scope": found["scope"]}
-                timings["total"] = round((time.perf_counter() - started) * 1000.0, 1)
-                return result
+                return finalize_and_return(result)
 
         cacheable = cacheable and u.from_model and u.intent == "question" and lang == cache_lang
 
         # 4. Evidence -> grounded reply -> verification (+ one repair).
         is_voice = bool((user or {}).get("channel") == "voice" or (session_id and str(session_id).startswith("voice-")))
-        pack = self.evidence.gather(u, exclude_flows=exclude_flows, is_voice=is_voice)
+        pack = self.evidence.gather(u, exclude_flows=exclude_flows, is_voice=is_voice, timings=timings)
         mark = lap("retrieve", mark)
         comp, verdict, rounds = self._compose_verified(
-            u, pack, history, self._member_context(user), self._member_text(message, history), is_voice=is_voice)
+            u, pack, history, self._member_context(user), self._member_text(message, history),
+            is_voice=is_voice, timings=timings)
         lap("compose_verify", mark)
         result["verification"] = {**verdict_dict(verdict), "rounds": rounds}
 
         if comp.error and not comp.answer:
             err_msg = "عفواً، ما سمعتك بوضوح، بتقدر تعيد سؤالك؟" if is_voice else t("GENERATION_ERROR", lang=lang)
             result.update(answer=err_msg, action="error")
-            timings["total"] = round((time.perf_counter() - started) * 1000.0, 1)
-            return result
+            return finalize_and_return(result)
         if comp.transfer:
             comp.transfer["department"] = self._route(comp.transfer.get("department", "")) or u.department
         if not verdict.ok:
@@ -598,7 +652,9 @@ class AssistantEngine:
 
         used = [{**ev.to_source(), "citation_index": ev.n} for ev in pack.evidence]
         citations = build_citations(answer, used)
+        t_fmt = time.perf_counter()
         answer = format_assistant_reply(answer, lang)
+        timings["format"] = round((time.perf_counter() - t_fmt) * 1000.0, 1)
         result.update(answer=answer, action=comp.action, sources=citations, transfer=comp.transfer)
         result["evidence"] = [{"n": ev.n, "kind": ev.kind, "title": ev.title, "relevance": ev.relevance,
                                "status": ev.status, "flow": ev.flow_code} for ev in pack.evidence]
@@ -606,7 +662,7 @@ class AssistantEngine:
 
         if cacheable and comp.action == "answer" and verdict.ok:
             self.cache.put(cache_key, answer, citations, lang=lang)
-        timings["total"] = round((time.perf_counter() - started) * 1000.0, 1)
+        finalize_and_return(result)
         logger.info("[assistant] intent=%s action=%s verified=%s rounds=%s total=%sms | %s",
                     u.intent, comp.action, verdict.ok, rounds, timings["total"], u.standalone_question[:120])
         return result

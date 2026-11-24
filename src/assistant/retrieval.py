@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import re
 import threading
+import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -223,37 +224,50 @@ class EvidenceRetriever:
         return {t: v for t, v in zip(unique, vecs) if v is not None}
 
     def search_official(self, u: Understanding, vectors: Optional[Dict[str, Any]] = None,
-                        is_voice: bool = False) -> List[List[Dict[str, Any]]]:
+                        is_voice: bool = False, timings: Optional[Dict[str, Any]] = None) -> List[List[Dict[str, Any]]]:
         """Ranked passages per sub-question."""
         vectors = vectors or {}
         per_sub: List[List[Dict[str, Any]]] = []
         top_k = 3 if is_voice else RERANK_TOP_K
+        search_time = 0.0
+        rerank_time = 0.0
         for sq in u.sub_questions:
             domain_extra = expand_health_insurance_queries(f"{sq.question} {' '.join(sq.search_queries)} {u.standalone_question}")
             queries = [q for q in domain_extra] + [sq.question] + [q for q in sq.search_queries if q != sq.question and q not in domain_extra]
             try:
+                t0 = time.perf_counter()
                 fused = self.retriever.retrieve_multi(queries, top_k=RETRIEVAL_TOP_K,
                                                       include_inactive=u.wants_old_versions,
                                                       query_vecs=[vectors.get(q.strip()) for q in queries])
+                search_time += (time.perf_counter() - t0) * 1000.0
                 if is_voice:
                     # Voice fast path: bypass cross-encoder transformer forward pass for sub-second response
                     ranked = fused[:top_k]
                 else:
+                    t1 = time.perf_counter()
                     ranked = self.reranker.rerank(self._rerank_query(sq.question, sq.search_queries), fused,
                                                   top_k=top_k)
+                    rerank_time += (time.perf_counter() - t1) * 1000.0
             except Exception as exc:  # noqa: BLE001
                 logger.warning("Search failed for %r: %s", sq.question, exc)
                 ranked = []
             per_sub.append(ranked)
+        if timings is not None:
+            timings["search_official"] = round(timings.get("search_official", 0.0) + search_time, 1)
+            timings["rerank"] = round(timings.get("rerank", 0.0) + rerank_time, 1)
         return per_sub
 
-    def gather(self, u: Understanding, exclude_flows: Tuple[str, ...] = (), is_voice: bool = False) -> EvidencePack:
+    def gather(self, u: Understanding, exclude_flows: Tuple[str, ...] = (), is_voice: bool = False,
+               timings: Optional[Dict[str, Any]] = None) -> EvidencePack:
         pack = EvidencePack()
         flow_queries = [u.standalone_question] + [sq.question for sq in u.sub_questions]
         vectors: Dict[str, Any] = {}
         if u.needs_search:
+            t_emb = time.perf_counter()
             vectors = self._embed_all(u.all_queries() + flow_queries)
-        per_sub = self.search_official(u, vectors, is_voice=is_voice) if u.needs_search else []
+            if timings is not None:
+                timings["embedding"] = round((time.perf_counter() - t_emb) * 1000.0, 1)
+        per_sub = self.search_official(u, vectors, is_voice=is_voice, timings=timings) if u.needs_search else []
         catalog = getattr(self.retriever, "catalog", None) if per_sub else None
 
         # Published website answers take precedence over documents, so their room is kept first.
@@ -263,6 +277,7 @@ class EvidenceRetriever:
             queries = [q for q in flow_queries if q and q.strip()]
             qvecs = [vectors[q.strip()] for q in queries if q.strip() in vectors]
             web_budget = _WEBSITE_CHARS
+            t_flows = time.perf_counter()
             for flow, _ in self.flows.search(queries, k=FLOW_EXAMPLES_K, exclude=exclude_flows,
                                              query_vectors=qvecs if len(qvecs) == len(queries) else None):
                 pack.examples.append(flow)
@@ -271,6 +286,8 @@ class EvidenceRetriever:
                     web_budget -= len(answer)
                     budget -= len(answer)
                     website.append(flow)
+            if timings is not None:
+                timings["flows_search"] = round((time.perf_counter() - t_flows) * 1000.0, 1)
 
         # Round-robin over sub-questions in relevance order, one passage per parent.
         seen_parents = set()

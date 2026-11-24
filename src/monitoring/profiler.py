@@ -48,21 +48,52 @@ class PipelineProfiler:
     def get_total_latency(self) -> float:
         return round((time.perf_counter() - self.start_time) * 1000.0, 2)
 
+    def get_phase_latencies(self) -> Dict[str, float]:
+        """Aggregate granular stages into Pre-Process, Process, Post-Process, and Total."""
+        pre = round(
+            self.stage_latencies.get("cache", 0.0) +
+            self.stage_latencies.get("normalization", 0.0) +
+            self.stage_latencies.get("dialect_rewrite", 0.0), 2
+        )
+        process = round(
+            self.stage_latencies.get("dense_search", 0.0) +
+            self.stage_latencies.get("sparse_search", 0.0) +
+            self.stage_latencies.get("fusion", 0.0) +
+            self.stage_latencies.get("priority_boost", 0.0) +
+            self.stage_latencies.get("rerank", 0.0), 2
+        )
+        post = round(self.stage_latencies.get("generation", 0.0), 2)
+        total = self.get_total_latency()
+        return {
+            "pre_process_ms": pre,
+            "process_ms": process,
+            "post_process_ms": post,
+            "total_ms": total,
+        }
+
     def generate_report(self) -> Dict[str, Any]:
         total = self.get_total_latency()
         return {
             "request_id": self.request_id,
             "total_latency_ms": total,
+            "phases": self.get_phase_latencies(),
             "breakdown": self.stage_latencies,
             "metadata": self.stage_metadata
         }
 
     def format_text_breakdown(self) -> str:
         total = self.get_total_latency()
+        phases = self.get_phase_latencies()
         lines = [
             f"REQUEST {self.request_id}",
             "TOTAL REQUEST",
             f"Total latency: {int(total)} ms",
+            "",
+            "Phases Summary:",
+            f"  • Pre-Process:  {phases['pre_process_ms']:>6.1f} ms",
+            f"  • Process:      {phases['process_ms']:>6.1f} ms",
+            f"  • Post-Process: {phases['post_process_ms']:>6.1f} ms",
+            f"  • Total:        {phases['total_ms']:>6.1f} ms",
             "",
             "Breakdown:"
         ]
