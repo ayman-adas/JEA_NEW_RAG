@@ -530,3 +530,25 @@ async def handle_webrtc_session(
         except Exception:
             pass
         logger.info("Voice session ended")
+
+
+try:
+    import soxr
+    import numpy as np
+    _HAS_SOXR = True
+except ImportError:
+    _HAS_SOXR = False
+
+
+def resample_audio_hq(pcm16_bytes: bytes, in_rate: int, out_rate: int = 24000) -> bytes:
+    """High-quality polyphase sinc resampling using soxr to prevent high-frequency aliasing."""
+    if in_rate == out_rate or not pcm16_bytes:
+        return pcm16_bytes
+    if _HAS_SOXR:
+        try:
+            x = np.frombuffer(pcm16_bytes, dtype=np.int16).astype(np.float32) / 32768.0
+            y = soxr.resample(x, in_rate, out_rate, quality="HQ")
+            return np.clip(y * 32768.0, -32768, 32767).astype(np.int16).tobytes()
+        except Exception:
+            return pcm16_bytes
+    return pcm16_bytes

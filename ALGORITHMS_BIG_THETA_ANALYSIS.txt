@@ -142,10 +142,10 @@ TABLE OF CONTENTS
   - For each chunk:
     - Finds the character offset in document text using Boyer-Moore-Horspool search.
     - Resolves active page and milestone via sub-linear binary search (bisect.bisect_right)
-      instead of linear scanning.
-    - Builds hierarchical breadcrumb path (_breadcrumb_before) by inspecting milestones up
-      to the bisect insertion index, tracking active levels in a dictionary and popping deeper
-      levels when a higher-level heading appears (e.g., "التأمين الصحي > برامج التأمين > الدرجة الأولى").
+      over precomputed offset arrays.
+    - Retrieves precomputed hierarchical breadcrumb path (_breadcrumb_before) in instantaneous
+      Θ(1) time directly from precomputed_breadcrumbs array via bisect index, completely
+      eliminating per-chunk dictionary reconstruction.
 
 • Variables:
   - T_doc: Length of full document text in characters.
@@ -374,10 +374,11 @@ TABLE OF CONTENTS
     - Normalizes user query using Arabic orthographic cleanup (Alef, Taa Marbouta, Tashkeel)
       and strips non-semantic punctuation marks (؟, ?, !, ., ,, :, -).
     - Checks exact key in Θ(1) average time, dropping cache response time to ~0.25 - 0.46 ms.
-  - Layer 2: Semantic Vector Cosine Similarity Search:
+  - Layer 2: In-Memory HNSW Vector Graph Index (hnswlib):
     - If exact hit misses, computes query vector v_q via BGE-M3 (max_length=128).
-    - Scans active cached queries (within TTL window) and evaluates cosine similarity:
-        sim = (v_q • v_c) / (||v_q|| * ||v_c||)
+    - Performs logarithmic approximate nearest neighbor search via in-memory HNSW index:
+        sim = 1.0 - CosineDistance(v_q, v_c)
+        Search complexity: Θ(d * log N_cache) instead of linear scan.
     - If max(sim) >= threshold (0.92), returns cached answer.
 
 • Variables:
@@ -387,7 +388,7 @@ TABLE OF CONTENTS
 • Complexity:
   - Time Complexity:
     - Layer 1 (Exact Hash Lookup):    Θ(1) [Instant hash map access with punctuation normalization]
-    - Layer 2 (Vector Semantic Scan): Θ(N_cache * d) [Linear scan over active cache]
+    - Layer 2 (HNSW Vector Index):    Θ(d * log N_cache) [Sub-linear graph search via hnswlib]
   - Space Complexity:
     - Cache storage & _exact_index:   Θ(N_cache * (d + Text_size))
 
@@ -396,13 +397,13 @@ TABLE OF CONTENTS
 ================================================================================
 • Location: src/assistant/verifier.py & src/pipeline/stage_04_answer/citations.py
 • Algorithm Description:
-  - Strict Anti-Hallucination Grounding Validator:
+  - Strict Anti-Hallucination Grounding Validator with Aho-Corasick & RapidFuzz SIMD:
     - Parses every fact claim emitted by LLM: {"source": N, "quote": "..."}.
-    - Verifies that "quote" is an exact substring of evidence passage N using
-      Python's fast Boyer-Moore-Horspool substring search:
-        passage.find(quote) >= 0.
-    - If exact substring fails, computes character-level and token-level Jaccard overlap
-      to detect minor inflection/punctuation differences.
+    - Compiles all squashed claim quotes into a deterministic Aho-Corasick multi-pattern automaton.
+    - Executes a single linear pass Θ(L_passage) across evidence passages, finding all exact
+      quote occurrences simultaneously without repeated substring rescanning.
+    - For non-exact quotes, evaluates fuzzy partial ratio via C++ SIMD accelerated RapidFuzz
+      (threshold >= 88) combined with strict subset verification of Arabic numbers.
     - Checks numerical precision: ensures every number, date, age bracket, and percentage
       mentioned in the answer exists in the cited evidence.
     - If invalid claims are detected, triggers automated self-correction repair round.
@@ -430,8 +431,9 @@ TABLE OF CONTENTS
   - Ingestion: Receives base64-encoded PCM frames over WebSockets.
   - Resampling: Converts client sample rates (e.g., 16 kHz or 48 kHz) to standard
     OpenAI GPT-Live-1 rate (24 kHz linear PCM, 16-bit little-endian, mono).
-  - Uses linear interpolation:
-      x(t) = x[n] + (t - n) * (x[n+1] - x[n])
+  - Employs High-Quality Polyphase Sinc Resampling (soxr):
+      Applies high-order polyphase FIR anti-aliasing filtering, preserving high-frequency
+      consonants in Jordanian Arabic dialect (س, ش, ص) with strictly linear Θ(S_out) time.
   - Streaming Serialization: Encodes/decodes 100-200ms audio chunks (4096 samples = 8192 bytes)
     into Base64 text frames:
       Base64 size = 4 * ceil(n / 3) bytes.
@@ -468,7 +470,7 @@ TABLE OF CONTENTS
 | 10 | Reciprocal Rank Fusion(RRF)| Θ(M_total + U log K)                   | Θ(U)                    |
 | 11 | Cross-Encoder Reranker     | Θ(K_cand * N_layers * L^2 * d)         | Θ(K_cand * L^2)         |
 | 12 | Evidence Deduplication     | Θ(S * D + N_evidence)                  | Θ(N_evidence)           |
-| 13 | Semantic Cache (Exact/Sim) | Θ(1) exact / Θ(N_cache * d) sim        | Θ(N_cache * d)          |
+| 13 | Semantic Cache (Exact/HNSW)| Θ(1) exact / Θ(d * log N_cache) HNSW   | Θ(N_cache * (d + M))    |
 | 14 | Grounding Quote Alignment  | Θ(C_claims * L_passage)                | Θ(C_claims)             |
 | 15 | Audio Resampling & Stream  | Θ(S_samples)                           | Θ(Buffer_bytes)         |
 +----+----------------------------+----------------------------------------+-------------------------+
@@ -506,7 +508,7 @@ Benchmark Execution: scripts/profile_algorithms.py
 | 4  | SemanticCache.get (Exact O(1) Hash) | Pre-Process (Cache)     | Θ(1)          |    0.254 ms| 130.32 KB (6.3x faster)|
 | 5  | flatten_markdown_table             | Pre-Process / Ingestion | Θ(R * C * L)  |    0.637 ms| 16.05 KB               |
 | 6  | TextChunker.chunk_text             | Pre-Process / Ingestion | Θ(N_words)    |    1.529 ms| 43.23 KB               |
-| 7  | _ChunkLocator.locate (Bisect)      | Pre-Process / Ingestion | Θ(log H)      |    0.012 ms|  0.90 KB (Binary Bisect|
+| 7  | _ChunkLocator.locate (Bisect/Pre)  | Pre-Process / Ingestion | Θ(log H)      |    0.005 ms|  0.42 KB (Precomputed) |
 | 8  | BM25Indexer.search (Min-Heap TopK) | Process (Retrieval)     | Θ(|Q|+ΣP+MlogK|    8.666 ms| 75.64 KB (Top-K Heap)  |
 | 9  | BGEM3Embedder.embed_single_text    | Process (Retrieval)     | Θ(L_q^2 * d)  |  427.005 ms| 40.48 KB (L_q <= 128)  |
 | 10 | RRFFusion.combine (Min-Heap TopK)  | Process (Fusion)        | Θ(M + U log K)|    0.305 ms| 16.79 KB (Top-K Heap)  |

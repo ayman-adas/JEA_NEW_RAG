@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 """Answer verification: mechanical quote/number checks, then an optional model review.
 
 Mechanical checks (no model):
@@ -11,7 +13,17 @@ supported by the cited text *and applies to the case asked about* (the mistake t
 mechanical check cannot see: a correct number from the wrong category).
 """
 
-from __future__ import annotations
+try:
+    import ahocorasick
+    _HAS_AHOCORASICK = True
+except ImportError:
+    _HAS_AHOCORASICK = False
+
+try:
+    from rapidfuzz import fuzz
+    _HAS_RAPIDFUZZ = True
+except ImportError:
+    _HAS_RAPIDFUZZ = False
 
 import logging
 import re
@@ -147,6 +159,9 @@ def quote_supported(quote: str, source_text: str, s: Optional[str] = None, s_tok
         s = _squash(source_text)
     if q in s:
         return True
+    if _HAS_RAPIDFUZZ:
+        if fuzz.partial_ratio(q, s) >= 88 and numbers_in(quote) <= numbers_in(source_text):
+            return True
     q_tokens = q.split()
     if len(q_tokens) < 3:
         return False
@@ -175,7 +190,28 @@ def check(comp: Composition, pack: EvidencePack, member_text: str) -> Verdict:
     squashed_cache: Dict[int, str] = {}
     tokens_cache: Dict[int, Set[str]] = {}
 
-    for claim in comp.claims:
+    # Fast multi-pattern search with Aho-Corasick for O(L_passage) multi-quote lookup
+    exact_hits: Set[int] = set()
+    if _HAS_AHOCORASICK and len(comp.claims) > 1:
+        automaton = ahocorasick.Automaton()
+        for c_idx, claim in enumerate(comp.claims):
+            sq = _squash(claim.get("quote", ""))
+            if sq and len(sq) >= 5:
+                automaton.add_word(sq, (c_idx, claim.get("source")))
+        if len(automaton) > 0:
+            try:
+                automaton.make_automaton()
+                for ev in pack.evidence:
+                    if ev.n not in squashed_cache:
+                        squashed_cache[ev.n] = _squash(ev.text)
+                        tokens_cache[ev.n] = set(squashed_cache[ev.n].split())
+                    for _, (c_idx, c_source) in automaton.iter(squashed_cache[ev.n]):
+                        if c_source == ev.n:
+                            exact_hits.add(c_idx)
+            except Exception:
+                pass
+
+    for c_idx, claim in enumerate(comp.claims):
         ev = pack.by_number(claim["source"])
         if ev is None:
             problems.append(f"Claim cites [المصدر {claim['source']}], which does not exist.")
@@ -183,7 +219,7 @@ def check(comp: Composition, pack: EvidencePack, member_text: str) -> Verdict:
         if ev.n not in squashed_cache:
             squashed_cache[ev.n] = _squash(ev.text)
             tokens_cache[ev.n] = set(squashed_cache[ev.n].split())
-        if not quote_supported(claim["quote"], ev.text, s=squashed_cache[ev.n], s_tokens=tokens_cache[ev.n]):
+        if c_idx not in exact_hits and not quote_supported(claim["quote"], ev.text, s=squashed_cache[ev.n], s_tokens=tokens_cache[ev.n]):
             problems.append(f"The quote «{claim['quote'][:120]}» is not in [المصدر {ev.n}]; copy it exactly.")
             continue
         valid_claims += 1

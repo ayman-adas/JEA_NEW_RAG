@@ -129,34 +129,44 @@ class _ChunkLocator:
         self.mark_offsets = [s for s, _, _ in self.marks]
         self.page_offsets = [s for s, _ in self.pages]
 
-    @staticmethod
-    def _last_before(items, pos):
-        if not items:
-            return None
-        offsets = [s for s, _ in items]
-        idx = bisect.bisect_right(offsets, pos) - 1
-        return items[idx][1] if idx >= 0 else None
+        # Precompute hierarchical breadcrumb path for each milestone once in O(H)
+        self.precomputed_breadcrumbs = []
+        active = {}
+        for start, level, label in self.marks:
+            active[level] = label
+            for deeper in [lvl for lvl in list(active.keys()) if lvl > level]:
+                del active[deeper]
+            parts = [active[k] for k in sorted(active.keys()) if active[k]]
+            unique_parts = []
+            for p in parts:
+                if not unique_parts or unique_parts[-1] != p:
+                    unique_parts.append(p)
+            self.precomputed_breadcrumbs.append(" > ".join(unique_parts) if unique_parts else "")
 
-    def _breadcrumb_before(self, pos: int) -> str:
-        """Construct hierarchical breadcrumb path of active headings at pos using binary search."""
+    def _page_at(self, pos: int) -> int:
+        if not self.pages:
+            return 0
+        idx = bisect.bisect_right(self.page_offsets, pos) - 1
+        return self.pages[idx][1] if idx >= 0 else 0
+
+    def _section_at(self, pos: int, end: int) -> str:
         if not self.marks:
             return ""
-        max_idx = bisect.bisect_right(self.mark_offsets, pos)
-        if max_idx <= 0:
-            return ""
-        active: Dict[int, str] = {}
-        for start, level, label in self.marks[:max_idx]:
-            active[level] = label
-            for deeper in [lvl for lvl in active if lvl > level]:
-                del active[deeper]
-        parts = [active[k] for k in sorted(active.keys()) if active[k]]
-        unique_parts = []
-        for p in parts:
-            if not unique_parts or unique_parts[-1] != p:
-                unique_parts.append(p)
-        return " > ".join(unique_parts) if unique_parts else ""
+        idx = bisect.bisect_right(self.mark_offsets, pos) - 1
+        if idx >= 0:
+            return self.marks[idx][2]
+        next_idx = bisect.bisect_left(self.mark_offsets, pos)
+        if next_idx < len(self.marks) and self.marks[next_idx][0] <= end:
+            return self.marks[next_idx][2]
+        return ""
 
-    def locate(self, chunk: str) -> Dict[str, Any]:
+    def _breadcrumb_before(self, pos: int) -> str:
+        if not self.marks:
+            return ""
+        idx = bisect.bisect_right(self.mark_offsets, pos) - 1
+        return self.precomputed_breadcrumbs[idx] if idx >= 0 else ""
+
+    def locate(self, chunk: str):
         lines = [ln.strip() for ln in chunk.splitlines() if ln.strip()]
         if not lines:
             return {"page": 0, "page_end": 0, "section": ""}
@@ -170,13 +180,12 @@ class _ChunkLocator:
         self.cursor = pos
         end = self.text.find(last, pos)
         end = end + len(last) if end >= 0 else pos
-        page = self._last_before(self.pages, pos) or 0
-        section = self._last_before([(s, lbl) for s, _, lbl in self.marks], pos) or next(
-            (lbl for s, _, lbl in self.marks if pos <= s <= end), "")
+        page = self._page_at(pos)
+        section = self._section_at(pos, end)
         breadcrumbs = self._breadcrumb_before(pos)
         return {
             "page": page,
-            "page_end": self._last_before(self.pages, end) or page,
+            "page_end": self._page_at(end) or page,
             "section": section,
             "breadcrumbs": breadcrumbs,
         }

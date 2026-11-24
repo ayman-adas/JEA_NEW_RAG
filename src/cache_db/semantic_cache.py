@@ -1,3 +1,10 @@
+try:
+    import hnswlib
+    import numpy as np
+    _HAS_HNSW = True
+except ImportError:
+    _HAS_HNSW = False
+
 import json
 import logging
 import math
@@ -84,6 +91,8 @@ class SemanticCache:
         self.version_fn = version_fn
         self.entries: List[Dict[str, Any]] = []
         self._exact_index: Dict[Tuple[int, Optional[str], Optional[str], str], Dict[str, Any]] = {}
+        self._hnsw_index: Optional[Any] = None
+        self._hnsw_meta: List[Dict[str, Any]] = []
         self._lock = threading.RLock()
         self._load()
 
@@ -97,6 +106,24 @@ class SemanticCache:
                 _clean_cache_query(e.get("query_normalized", "")),
             )
             self._exact_index[key] = e
+
+        # Rebuild HNSW vector tier index if available
+        self._hnsw_index = None
+        self._hnsw_meta = []
+        if _HAS_HNSW:
+            vec_entries = [e for e in self.entries if e.get("query_vec")]
+            if vec_entries:
+                try:
+                    dim = len(vec_entries[0]["query_vec"])
+                    idx = hnswlib.Index(space="cosine", dim=dim)
+                    idx.init_index(max_elements=max(CACHE_MAX_ENTRIES, 1000), ef_construction=100, M=16)
+                    idx.set_ef(40)
+                    vecs = np.array([e["query_vec"] for e in vec_entries], dtype=np.float32)
+                    idx.add_items(vecs, np.arange(len(vec_entries)))
+                    self._hnsw_index = idx
+                    self._hnsw_meta = vec_entries
+                except Exception as exc:
+                    logger.debug("HNSW build skipped: %s", exc)
 
     # ------------------------------------------------------------------ #
     # Persistence
@@ -169,6 +196,21 @@ class SemanticCache:
                 return None
 
             if query_vec and len(query_vec) > 0:
+                # 2. O(d log N) ANN search using HNSW if available
+                if self._hnsw_index is not None and len(self._hnsw_meta) > 10:
+                    try:
+                        labels, dists = self._hnsw_index.knn_query(np.array(query_vec, dtype=np.float32), k=1)
+                        best_idx = int(labels[0][0])
+                        sim = 1.0 - float(dists[0][0])
+                        if sim >= threshold and 0 <= best_idx < len(self._hnsw_meta):
+                            e = self._hnsw_meta[best_idx]
+                            if (e.get("kb_version", 0) == version and e.get("lang") == lang
+                                    and (e.get("session_id") == session_id if session_id else not e.get("session_id"))):
+                                return e
+                    except Exception as exc:
+                        logger.debug("HNSW query fallback: %s", exc)
+
+                # Linear fallback scan
                 best_entry = None
                 best_sim = 0.0
                 for entry in candidate_entries:
