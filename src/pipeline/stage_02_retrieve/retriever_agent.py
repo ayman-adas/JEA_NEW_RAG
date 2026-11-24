@@ -55,10 +55,10 @@ class RetrieverAgent:
         self.dense_weight = float(dense_weight)
         self.sparse_weight = float(sparse_weight)
 
-    def embed(self, texts: List[str]) -> List[Optional[List[float]]]:
+    def embed(self, texts: List[str], max_length: int = 1024) -> List[Optional[List[float]]]:
         if not texts or not self.embedder.is_available():
             return [None] * len(texts)
-        dense, _ = self.embedder.embed_texts(texts)
+        dense, _ = self.embedder.embed_texts(texts, max_length=max_length)
         return dense if dense and len(dense) == len(texts) else [None] * len(texts)
 
     def _dense_search(self, query: str, top_k: int, query_vec: Optional[List[float]]) -> List[Dict[str, Any]]:

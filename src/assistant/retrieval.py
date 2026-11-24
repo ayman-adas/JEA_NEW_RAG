@@ -217,6 +217,9 @@ class EvidenceRetriever:
         if not unique:
             return {}
         try:
+            # Queries are short (< 50 tokens); max_length=128 speeds up attention matrix on CPU significantly
+            vecs = self.retriever.embed(unique, max_length=128) if hasattr(self.retriever, "embed") else []
+        except TypeError:
             vecs = self.retriever.embed(unique)
         except Exception as exc:  # noqa: BLE001
             logger.warning("Query embedding failed: %s", exc)
@@ -291,6 +294,7 @@ class EvidenceRetriever:
 
         # Round-robin over sub-questions in relevance order, one passage per parent.
         seen_parents = set()
+        seen_signatures = set()
         depth = max((len(r) for r in per_sub), default=0)
         for rank in range(depth):
             for si, ranked in enumerate(per_sub):
@@ -302,9 +306,15 @@ class EvidenceRetriever:
                     continue
                 parent = c.get("parent_text") or ""
                 text = _passage(parent, c.get("text") or "")
+                # Cross-document content deduplication (first 18 words signature)
+                sig = " ".join(text.split()[:18])
+                if sig and sig in seen_signatures:
+                    continue
                 if len(text) > budget:
                     continue
                 seen_parents.add(key)
+                if sig:
+                    seen_signatures.add(sig)
                 budget -= len(text)
                 doc = catalog.get(c.get("source_id", "")) if catalog else None
                 pack.evidence.append(Evidence(

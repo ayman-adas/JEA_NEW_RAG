@@ -472,20 +472,20 @@ class BGEM3Embedder:
     def is_available(self) -> bool:
         return self.model is not None
 
-    def embed_texts(self, texts: List[str]) -> Tuple[List[List[float]], List[Dict[str, float]]]:
+    def embed_texts(self, texts: List[str], max_length: int = 1024) -> Tuple[List[List[float]], List[Dict[str, float]]]:
         if not texts or not self.model:
             return [], []
         with self._lock:
             out = self.model.encode(
-                texts, batch_size=8, max_length=1024,
+                texts, batch_size=8, max_length=max_length,
                 return_dense=True, return_sparse=False, return_colbert_vecs=False,
             )
         return out["dense_vecs"].tolist(), out.get("lexical_weights", [])
 
-    def embed_single_text(self, text: str) -> Optional[List[float]]:
+    def embed_single_text(self, text: str, max_length: int = 128) -> Optional[List[float]]:
         if not text or not text.strip():
             raise ValueError("Cannot embed empty or blank text string.")
-        dense, _ = self.embed_texts([text])
+        dense, _ = self.embed_texts([text], max_length=max_length)
         return dense[0] if dense and dense[0] else None
 
 

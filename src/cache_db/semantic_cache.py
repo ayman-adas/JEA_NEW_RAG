@@ -1,6 +1,7 @@
 import json
 import logging
 import math
+import re
 import threading
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
@@ -23,6 +24,14 @@ _NOT_CACHED_PHRASES = [
     "عذراً، لا يمكنني إجابة",
     "no relevant information found",
 ]
+
+_PUNCT_RE = re.compile(r"[\s\?\؟\!\.\,\،\;\:\-_\'\"\(\)\[\]]+", re.UNICODE)
+
+
+def _clean_cache_query(q: str) -> str:
+    from src.normalization import normalize_arabic
+    norm = normalize_arabic(q or "").lower()
+    return _PUNCT_RE.sub(" ", norm).strip()
 
 
 def cosine_similarity(v1: List[float], v2: List[float]) -> float:
@@ -85,7 +94,7 @@ class SemanticCache:
                 e.get("kb_version", 0),
                 e.get("lang"),
                 e.get("session_id"),
-                e.get("query_normalized", "")
+                _clean_cache_query(e.get("query_normalized", "")),
             )
             self._exact_index[key] = e
 
@@ -130,9 +139,10 @@ class SemanticCache:
         lang: Optional[str] = None,
     ) -> Optional[Dict[str, Any]]:
         q_norm = query.strip().lower()
+        q_clean = _clean_cache_query(query)
         words = q_norm.split()
         version = self.version_fn()
-        exact_key = (version, lang, session_id if session_id else None, q_norm)
+        exact_key = (version, lang, session_id if session_id else None, q_clean)
 
         with self._lock:
             # 1. Instant O(1) exact hash match.
@@ -151,7 +161,7 @@ class SemanticCache:
 
             # Fallback exact string match if index didn't hit.
             for entry in candidate_entries:
-                if entry.get("query_normalized") == q_norm:
+                if _clean_cache_query(entry.get("query_normalized", "")) == q_clean:
                     return entry
 
             # Vector similarity requires >=2 words to avoid single-token matches.
