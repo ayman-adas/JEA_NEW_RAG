@@ -3,7 +3,12 @@ try:
     import numpy as np
     _HAS_HNSW = True
 except ImportError:
-    _HAS_HNSW = False
+    try:
+        import chroma_hnswlib as hnswlib
+        import numpy as np
+        _HAS_HNSW = True
+    except ImportError:
+        _HAS_HNSW = False
 
 import json
 import logging
