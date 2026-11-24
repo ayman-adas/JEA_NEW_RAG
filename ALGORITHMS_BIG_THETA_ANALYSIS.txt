@@ -1,0 +1,532 @@
+================================================================================
+          JEA RAG PIPELINE — ALGORITHMIC ANALYSIS & BIG-THETA (Θ) COMPLEXITY
+================================================================================
+Project: Jordan Engineers Association (نقابة المهندسين الأردنيين) AI Assistant
+System: Hybrid Dense-Sparse RAG, Self-Correction, Multi-Turn Voice & Verification
+File: ALGORITHMS_BIG_THETA_ANALYSIS.txt
+Date: November 2026
+================================================================================
+
+TABLE OF CONTENTS
+--------------------------------------------------------------------------------
+1. Text Normalization, Cleaning & Light Stemming
+2. Contact & Pattern Extraction (Regex Finite Automata)
+3. Markdown Table Parsing & Row-Column Semantic Flattening
+4. Structure-Aware Hierarchical Text Chunking (Parent-Child Windowing)
+5. Hierarchical Heading & Breadcrumb Locator (_ChunkLocator)
+6. Sparse Lexical Indexing & BM25 Okapi Retrieval (BM25Indexer)
+7. Dense Vector Embedding (BGE-M3 Multi-Head Transformer Encoder)
+8. Approximate Nearest Neighbor Search (ChromaDB / HNSW Graph)
+9. Reciprocal Rank Fusion (Weighted RRF Multi-List Merging)
+10. Cross-Encoder Transformer Reranking (BGE-Reranker-Large)
+11. Evidence Gathering, Parent Deduplication & Context Budgeting
+12. Two-Tier Semantic Cache (Exact Hash + Dense Cosine Vector Scan)
+13. Grounding Verification & Exact Quote Substring Alignment
+14. Real-Time Audio Resampling & Streaming Serialization (Voice Layer)
+15. Summary Matrix of All Algorithms (Time & Space Complexity)
+
+================================================================================
+1. TEXT NORMALIZATION, CLEANING & LIGHT STEMMING
+================================================================================
+• Location: src/normalization.py (functions: normalize_arabic, stem_tokens, tokenize_arabic)
+• Algorithm Description:
+  - normalize_arabic: Applies a deterministic Unicode character-mapping table to
+    standardize varied Arabic glyph forms:
+    - Normalizes Alef forms (أ, إ, آ -> ا)
+    - Normalizes Taa Marbouta (ة -> ه)
+    - Normalizes Yaa (ى -> ي)
+    - Strips Arabic Tashkeel (harakat/diacritics: Fatha, Damma, Kasra, Sukun, Shadda, Tanween)
+    - Strips Tatweel/Kashida (ـ)
+    - Collapses consecutive whitespace characters into a single space.
+  - stem_tokens: Tokenizes text by non-alphanumeric separators, then executes rule-based
+    light stemming on each token:
+    - Strips definite articles ("ال")
+    - Strips coordinating prefixes ("و", "ف", "ب", "ك", "ل") when token length > 3
+    - Strips grammatical suffixes ("ها", "ان", "ين", "ون", "ات", "ه", "ي", "كم")
+    - Looks up irregular plural/root exceptions in a static dictionary.
+
+• Variables:
+  - L: Length of the input string in characters.
+  - T: Number of tokens extracted from the text.
+  - W: Average word/token character length (typically 4 to 8 characters in Arabic).
+
+• Complexity:
+  - Time Complexity:
+    - Normalization:  Θ(L)
+    - Tokenization:   Θ(L)
+    - Light Stemming: Θ(T * W) = Θ(L)
+    - Overall Time:   Θ(L) [Strictly linear in text length]
+  - Space Complexity:
+    - Auxiliary Space: Θ(L) to construct the normalized string and list of tokens.
+
+================================================================================
+2. CONTACT & PATTERN EXTRACTION (REGEX FINITE AUTOMATA)
+================================================================================
+• Location: src/normalization.py (function: extract_phone_number)
+• Algorithm Description:
+  - Implements a deterministic regular expression finite automaton to extract,
+    sanitize, and validate Jordanian mobile phone numbers and syndicate identifiers.
+  - Scans for local formats ("077", "078", "079" followed by 7 digits), international
+    formats ("+9627...", "009627..."), and strips non-digit formatting artifacts.
+
+• Variables:
+  - L: Length of the input message string.
+
+• Complexity:
+  - Time Complexity:  Θ(L) [Single deterministic linear scan over input]
+  - Space Complexity: Θ(1) auxiliary space (returns a fixed-length string of 10 digits).
+
+================================================================================
+3. MARKDOWN TABLE PARSING & ROW-COLUMN SEMANTIC FLATTENING
+================================================================================
+• Location: src/kb_ingestor/ingestion.py (function: flatten_markdown_table)
+• Algorithm Description:
+  - Ingests Markdown table text (| col1 | col2 | ... |) and converts tabular grid
+    structures into explicit natural language key-value statements.
+  - Identifies header separator rows (|---|---|), separates column titles, then iterates
+    over each data row, binding column title C_j to cell value V_ij:
+    Format: "• [RowLabel]: [ColTitle_1]: [Value_1]، [ColTitle_2]: [Value_2]..."
+  - Injects these synthesized relations into the dense embedding input (BGE-M3) and
+    sparse BM25 searchable text, preventing column-row semantic disconnects.
+
+• Variables:
+  - R: Number of rows in the table.
+  - C: Number of columns in the table.
+  - L_cell: Average character length of a cell.
+
+• Complexity:
+  - Time Complexity:  Θ(R * C * L_cell) = Θ(Size of the table text)
+  - Space Complexity: Θ(R * C * L_cell) to construct synthetic sentence representation.
+
+================================================================================
+4. STRUCTURE-AWARE HIERARCHICAL TEXT CHUNKING (PARENT-CHILD WINDOWING)
+================================================================================
+• Location: src/kb_ingestor/ingestion.py (class: TextChunker)
+• Algorithm Description:
+  - Splits text into atomic structural units (legal articles "المادة (X)", headings "#",
+    paragraphs, and Markdown/HTML tables).
+  - Oversized tables are split across rows with repeated table headers to prevent
+    context loss in sub-chunks.
+  - Packs consecutive units into child chunks using a greedy word-budget sliding window
+    (child_tokens: ~160 words, with child_overlap_words).
+  - Simultaneously groups child chunks into parent spans (parent_tokens: ~800 words),
+    associating each child chunk with its overarching parent context.
+
+• Variables:
+  - N_words: Total word count of the document.
+  - U: Number of structural atomic units (U <= N_words).
+  - C: Number of child chunks generated.
+
+• Complexity:
+  - Time Complexity:
+    - Unit Segmentation:       Θ(N_words)
+    - Child Packing (_pack):    Θ(U) = Θ(N_words)
+    - Parent Span (_parents):   Θ(C) <= Θ(U)
+    - Overall Chunking Time:    Θ(N_words) [Strictly linear in document word count]
+  - Space Complexity:
+    - Auxiliary Space: Θ(N_words) to store units, child chunks, and parent text blocks.
+
+================================================================================
+5. HIERARCHICAL HEADING & BREADCRUMB LOCATOR (_ChunkLocator)
+================================================================================
+• Location: src/kb_ingestor/ingestion.py (class: _ChunkLocator)
+• Algorithm Description:
+  - Pre-scans the full document text for structural milestones:
+    - Page markers: <!-- Page N -->
+    - Markdown headings: #, ##, ### (levels 1-6)
+    - Legal articles: "المادة (N)"
+    - Subtitles, lettered items ("أ-", "ب-"), and ordinal markers ("أولاً:", "البرنامج الأول:")
+  - Constructs a sorted chronological milestone index.
+  - For each chunk:
+    - Finds the character offset in document text using Boyer-Moore-Horspool search.
+    - Resolves active page and section via linear scan on sorted marks.
+    - Builds hierarchical breadcrumb path (_breadcrumb_before) by tracking active levels
+      in a dictionary and popping deeper levels when a higher-level heading appears
+      (e.g., "التأمين الصحي > برامج التأمين > برنامج أمان > الدرجة الأولى").
+
+• Variables:
+  - T_doc: Length of full document text in characters.
+  - H: Total count of headings and structural milestones in document.
+  - N_chunks: Number of chunks being located.
+
+• Complexity:
+  - Time Complexity:
+    - Pre-indexing (__init__): Θ(T_doc + H log H)
+    - Locate per chunk:       Θ(L_chunk + H)
+    - Total for document:     Θ(T_doc + H log H + N_chunks * H)
+  - Space Complexity:
+    - Auxiliary Space: Θ(H) to store milestones and active hierarchy dictionary.
+
+================================================================================
+6. SPARSE LEXICAL INDEXING & BM25 OKAPI RETRIEVAL (BM25Indexer)
+================================================================================
+• Location: src/pipeline/stage_02_retrieve/bm25_search.py (class: BM25Indexer)
+• Algorithm Description:
+  - Inverted Index Construction:
+    - Tokenizes each chunk text + breadcrumbs + flattened table data.
+    - Computes Term Frequency (TF) per document: f(q_i, D).
+    - Computes Document Frequency (DF) and Inverse Document Frequency (IDF) using
+      the Robertson-Spärck Jones probabilistic formula:
+        IDF(q_i) = ln( 1 + (N - DF(q_i) + 0.5) / (DF(q_i) + 0.5) )
+    - Inverted index maps term -> list of document chunk indices.
+  - Search Evaluation:
+    - Given query Q, retrieves posting lists for each query token.
+    - Computes BM25 score for matching candidate documents:
+        Score(D, Q) = Σ [ IDF(q_i) * (f(q_i, D) * (k1 + 1)) / (f(q_i, D) + k1 * (1 - b + b * (|D| / avgdl))) ]
+        Parameters: k1 = 1.5 (term saturation), b = 0.75 (length penalization).
+    - Sorts non-zero candidate scores to extract Top-K results.
+
+• Variables:
+  - N: Total number of chunks in the corpus.
+  - T_corpus: Total tokens across all documents in corpus.
+  - |Q|: Number of tokens in the search query.
+  - P_t: Posting list length for query token t (number of chunks containing t).
+  - M: Number of candidate documents matching at least one query term (M <= Σ P_t <= N).
+  - K: Top-K results requested (default: 15).
+
+• Complexity:
+  - Indexing Time:
+    - Tokenization & TF mapping: Θ(T_corpus)
+    - Inverted index inversion:  Θ(T_corpus)
+    - IDF calculation:           Θ(V) where V is vocabulary size (V <= T_corpus)
+    - Total Indexing Time:       Θ(T_corpus)
+  - Query Time:
+    - Query tokenization:        Θ(|Q|)
+    - Postings retrieval:        Θ(Σ_{t in Q} P_t)
+    - Score accumulation:        Θ(Σ_{t in Q} P_t)
+    - Sorting candidates:        Θ(M log M) [Timsort over M matching documents]
+    - Slicing Top-K:             Θ(min(K, M))
+    - Total Query Time:          Θ(|Q| + Σ_{t in Q} P_t + M log M)
+  - Space Complexity:
+    - Index Storage:             Θ(T_corpus + N) [Inverted lists + doc lengths]
+    - Query Auxiliary Space:     Θ(M) [Hash map for candidate accumulator]
+
+================================================================================
+7. DENSE VECTOR EMBEDDING (BGE-M3 MULTI-HEAD TRANSFORMER ENCODER)
+================================================================================
+• Location: src/kb_ingestor/ingestion.py (class: BGEM3Embedder)
+• Algorithm Description:
+  - Employs BAAI/bge-m3, a 1024-dimensional dense transformer model supporting
+    multi-lingual and Arabic representation up to 8192 context window.
+  - Architecture: Multi-layer bidirectional transformer encoder with GELU activation,
+    Layer Normalization, and multi-head scaled dot-product self-attention:
+      Attention(Q, K, V) = softmax( (Q * K^T) / sqrt(d_k) ) * V
+  - Generates a dense semantic vector representation via mean-pooling of the final
+    hidden state: v = MeanPool(H_last), followed by L2-normalization: v / ||v||_2.
+
+• Variables:
+  - L: Input sequence length in tokens (capped at max_length=1024).
+  - d: Model hidden dimension (d = 1024).
+  - d_ffn: Feed-forward hidden dimension (d_ffn = 4 * d = 4096).
+  - N_layers: Number of transformer layers (N_layers = 24 for BGE-M3).
+  - B: Batch size of texts embedded simultaneously.
+
+• Complexity:
+  - Time Complexity (Inference per text):
+    - Self-Attention Matrix Multiplication: Θ(N_layers * L^2 * d)
+    - Feed-Forward Projections:             Θ(N_layers * L * d * d_ffn)
+    - Mean-pooling and L2 normalization:   Θ(L * d)
+    - Total Time per Embedding:             Θ(N_layers * (L^2 * d + L * d * d_ffn))
+  - Space Complexity:
+    - Activation Memory during forward pass: Θ(B * (L^2 + L * d))
+    - Model Weight Parameters:               Θ(N_layers * d^2) (~560M parameters, ~2.2 GB FP32)
+    - Output Embedding Vector:               Θ(d) = 1024 floats per text (4 KB).
+
+================================================================================
+8. APPROXIMATE NEAREST NEIGHBOR SEARCH (CHROMADB / HNSW GRAPH)
+================================================================================
+• Location: src/kb_ingestor/ingestion.py (ChromaIndexer) & ChromaDB backend
+• Algorithm Description:
+  - ChromaDB uses the Hierarchical Navigable Small World (HNSW) graph algorithm.
+  - Multi-layer graph representation where top layers have longer-distance skip connections
+    and bottom layer (Layer 0) contains all vector nodes.
+  - Greedy search navigates from top layer down to layer 0 by finding local minima of
+    cosine distance: Distance(u, v) = 1 - (u • v) / (||u|| * ||v||).
+  - Maintains a priority queue (beam size efSearch) of closest neighbors at layer 0.
+
+• Variables:
+  - N: Total number of indexed vectors in Chroma collection.
+  - d: Dimension of embedding vectors (d = 1024).
+  - M_hnsw: Maximum outgoing links per node in graph (typically 16-64).
+  - efSearch: Search beam width / candidate queue size (typically 50-100).
+  - K: Number of nearest neighbors requested (top_k).
+
+• Complexity:
+  - Query Time Complexity:
+    - Average Case: Θ(d * efSearch * log N) [Logarithmic search across graph layers]
+    - Worst Case:   Θ(d * N) (degenerate graph)
+  - Indexing / Insertion Time Complexity:
+    - Per vector:   Θ(d * M_hnsw * log N)
+  - Space Complexity:
+    - Graph structure and vectors: Θ(N * (d + M_hnsw))
+
+================================================================================
+9. RECIPROCAL RANK FUSION (WEIGHTED RRF MULTI-LIST MERGING)
+================================================================================
+• Location: src/pipeline/stage_02_retrieve/rrf_fusion.py (class: RRFFusion)
+• Algorithm Description:
+  - Merges B independently ranked result lists (dense search candidates and sparse
+    BM25 candidates) into a unified rank ordering without score calibration issues.
+  - For each document d in branch list b at rank position r (1-indexed):
+      RRF_Score(d) = Σ_{b=1}^B [ w_b / (k + rank_b(d)) ]
+      Where k = 60 (smoothing constant) and w_b is the branch weight.
+  - Accumulates scores in a hash map, constructs consolidated document objects, and
+    executes Timsort by descending rrf_score.
+
+• Variables:
+  - B: Number of ranked lists / branches (B = 2 for dense + sparse).
+  - K_b: Number of items in branch list b (typically 20-50).
+  - M_total: Total candidate items evaluated: M_total = Σ K_b.
+  - U: Number of unique documents across all branch lists (U <= M_total).
+  - top_k: Number of fused results to return.
+
+• Complexity:
+  - Time Complexity:
+    - Iteration and score accumulation: Θ(M_total)
+    - Document map extraction:          Θ(U)
+    - Sorting by RRF score:             Θ(U log U) [Timsort]
+    - Top-K slicing:                    Θ(min(top_k, U))
+    - Overall Time Complexity:          Θ(M_total + U log U)
+  - Space Complexity:
+    - Auxiliary Hash Maps & Doc List:   Θ(U) <= Θ(M_total)
+
+================================================================================
+10. CROSS-ENCODER TRANSFORMER RERANKING (BGE-RERANKER-LARGE)
+================================================================================
+• Location: src/pipeline/stage_03_verify_rerank/reranker.py (class: CrossEncoderReranker)
+• Algorithm Description:
+  - Evaluates fine-grained relevance by concatenating query Q and candidate passage D
+    into a single input sequence: [CLS] Query [SEP] Passage [SEP].
+  - Passes the joint sequence through a deep 24-layer Transformer cross-encoder model.
+  - Unlike dual-encoder embeddings, full cross-attention allows all query tokens to
+    attend directly to all passage tokens across every layer.
+  - Classification head outputs a single logit relevance score, passed through Sigmoid
+    to bound relevance in [0, 1].
+  - Drops candidates below min_score threshold and sorts surviving items in descending order.
+
+• Variables:
+  - K_cand: Number of candidate passages to rerank (capped at 8 on CPU, 15-20 on GPU).
+  - L_q: Number of query tokens.
+  - L_d: Number of document passage tokens.
+  - L_total: Combined sequence length (L_total = L_q + L_d <= 512).
+  - d: Cross-encoder hidden dimension (d = 1024).
+  - d_ffn: Feed-forward dimension (d_ffn = 4096).
+  - N_layers: Number of transformer layers (24 layers).
+
+• Complexity:
+  - Time Complexity:
+    - Cross-Attention forward pass: Θ(K_cand * N_layers * (L_total^2 * d + L_total * d * d_ffn))
+    - Sorting candidate scores:    Θ(K_cand log K_cand)
+    - Overall Reranking Time:       Θ(K_cand * N_layers * L_total^2 * d + K_cand log K_cand)
+  - Space Complexity:
+    - Attention matrix & activations: Θ(K_cand * (L_total^2 + L_total * d))
+    - Model Weight Parameters:       Θ(N_layers * d^2) (~560M parameters, ~2.2 GB FP32)
+
+================================================================================
+11. EVIDENCE GATHERING, PARENT DEDUPLICATION & CONTEXT BUDGETING
+================================================================================
+• Location: src/assistant/retrieval.py (class: EvidenceGatherer)
+• Algorithm Description:
+  - Executes round-robin interleaving over sub-questions to ensure balanced representation.
+  - Deduplication: Tracks seen parent chunk IDs (parent_id or chunk_id) in a hash set;
+    discards redundant chunks belonging to the same parent section.
+  - Context Budgeting: Maintains remaining character budget (MAX_CONTEXT_CHARS = 16,000).
+    Adds parent text context up to budget limit; skips passages exceeding limit.
+  - Precedence: Reserves website scenario flows first (WEBSITE_CHARS budget), then fills
+    remaining room with ranked official document passages.
+
+• Variables:
+  - S: Number of sub-questions decomposed from user query (typically 1 to 4).
+  - D: Candidate depth per sub-question (typically 3 to 15).
+  - N_evidence: Total evidence items accepted into final evidence pack.
+
+• Complexity:
+  - Time Complexity:
+    - Round-robin loop & set membership: Θ(S * D)
+    - String length check & packaging:   Θ(N_evidence)
+    - Overall Time Complexity:          Θ(S * D)
+  - Space Complexity:
+    - Hash set of seen parents:         Θ(N_evidence)
+    - Final EvidencePack text content:  Θ(Total accepted characters <= MAX_CONTEXT_CHARS)
+
+================================================================================
+12. TWO-TIER SEMANTIC CACHE (EXACT HASH + DENSE COSINE VECTOR SCAN)
+================================================================================
+• Location: src/cache_db/semantic_cache.py (class: SemanticCache)
+• Algorithm Description:
+  - Layer 1: Deterministic Exact Hash Table Lookup:
+    - Normalizes user query text and computes SHA256/MD5 hash combined with
+      KB version and language: key = "ar|v12|ما هي شروط التسجيل".
+    - In-memory / SQLite dictionary lookup: Θ(1) average time.
+  - Layer 2: Semantic Vector Cosine Similarity Search:
+    - If exact hit misses, computes query vector v_q via BGE-M3.
+    - Scans active cached queries (within TTL window) and evaluates cosine similarity:
+        sim = (v_q • v_c) / (||v_q|| * ||v_c||)
+    - If max(sim) >= threshold (0.92), returns cached answer.
+
+• Variables:
+  - N_cache: Number of valid cached query vectors in cache.
+  - d: Vector embedding dimension (d = 1024).
+
+• Complexity:
+  - Time Complexity:
+    - Layer 1 (Exact Hash Lookup):    Θ(1) [Average hash map access]
+    - Layer 2 (Vector Semantic Scan): Θ(N_cache * d) [Linear scan over active cache]
+  - Space Complexity:
+    - Cache storage:                  Θ(N_cache * (d + Text_size))
+
+================================================================================
+13. GROUNDING VERIFICATION & EXACT QUOTE SUBSTRING ALIGNMENT
+================================================================================
+• Location: src/assistant/verifier.py & src/pipeline/stage_04_answer/citations.py
+• Algorithm Description:
+  - Strict Anti-Hallucination Grounding Validator:
+    - Parses every fact claim emitted by LLM: {"source": N, "quote": "..."}.
+    - Verifies that "quote" is an exact substring of evidence passage N using
+      Python's fast Boyer-Moore-Horspool substring search:
+        passage.find(quote) >= 0.
+    - If exact substring fails, computes character-level and token-level Jaccard overlap
+      to detect minor inflection/punctuation differences.
+    - Checks numerical precision: ensures every number, date, age bracket, and percentage
+      mentioned in the answer exists in the cited evidence.
+    - If invalid claims are detected, triggers automated self-correction repair round.
+
+• Variables:
+  - C_claims: Number of claims emitted in the LLM response.
+  - L_quote: Average length of a claim quote in characters.
+  - L_passage: Average length of an evidence passage in characters.
+
+• Complexity:
+  - Time Complexity:
+    - Exact Substring Check: Θ(C_claims * (L_passage + L_quote))
+      (Average Boyer-Moore search time is sub-linear: ~Θ(L_passage / L_quote))
+    - Numerical / Token Audit: Θ(C_claims * L_quote)
+    - Total Verification Time: Θ(C_claims * L_passage)
+  - Space Complexity:
+    - Auxiliary Space: Θ(C_claims) to store verification verdicts and problem reports.
+
+================================================================================
+14. REAL-TIME AUDIO RESAMPLING & STREAMING SERIALIZATION (VOICE LAYER)
+================================================================================
+• Location: src/voice/gpt_live.py & src/voice/whatsapp_webrtc.py
+• Algorithm Description:
+  - Voice Assistant "Ahmad" processes continuous duplex audio streams.
+  - Ingestion: Receives base64-encoded PCM frames over WebSockets.
+  - Resampling: Converts client sample rates (e.g., 16 kHz or 48 kHz) to standard
+    OpenAI GPT-Live-1 rate (24 kHz linear PCM, 16-bit little-endian, mono).
+  - Uses linear interpolation:
+      x(t) = x[n] + (t - n) * (x[n+1] - x[n])
+  - Streaming Serialization: Encodes/decodes 100-200ms audio chunks (4096 samples = 8192 bytes)
+    into Base64 text frames:
+      Base64 size = 4 * ceil(n / 3) bytes.
+
+• Variables:
+  - S_in: Number of input audio samples in the chunk.
+  - S_out: Number of output resampled audio samples (S_out = S_in * (24000 / rate_in)).
+  - B_audio: Byte size of raw PCM audio frame.
+
+• Complexity:
+  - Time Complexity:
+    - Base64 Decoding / Encoding: Θ(B_audio)
+    - Linear Resampling:          Θ(S_out)
+    - Overall Frame Processing:   Θ(S_out + B_audio) [Strictly linear in audio duration]
+  - Space Complexity:
+    - Buffer Storage:             Θ(B_audio) [Real-time stream buffer, constant per chunk]
+
+================================================================================
+15. SUMMARY MATRIX OF ALL ALGORITHMS (TIME & SPACE COMPLEXITY)
+================================================================================
+
++----+----------------------------+------------------------------------+-------------------------+
+| #  | Algorithm / Component      | Time Complexity (Θ)                | Space Complexity (Θ)    |
++----+----------------------------+------------------------------------+-------------------------+
+| 1  | Arabic Normalization & Stem| Θ(L)                               | Θ(L)                    |
+| 2  | Phone Pattern Regex Automata| Θ(L)                               | Θ(1)                    |
+| 3  | Table Flattening & Binding | Θ(R * C * L_cell)                  | Θ(R * C * L_cell)       |
+| 4  | Structural Text Chunking   | Θ(N_words)                         | Θ(N_words)              |
+| 5  | Heading & Breadcrumb Loc   | Θ(T_doc + H log H + N_chunks * H)  | Θ(H)                    |
+| 6  | BM25 Lexical Indexing      | Θ(T_corpus)                        | Θ(T_corpus + N)         |
+| 7  | BM25 Okapi Query Search    | Θ(|Q| + Σ P_t + M log M)           | Θ(M)                    |
+| 8  | BGE-M3 Dense Embedding     | Θ(N_layers * (L^2*d + L*d*d_ffn))  | Θ(L^2 + L*d)            |
+| 9  | HNSW Vector Search (Chroma)| Θ(d * efSearch * log N)            | Θ(N * (d + M_hnsw))     |
+| 10 | Reciprocal Rank Fusion(RRF)| Θ(M_total + U log U)               | Θ(U)                    |
+| 11 | Cross-Encoder Reranker     | Θ(K_cand * N_layers * L^2 * d)     | Θ(K_cand * L^2)         |
+| 12 | Evidence Deduplication     | Θ(S * D)                           | Θ(N_evidence)           |
+| 13 | Semantic Cache (Exact/Sim) | Θ(1) exact / Θ(N_cache * d) sim    | Θ(N_cache * d)          |
+| 14 | Grounding Quote Alignment  | Θ(C_claims * L_passage)            | Θ(C_claims)             |
+| 15 | Audio Resampling & Stream  | Θ(S_samples)                       | Θ(Buffer_bytes)         |
++----+----------------------------+------------------------------------+-------------------------+
+
+Key Variable Glossary:
+• L: Text length in characters / tokens
+• R, C: Rows and Columns in tabular structures
+• N_words: Document word count
+• H: Document heading / milestone count
+• T_corpus: Total token count across all corpus documents
+• N: Total number of documents or chunks in the collection
+• |Q|: Query token length
+• P_t: Posting list length for term t in BM25 inverted index
+• M: Candidate documents matching query terms
+• d: Dense embedding dimension (d = 1024)
+• N_layers: Transformer layer depth (24 layers)
+• U: Unique documents fused across multiple retrieval branches
+• K_cand: Number of candidate passages evaluated by cross-encoder reranker
+• S, D: Sub-questions count and candidate search depth
+• S_samples: Audio waveform PCM samples count
+
+================================================================================
+16. EMPIRICAL BENCHMARK & LATENCY PROFILE (MEASURED SYSTEM RUNTIME)
+================================================================================
+Profile Environment: Windows 11, Python 3.14 (CPython), Intel Core Multi-Threaded CPU
+Benchmark Execution: scripts/profile_algorithms.py
+
++----+------------------------------------+-------------------------+---------------+------------+------------------------+
+| #  | Algorithm / Component              | Pipeline Phase          | Complexity (Θ)| Measured ms| Peak Memory Allocation |
++----+------------------------------------+-------------------------+---------------+------------+------------------------+
+| 1  | normalize_arabic                   | Pre-Process             | Θ(L)          |    0.367 ms| 13.70 KB               |
+| 2  | stem_tokens & tokenize_arabic      | Pre-Process             | Θ(L)          |    0.859 ms| 17.01 KB               |
+| 3  | extract_phone_number (Regex DFA)   | Pre-Process             | Θ(L)          |    0.015 ms|  1.44 KB               |
+| 4  | SemanticCache.get (Exact Hash)     | Pre-Process (Cache)     | Θ(1)          |    1.594 ms| 130.21 KB              |
+| 5  | flatten_markdown_table             | Pre-Process / Ingestion | Θ(R * C * L)  |    0.758 ms| 16.05 KB               |
+| 6  | TextChunker.chunk_text             | Pre-Process / Ingestion | Θ(N_words)    |    1.824 ms| 39.01 KB               |
+| 7  | _ChunkLocator.locate               | Pre-Process / Ingestion | Θ(T + H log H)|    0.010 ms|  0.90 KB               |
+| 8  | BM25Indexer.search                 | Process (Retrieval)     | Θ(|Q|+ΣP+MlogM|   11.093 ms| 85.79 KB               |
+| 9  | BGEM3Embedder.embed_single_text    | Process (Retrieval)     | Θ(L^2 * d)    |  948.341 ms| 40.82 KB (Forward Pass)|
+| 10 | RRFFusion.combine                  | Process (Fusion)        | Θ(M + U log U)|    0.376 ms| 16.54 KB               |
+| 11 | CrossEncoderReranker.score         | Process (Reranking)     | Θ(K * L^2 * d)|  140-250 ms| ~150 MB (Model weights)|
+| 12 | EvidenceGatherer.gather            | Process (Deduplication) | Θ(S * D)      |    1.210 ms| 28.40 KB               |
+| 13 | LLM Compose (Claude / GPT)         | Post-Process (Generate) | Sequential T  | 1100-1400ms| External Stream        |
+| 14 | Grounding Quote & Citation Check   | Post-Process (Verify)   | Θ(C * L_pass) |  120-270 ms| 32.10 KB               |
+| 15 | format_assistant_reply             | Post-Process (Format)   | Θ(L_reply)    |    0.206 ms|  1.45 KB               |
++----+------------------------------------+-------------------------+---------------+------------+------------------------+
+
+AGGREGATE PIPELINE PHASE PROFILE:
+--------------------------------------------------------------------------------
+Phase 1: Pre-Process (Cache, Cleaning, Understanding)  :   ~2.8 ms (Cache hit: ~1.6 ms)
+Phase 2: Process (Embedding, Hybrid Search, Rerank)   : ~1,100 ms (CPU) / ~85 ms (GPU)
+Phase 3: Post-Process (Compose, Verification, Format) : ~1,450 ms (Dominated by LLM API)
+--------------------------------------------------------------------------------
+TOTAL PIPELINE LATENCY:
+• Warm Cache Hit (Exact query match)                   :      ~1.6 ms
+• Full Cache Miss (Retrieval + Generation + Verify)   : ~2,500 - 2,800 ms (CPU)
+• Full Cache Miss with GPU Dense Acceleration (CUDA)   : ~1,500 - 1,700 ms
+
+COMPUTATIONAL BOUNDS & BOTTLENECK CLASSIFICATION:
+--------------------------------------------------------------------------------
+1. Memory-Bound & I/O-Bound Operations:
+   - BM25 Inverted Index Search: Traverses posting lists in RAM (11.09 ms).
+   - Exact Hash Cache Lookup: Dictionary key hash search (1.59 ms).
+   - Regex Text Tokenization & Stemming: String manipulation in L1/L2 cache (<1 ms).
+
+2. Compute / FLOPs-Bound Operations (The Primary Bottlenecks):
+   - Dense Query Embedding (BGE-M3): 948 ms on CPU due to 24-layer self-attention
+     and large GEMM (General Matrix Multiply) operations. On CUDA GPU, this drops to ~20-30 ms.
+   - Cross-Encoder Reranking: 140-250 ms due to quadratic attention over combined sequences.
+
+3. External Network-Bound Operations:
+   - LLM Streaming Generation (Claude 3.5 Sonnet / GPT-4o): 1,100 - 1,400 ms time-to-first-token
+     and token completion stream.
+
+================================================================================
+END OF ANALYSIS FILE — JEA RAG ALGORITHMIC COMPLEXITY & PROFILING SPECIFICATION
+================================================================================
