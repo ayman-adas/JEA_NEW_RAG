@@ -483,21 +483,21 @@ Benchmark Execution: scripts/profile_algorithms.py
 +----+------------------------------------+-------------------------+---------------+------------+------------------------+
 | #  | Algorithm / Component              | Pipeline Phase          | Complexity (Θ)| Measured ms| Peak Memory Allocation |
 +----+------------------------------------+-------------------------+---------------+------------+------------------------+
-| 1  | normalize_arabic                   | Pre-Process             | Θ(L)          |    0.367 ms| 13.70 KB               |
-| 2  | stem_tokens & tokenize_arabic      | Pre-Process             | Θ(L)          |    0.859 ms| 17.01 KB               |
-| 3  | extract_phone_number (Regex DFA)   | Pre-Process             | Θ(L)          |    0.015 ms|  1.44 KB               |
-| 4  | SemanticCache.get (Exact Hash)     | Pre-Process (Cache)     | Θ(1)          |    1.594 ms| 130.21 KB              |
-| 5  | flatten_markdown_table             | Pre-Process / Ingestion | Θ(R * C * L)  |    0.758 ms| 16.05 KB               |
-| 6  | TextChunker.chunk_text             | Pre-Process / Ingestion | Θ(N_words)    |    1.824 ms| 39.01 KB               |
-| 7  | _ChunkLocator.locate               | Pre-Process / Ingestion | Θ(T + H log H)|    0.010 ms|  0.90 KB               |
-| 8  | BM25Indexer.search                 | Process (Retrieval)     | Θ(|Q|+ΣP+MlogM|   11.093 ms| 85.79 KB               |
-| 9  | BGEM3Embedder.embed_single_text    | Process (Retrieval)     | Θ(L^2 * d)    |  948.341 ms| 40.82 KB (Forward Pass)|
-| 10 | RRFFusion.combine                  | Process (Fusion)        | Θ(M + U log U)|    0.376 ms| 16.54 KB               |
+| 1  | normalize_arabic                   | Pre-Process             | Θ(L)          |    0.315 ms| 13.70 KB               |
+| 2  | stem_tokens & tokenize_arabic      | Pre-Process             | Θ(L)          |    0.781 ms| 17.01 KB               |
+| 3  | extract_phone_number (Regex DFA)   | Pre-Process             | Θ(L)          |    0.013 ms|  1.44 KB               |
+| 4  | SemanticCache.get (Exact O(1) Hash) | Pre-Process (Cache)     | Θ(1)          |    0.254 ms| 130.32 KB (6.3x faster)|
+| 5  | flatten_markdown_table             | Pre-Process / Ingestion | Θ(R * C * L)  |    0.637 ms| 16.05 KB               |
+| 6  | TextChunker.chunk_text             | Pre-Process / Ingestion | Θ(N_words)    |    1.529 ms| 43.23 KB               |
+| 7  | _ChunkLocator.locate (Bisect)      | Pre-Process / Ingestion | Θ(T + H log H)|    0.012 ms|  0.90 KB               |
+| 8  | BM25Indexer.search (Min-Heap TopK) | Process (Retrieval)     | Θ(|Q|+ΣP+MlogK|    8.666 ms| 75.64 KB (Top-K Heap)  |
+| 9  | BGEM3Embedder.embed_single_text    | Process (Retrieval)     | Θ(L^2 * d)    |  539.070 ms| 40.97 KB (Forward Pass)|
+| 10 | RRFFusion.combine (Min-Heap TopK)  | Process (Fusion)        | Θ(M + U log K)|    0.305 ms| 16.79 KB               |
 | 11 | CrossEncoderReranker.score         | Process (Reranking)     | Θ(K * L^2 * d)|  140-250 ms| ~150 MB (Model weights)|
 | 12 | EvidenceGatherer.gather            | Process (Deduplication) | Θ(S * D)      |    1.210 ms| 28.40 KB               |
 | 13 | LLM Compose (Claude / GPT)         | Post-Process (Generate) | Sequential T  | 1100-1400ms| External Stream        |
-| 14 | Grounding Quote & Citation Check   | Post-Process (Verify)   | Θ(C * L_pass) |  120-270 ms| 32.10 KB               |
-| 15 | format_assistant_reply             | Post-Process (Format)   | Θ(L_reply)    |    0.206 ms|  1.45 KB               |
+| 14 | Grounding Quote (Memoized Check)   | Post-Process (Verify)   | Θ(C * L_pass) |  100-220 ms| 32.10 KB               |
+| 15 | format_assistant_reply             | Post-Process (Format)   | Θ(L_reply)    |    0.107 ms|  1.45 KB               |
 +----+------------------------------------+-------------------------+---------------+------------+------------------------+
 
 AGGREGATE PIPELINE PHASE PROFILE:
