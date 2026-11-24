@@ -31,6 +31,7 @@ logger = logging.getLogger("assistant.engine")
 _PRIORITY_TO_TICKET = {"normal": "MEDIUM", "medium": "MEDIUM", "high": "HIGH", "immediate": "CRITICAL"}
 _PENDING_TTL_SEC = 3600
 _REPAIR_ROUNDS = 2
+_ARABIC = re.compile(r"[\u0600-\u06FF]")
 
 
 
@@ -581,6 +582,32 @@ class AssistantEngine:
                 "نعم", "ياريت", "أجل", "تمام", "أوافق", "موافق", "yes", "sure", "ok",
                 "العضو يوافق على التحويل", "العضو يوافق على التحويل إلى الاستعلامات العامة",
             }
+
+            # Check if previous assistant message asked for specific case details (e.g. office, membership, phone, dates)
+            last_assistant_msg = next((str(h.get("content", "")) for h in reversed(history or []) if isinstance(h, dict) and h.get("role") == "assistant"), "")
+            detail_asking_markers = [
+                "يرجى تزويدي", "يرجى تزويدنا", "يرجى إرسال", "يرجى موافاتنا",
+                "زوّدني", "زودني", "ما هو رقم", "ما هي سنة", "ما اسم",
+                "أرجو تزويدي", "أرجو إرسال", "ما تاريخ", "كم رقم", "هل أنت مسجل",
+                "سنة تخرجك", "رقم العضوية", "رقم الهاتف"
+            ]
+            last_asked_details = bool(offer.get("details_asked")) or any(m in last_assistant_msg for m in detail_asking_markers) or ("•" in last_assistant_msg and "؟" in last_assistant_msg)
+            is_bare_affirmation = (
+                clean_msg_lower in affirmations
+                or clean_msg_lower in [
+                    "confirm_escalation_yes", "ticket_confirm_yes", "escalate_yes",
+                    "نعم، حوّل طلبي", "نعم، أريد التحويل", "نعم حول طلبي", "نعم أريد التحويل",
+                ]
+                or (len(clean_msg_lower) < 25 and not any(ch.isdigit() for ch in message))
+            )
+
+            # If details were requested and the member merely confirmed without supplying them, ask for the details first
+            if last_asked_details and is_bare_affirmation and not msg_phone and not any(ch.isdigit() for ch in message):
+                self._remember_offer(session_id, offer)
+                ask_details_msg = f"يسعدني تحويل طلبك إلى {offer.get('department', 'القسم المختص')}. لإتمام فتح التذكرة بدقة، يرجى تزويدي بالتفاصيل المطلوبة أعلاه أولاً."
+                result.update(answer=ask_details_msg, action="offer_transfer", transfer=offer, can_escalate=True)
+                return finalize_and_return(result)
+
             if u.case_summary:
                 clean_case = u.case_summary.strip()
                 prev_summary = (offer.get("summary") or "").strip()
@@ -609,13 +636,11 @@ class AssistantEngine:
                           transfer=offer, ticket_id=ticket_id, escalated=ok, ticket_created=ok)
             return finalize_and_return(result)
 
-        if is_decline:
+        history_has_ar = any(_ARABIC.search(str(h.get("content", ""))) for h in (history or []) if isinstance(h, dict))
+        if is_decline or u.intent == "transfer_reply":
             self._take_offer(session_id)
-            result.update(answer=t("TRANSFER_DECLINED", lang=lang), action="smalltalk")
-            return finalize_and_return(result)
-
-        if u.intent == "transfer_reply":
-            result.update(answer=t("TRANSFER_DECLINED", lang=lang), action="smalltalk")
+            decline_lang = "ar" if (lang == "ar" or history_has_ar or not any(clean_msg_lower.startswith(p) for p in ["no", "cancel"])) else (lang or "ar")
+            result.update(answer=t("TRANSFER_DECLINED", lang=decline_lang), action="smalltalk", language=decline_lang)
             return finalize_and_return(result)
 
         # 1.5 Explicit user request to open a ticket immediately from turn 1
@@ -704,12 +729,21 @@ class AssistantEngine:
                 answer = f"{answer}\n\n{self._ticket_message(ok, ticket_id, transfer['department'], lang)}"
             result.update(ticket_id=ticket_id, escalated=ok)
         elif comp.transfer and comp.action in ("offer_transfer", "not_found"):
-            self._remember_offer(session_id, {**comp.transfer, "question": u.standalone_question})
-            result["can_escalate"] = True
-            result["quick_replies"] = [
-                {"id": "CONFIRM_ESCALATION_YES", "title": "نعم، حوّل طلبي"},
-                {"id": "CONFIRM_ESCALATION_NO", "title": "لا، شكراً"},
+            # Suppress quick_replies when the assistant is still asking the member for missing details/inputs
+            detail_asking_markers = [
+                "يرجى تزويدي", "يرجى تزويدنا", "يرجى إرسال", "يرجى موافاتنا",
+                "زوّدني", "زودني", "ما هو رقم", "ما هي سنة", "ما اسم",
+                "أرجو تزويدي", "أرجو إرسال", "ما تاريخ", "كم رقم", "هل أنت مسجل",
+                "سنة تخرجك", "رقم العضوية", "رقم الهاتف"
             ]
+            is_asking_details = any(m in answer for m in detail_asking_markers) or ("•" in answer and "؟" in answer)
+            self._remember_offer(session_id, {**comp.transfer, "question": u.standalone_question, "details_asked": is_asking_details})
+            result["can_escalate"] = True
+            if not is_asking_details:
+                result["quick_replies"] = [
+                    {"id": "CONFIRM_ESCALATION_YES", "title": "نعم، حوّل طلبي"},
+                    {"id": "CONFIRM_ESCALATION_NO", "title": "لا، شكراً"},
+                ]
         if comp.action in ("not_found", "offer_transfer") and not pack.evidence:
             self._log_unanswered(u, comp.action)
 

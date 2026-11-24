@@ -473,3 +473,44 @@ class TestEngine:
         assert res["ticket_id"] == 501
         assert len(tickets) == 1
         assert tickets[0]["department"] == "صندوق التأمين الصحي"
+
+    def test_quick_replies_suppressed_when_asking_details(self, monkeypatch):
+        offer = Composition(
+            action="offer_transfer",
+            answer="هل توافق على التحويل؟ وإن وافقت يرجى تزويدي بما يلي:\n• اسم المكتب\n• رقم العضوية",
+            transfer={"department": "إدارة الشؤون النقابية", "summary": "نزاع راتب"},
+        )
+        eng, _, _, _ = _engine(monkeypatch, _u(), [offer])
+        res = eng.respond("عندي نزاع على الراتب", session_id="s_detail")
+        assert res["action"] == "offer_transfer"
+        assert "quick_replies" not in res or res["quick_replies"] is None
+
+    def test_bare_affirmation_when_details_demanded_asks_for_details(self, monkeypatch):
+        offer = Composition(
+            action="offer_transfer",
+            answer="هل توافق على التحويل؟ وإن وافقت يرجى تزويدي بما يلي:\n• اسم المكتب\n• رقم العضوية",
+            transfer={"department": "إدارة الشؤون النقابية", "summary": "نزاع راتب"},
+        )
+        eng, _, tickets, _ = _engine(monkeypatch, _u(), [offer])
+        eng.respond("عندي نزاع على الراتب", session_id="s_detail_2")
+
+        # Member sends bare affirmation without supplying details
+        yes_u = _u(message="نعم، حوّل طلبي", intent="transfer_reply", transfer_reply="accept")
+        monkeypatch.setattr(engine_mod, "understand", lambda *a, **k: yes_u)
+        res = eng.respond("نعم، حوّل طلبي", session_id="s_detail_2")
+        assert res["action"] == "offer_transfer"
+        assert len(tickets) == 0  # No empty ticket created!
+        assert "يرجى تزويدي بالتفاصيل" in res["answer"]
+
+    def test_decline_returns_arabic_message_with_arabic_context(self, monkeypatch):
+        offer = Composition(action="offer_transfer", answer="هل تريد تحويل طلبك؟",
+                            transfer={"department": "الاستعلامات العامة", "summary": "استفسار"})
+        eng, _, _, _ = _engine(monkeypatch, _u(), [offer])
+        eng.respond("سؤال عن النقابة", session_id="s_dec")
+
+        dec_u = _u(message="CONFIRM_ESCALATION_NO", intent="transfer_reply", transfer_reply="decline")
+        monkeypatch.setattr(engine_mod, "understand", lambda *a, **k: dec_u)
+        res = eng.respond("CONFIRM_ESCALATION_NO", session_id="s_dec", history=[{"role": "user", "content": "سؤال عن النقابة"}])
+        assert res["action"] == "smalltalk"
+        assert "حسناً، لن أقوم بتحويل الطلب" in res["answer"]
+        assert "Alright" not in res["answer"]
