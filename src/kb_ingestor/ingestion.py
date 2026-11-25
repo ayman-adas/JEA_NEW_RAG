@@ -569,16 +569,21 @@ class BGEM3Embedder:
     def _compute_dense_batch(self, texts: List[str], max_length: int) -> Tuple[List[List[float]], List[Dict[str, float]]]:
         if getattr(self, "_is_onnx", False):
             import numpy as np
-            with self._lock:
-                inputs = self._onnx_tokenizer(
-                    texts, padding=True, truncation=True, max_length=max_length, return_tensors="np"
-                )
-                hidden = self._onnx_model(**inputs).last_hidden_state
+            batch_size = 8
+            all_vecs: List[List[float]] = []
+            for start in range(0, len(texts), batch_size):
+                batch = texts[start:start + batch_size]
+                with self._lock:
+                    inputs = self._onnx_tokenizer(
+                        batch, padding=True, truncation=True, max_length=max_length, return_tensors="np"
+                    )
+                    hidden = self._onnx_model(**inputs).last_hidden_state
                 # BGE-M3 uses CLS pooling (index 0), matching FlagEmbedding BGEM3FlagModel
                 vecs = hidden[:, 0].astype(np.float32)
                 norms = np.linalg.norm(vecs, axis=1, keepdims=True) + 1e-9
                 vecs = vecs / norms
-            return vecs.tolist(), []
+                all_vecs.extend(vecs.tolist())
+            return all_vecs, []
         with self._lock:
             out = self.model.encode(
                 texts, batch_size=8, max_length=max_length,

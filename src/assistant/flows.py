@@ -308,7 +308,7 @@ class FlowLibrary:
                     )
                 dense = out["dense_vecs"].tolist()
             else:
-                dense, _ = embedder.embed_texts(texts)
+                dense, _ = embedder.embed_texts(texts, max_length=256)
             vectors = np.asarray(dense, dtype="float32")
             vectors /= (np.linalg.norm(vectors, axis=1, keepdims=True) + 1e-9)
             with self._lock:
