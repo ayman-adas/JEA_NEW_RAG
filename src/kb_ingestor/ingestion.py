@@ -503,9 +503,13 @@ class BGEM3Embedder:
     def is_available(self) -> bool:
         return self.model is not None
 
-    def embed_texts(self, texts: List[str], max_length: int = 1024) -> Tuple[List[List[float]], List[Dict[str, float]]]:
-        if not texts or not self.model:
-            return [], []
+    @staticmethod
+    def _emb_cache_key(text: str, max_length: int) -> Tuple[int, str]:
+        norm = normalize_arabic(text or "").lower()
+        norm = re.sub(r"[\s\?\؟\!\.\,\،\;\:\-_\'\"\(\)\[\]]+", " ", norm).strip()
+        return (max_length, norm)
+
+    def _compute_dense_batch(self, texts: List[str], max_length: int) -> Tuple[List[List[float]], List[Dict[str, float]]]:
         if getattr(self, "_is_onnx", False):
             import numpy as np
             with self._lock:
@@ -524,6 +528,46 @@ class BGEM3Embedder:
                 return_dense=True, return_sparse=False, return_colbert_vecs=False,
             )
         return out["dense_vecs"].tolist(), out.get("lexical_weights", [])
+
+    def embed_texts(self, texts: List[str], max_length: int = 1024) -> Tuple[List[List[float]], List[Dict[str, float]]]:
+        if not texts or not self.model:
+            return [], []
+        # Use 2048-entry normalized LRU cache for query-time calls (skip for large ingestion batches)
+        if len(texts) > 16:
+            return self._compute_dense_batch(texts, max_length)
+
+        from collections import OrderedDict
+        if not hasattr(self, "_emb_cache"):
+            self._emb_cache = OrderedDict()
+            self._emb_cache_lock = threading.Lock()
+
+        results: List[Optional[List[float]]] = [None] * len(texts)
+        missing_indices: List[int] = []
+        missing_texts: List[str] = []
+        keys = [self._emb_cache_key(t, max_length) for t in texts]
+
+        with self._emb_cache_lock:
+            for i, k in enumerate(keys):
+                if k in self._emb_cache:
+                    self._emb_cache.move_to_end(k)
+                    results[i] = self._emb_cache[k]
+                else:
+                    missing_indices.append(i)
+                    missing_texts.append(texts[i])
+
+        if not missing_texts:
+            return [r for r in results if r is not None], []
+
+        new_vecs, sparse = self._compute_dense_batch(missing_texts, max_length)
+        with self._emb_cache_lock:
+            for idx, vec in zip(missing_indices, new_vecs):
+                k = keys[idx]
+                self._emb_cache[k] = vec
+                self._emb_cache.move_to_end(k)
+                if len(self._emb_cache) > 2048:
+                    self._emb_cache.popitem(last=False)
+                results[idx] = vec
+        return [r for r in results if r is not None], sparse if len(missing_texts) == len(texts) else []
 
     def embed_single_text(self, text: str, max_length: int = 128) -> Optional[List[float]]:
         if not text or not text.strip():

@@ -97,7 +97,10 @@ class SemanticCache:
         self.entries: List[Dict[str, Any]] = []
         self._exact_index: Dict[Tuple[int, Optional[str], Optional[str], str], Dict[str, Any]] = {}
         self._hnsw_index: Optional[Any] = None
-        self._hnsw_meta: List[Dict[str, Any]] = []
+        self._hnsw_label_to_entry: Dict[int, Dict[str, Any]] = {}
+        self._hnsw_entry_to_label: Dict[int, int] = {}
+        self._hnsw_next_id: int = 0
+        self._hnsw_deleted: int = 0
         self._lock = threading.RLock()
         self._load()
 
@@ -114,21 +117,63 @@ class SemanticCache:
 
         # Rebuild HNSW vector tier index if available
         self._hnsw_index = None
-        self._hnsw_meta = []
+        self._hnsw_label_to_entry = {}
+        self._hnsw_entry_to_label = {}
+        self._hnsw_next_id = 0
+        self._hnsw_deleted = 0
         if _HAS_HNSW:
             vec_entries = [e for e in self.entries if e.get("query_vec")]
             if vec_entries:
                 try:
                     dim = len(vec_entries[0]["query_vec"])
                     idx = hnswlib.Index(space="cosine", dim=dim)
-                    idx.init_index(max_elements=max(CACHE_MAX_ENTRIES, 1000), ef_construction=100, M=16)
+                    idx.init_index(
+                        max_elements=max(CACHE_MAX_ENTRIES * 2, 1000),
+                        ef_construction=100,
+                        M=16,
+                        allow_replace_deleted=True,
+                    )
                     idx.set_ef(40)
                     vecs = np.array([e["query_vec"] for e in vec_entries], dtype=np.float32)
-                    idx.add_items(vecs, np.arange(len(vec_entries)))
+                    labels = np.arange(len(vec_entries))
+                    idx.add_items(vecs, labels)
                     self._hnsw_index = idx
-                    self._hnsw_meta = vec_entries
+                    for lbl, e in enumerate(vec_entries):
+                        self._hnsw_label_to_entry[lbl] = e
+                        self._hnsw_entry_to_label[id(e)] = lbl
+                    self._hnsw_next_id = len(vec_entries)
                 except Exception as exc:
                     logger.debug("HNSW build skipped: %s", exc)
+
+    def _hnsw_mark_deleted(self, entry: Dict[str, Any]):
+        lbl = self._hnsw_entry_to_label.pop(id(entry), None)
+        if lbl is not None:
+            self._hnsw_label_to_entry.pop(lbl, None)
+            if self._hnsw_index is not None:
+                try:
+                    self._hnsw_index.mark_deleted(lbl)
+                    self._hnsw_deleted += 1
+                except Exception:
+                    pass
+
+    def _hnsw_add_single(self, entry: Dict[str, Any]):
+        if not _HAS_HNSW or not entry.get("query_vec"):
+            return
+        if self._hnsw_index is None:
+            self._rebuild_exact_index()
+            return
+        try:
+            if self._hnsw_index.get_current_count() >= self._hnsw_index.get_max_elements():
+                self._hnsw_index.resize_index(max(self._hnsw_index.get_max_elements() * 2, 1000))
+            lbl = self._hnsw_next_id
+            self._hnsw_next_id += 1
+            vec = np.array([entry["query_vec"]], dtype=np.float32)
+            self._hnsw_index.add_items(vec, np.array([lbl]))
+            self._hnsw_label_to_entry[lbl] = entry
+            self._hnsw_entry_to_label[id(entry)] = lbl
+        except Exception as exc:
+            logger.debug("HNSW incremental add failed (%s); rebuilding.", exc)
+            self._rebuild_exact_index()
 
     # ------------------------------------------------------------------ #
     # Persistence
@@ -202,15 +247,15 @@ class SemanticCache:
 
             if query_vec and len(query_vec) > 0:
                 # 2. O(d log N) ANN search using HNSW if available
-                if self._hnsw_index is not None and len(self._hnsw_meta) > 10:
+                if self._hnsw_index is not None and len(self._hnsw_label_to_entry) > 10:
                     try:
                         labels, dists = self._hnsw_index.knn_query(np.array(query_vec, dtype=np.float32), k=1)
                         best_idx = int(labels[0][0])
                         sim = 1.0 - float(dists[0][0])
-                        if sim >= threshold and 0 <= best_idx < len(self._hnsw_meta):
-                            e = self._hnsw_meta[best_idx]
-                            if (e.get("kb_version", 0) == version and e.get("lang") == lang
-                                    and (e.get("session_id") == session_id if session_id else not e.get("session_id"))):
+                        if sim >= threshold:
+                            e = self._hnsw_label_to_entry.get(best_idx)
+                            if e and (e.get("kb_version", 0) == version and e.get("lang") == lang
+                                      and (e.get("session_id") == session_id if session_id else not e.get("session_id"))):
                                 return e
                     except Exception as exc:
                         logger.debug("HNSW query fallback: %s", exc)
@@ -263,10 +308,32 @@ class SemanticCache:
         with self._lock:
             version = entry["kb_version"]
             # Drop entries built from an older corpus.
-            self.entries = [e for e in self.entries if e.get("kb_version", 0) == version]
+            kept = [e for e in self.entries if e.get("kb_version", 0) == version]
+            version_dropped = len(kept) != len(self.entries)
+            self.entries = kept
             self.entries.insert(0, entry)
+            evicted = self.entries[CACHE_MAX_ENTRIES:]
             self.entries = self.entries[:CACHE_MAX_ENTRIES]
-            self._rebuild_exact_index()
+
+            if version_dropped:
+                self._rebuild_exact_index()
+            else:
+                # Incremental O(1) exact index + O(log N) HNSW insert
+                for old in evicted:
+                    old_key = (
+                        old.get("kb_version", 0),
+                        old.get("lang"),
+                        old.get("session_id"),
+                        _clean_cache_query(old.get("query_normalized", "")),
+                    )
+                    if self._exact_index.get(old_key) is old:
+                        self._exact_index.pop(old_key, None)
+                    self._hnsw_mark_deleted(old)
+                exact_key = (version, lang, session_id if session_id else None, _clean_cache_query(q_norm))
+                self._exact_index[exact_key] = entry
+                self._hnsw_add_single(entry)
+                if self._hnsw_deleted > max(20, int(0.2 * max(1, len(self._hnsw_label_to_entry)))):
+                    self._rebuild_exact_index()
             self._save()
 
     # ------------------------------------------------------------------ #
@@ -278,7 +345,10 @@ class SemanticCache:
             self.entries = []
             self._exact_index = {}
             self._hnsw_index = None
-            self._hnsw_meta = []
+            self._hnsw_label_to_entry = {}
+            self._hnsw_entry_to_label = {}
+            self._hnsw_next_id = 0
+            self._hnsw_deleted = 0
             self._save()
 
     def invalidate_all(self):
@@ -287,8 +357,20 @@ class SemanticCache:
 
     def invalidate_session(self, session_id: str):
         with self._lock:
+            removed = [e for e in self.entries if e.get("session_id") == session_id]
             self.entries = [e for e in self.entries if e.get("session_id") != session_id]
-            self._rebuild_exact_index()
+            for old in removed:
+                old_key = (
+                    old.get("kb_version", 0),
+                    old.get("lang"),
+                    old.get("session_id"),
+                    _clean_cache_query(old.get("query_normalized", "")),
+                )
+                if self._exact_index.get(old_key) is old:
+                    self._exact_index.pop(old_key, None)
+                self._hnsw_mark_deleted(old)
+            if self._hnsw_deleted > max(20, int(0.2 * max(1, len(self._hnsw_label_to_entry)))):
+                self._rebuild_exact_index()
             self._save()
 
     def stats(self) -> Dict[str, Any]:

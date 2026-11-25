@@ -128,13 +128,21 @@ class CrossEncoderReranker:
             if getattr(self, "_is_onnx", False):
                 import numpy as np
                 try:
+                    # Length-sorted micro-batches of 4 minimize padding waste in O(L^2) self-attention on CPU
+                    indexed = sorted(enumerate(pairs), key=lambda x: len(x[1][0]) + len(x[1][1]))
+                    scores_map: Dict[int, float] = {}
                     with self._lock:
-                        inputs = self._onnx_tokenizer(
-                            pairs, padding=True, truncation=True, max_length=max_len, return_tensors="np"
-                        )
-                        logits = self._onnx_model(**inputs).logits
-                        raw_scores = 1.0 / (1.0 + np.exp(-np.clip(logits.flatten(), -50.0, 50.0)))
-                    scores = [float(s) for s in raw_scores]
+                        for start in range(0, len(indexed), 4):
+                            batch = indexed[start:start + 4]
+                            batch_pairs = [p for _, p in batch]
+                            inputs = self._onnx_tokenizer(
+                                batch_pairs, padding=True, truncation=True, max_length=max_len, return_tensors="np"
+                            )
+                            logits = self._onnx_model(**inputs).logits
+                            raw_scores = 1.0 / (1.0 + np.exp(-np.clip(logits.flatten(), -50.0, 50.0)))
+                            for (orig_idx, _), s in zip(batch, raw_scores):
+                                scores_map[orig_idx] = float(s)
+                    scores = [scores_map[i] for i in range(len(pairs))]
                 except Exception as exc:
                     logger.warning("ONNX Cross-encoder scoring failed: %s", exc)
             else:
