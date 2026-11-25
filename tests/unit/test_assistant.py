@@ -599,3 +599,41 @@ class TestEngine:
         formatted = format_history([{"role": "assistant", "content": long_body + closing_q}], chars=400)
         assert "Checklist" in formatted
         assert "هل تريد أن أبسّط" in formatted
+
+    def test_informational_mention_of_tech_support_does_not_auto_escalate(self):
+        from src.assistant.composer import parse_composition
+        data = {
+            "action": "answer",
+            "answer": "يمكنك التواصل مع الدعم الفني للخدمات الإلكترونية عبر تطبيق JEA أو الرقم 065000900.",
+            "transfer": None,
+        }
+        comp = parse_composition(data)
+        assert comp.action == "answer"
+        assert comp.transfer is None
+
+    def test_contact_followup_question_does_not_escalate(self, monkeypatch):
+        eng, _, tickets, _ = _engine(monkeypatch, _u(
+            message="ورقم التلفون والإيميل؟",
+            intent="question",
+            standalone_question="ما هو رقم هاتف نقابة المهندسين وبريدها الإلكتروني؟",
+        ), [GOOD])
+        history = [
+            {"role": "user", "content": "شو حساباتكم الرسمية؟"},
+            {"role": "assistant", "content": "حسابات النقابة الرسمية...\n\nهل تريد رقم هاتف النقابة وبريدها الإلكتروني أيضاً؟"},
+        ]
+        res = eng.respond("ورقم التلفون والإيميل؟", session_id="s_contact_q", history=history)
+        assert res["action"] == "answer"
+        assert res["escalated"] is False
+        assert len(tickets) == 0
+
+    def test_route_maps_new_kb_domain_keywords(self, monkeypatch):
+        eng, _, _, _ = _engine(monkeypatch, _u(), [GOOD])
+        monkeypatch.setattr(eng, "_departments", lambda: [
+            "الاستعلامات العامة",
+            "صندوق التأمين الصحي",
+            "صندوق التقاعد",
+            "إدارة الشؤون النقابية",
+        ])
+        assert eng._route("تأمين رعاية") == "صندوق التأمين الصحي"
+        assert eng._route("قسم القبول والتسجيل") == "إدارة الشؤون النقابية"
+        assert eng._route("الشرائح التقاعدية") == "صندوق التقاعد"

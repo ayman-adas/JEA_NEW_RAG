@@ -282,7 +282,7 @@ def parse_composition(data: Dict[str, Any]) -> Composition:
         ]
         if any(kw in c.answer for kw in transfer_offer_phrases):
             detected_dept = "الاستعلامات العامة"
-            if "شبكة" in c.answer or "طبي" in c.answer:
+            if "شبكة" in c.answer or "طبي" in c.answer or "رعاية" in c.answer or "تأمين صحي" in c.answer:
                 detected_dept = "صندوق التأمين الصحي"
             elif any(k in c.answer for k in ("الدعم الفني", "للدعم الفني", "دعم فني")) or ("تطبيق" in c.answer and ("عطل" in c.answer or "خلل" in c.answer or "مشكلة" in c.answer)):
                 detected_dept = "الدعم الفني للخدمات الإلكترونية"

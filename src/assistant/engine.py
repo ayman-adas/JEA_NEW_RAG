@@ -127,6 +127,21 @@ class AssistantEngine:
         for d in sorted(known, key=len, reverse=True):
             if normalize_arabic(d) in norm or norm in normalize_arabic(d):
                 return d
+        # Domain keyword fallback before falling back to general enquiries
+        keyword_hints = [
+            (("تأمين صحي", "رعاية", "السرطان", "أسنان", "اسنان", "أمان", "شفاء"), "التأمين الصحي"),
+            (("تقاعد", "شرائح تقاعدية", "رامة"), "التقاعد"),
+            (("تكافل",), "التكافل"),
+            (("قبول", "تسجيل", "جامعات", "معادلة", "انتساب", "عضوية", "لجان الارتباط"), "الشؤون النقابية"),
+            (("مكتب", "مكاتب", "شركات هندسية"), "المكاتب"),
+            (("تدريب", "تأهيل", "اعتماد مهني", "تشغيل"), "التدريب"),
+            (("تطبيق", "موقع", "دعم فني", "كلمة مرور", "إلكترونية", "الكترونية"), "الدعم الفني"),
+        ]
+        for triggers, target_hint in keyword_hints:
+            if any(normalize_arabic(t) in norm for t in triggers):
+                matched = next((d for d in known if normalize_arabic(target_hint) in normalize_arabic(d)), "")
+                if matched:
+                    return matched
         general = next((d for d in known if "الاستعلامات" in d), "")
         return general or department
 
