@@ -400,6 +400,21 @@ class LLMClient:
                 logger.warning("Anthropic model %s not found (404); falling back to base model %s for stream", model, self.model)
                 yield from self._chat_anthropic_stream(self.model, messages, temperature, max_tokens)
                 return
+            # Newer Claude models reject temperature; drop it and retry once without streaming.
+            if resp.status_code == 400 and "temperature" in body:
+                self._no_temperature.add(model)
+                payload.pop("temperature", None)
+                payload.pop("stream", None)
+                try:
+                    resp2 = self._post(url, headers=headers, json=payload, timeout=(10.0, self.timeout))
+                except requests.RequestException as exc2:
+                    raise LLMError(f"network error: {exc2}") from exc2
+                if resp2.status_code == 200:
+                    data = resp2.json()
+                    text = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
+                    yield _THINK_RE.sub("", text).strip()
+                    return
+                raise LLMError(f"HTTP {resp2.status_code}: {resp2.text[:400]}")
             raise LLMError(f"HTTP {resp.status_code}: {body}")
 
         for raw_line in resp.iter_lines(decode_unicode=True):
