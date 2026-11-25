@@ -147,12 +147,21 @@ def build_sentence_map(pack: EvidencePack) -> Tuple[Dict[int, List[Tuple[str, st
     return per_source, flat
 
 
+def _u_shaped_order(items: List[Evidence]) -> List[Evidence]:
+    """Mitigate 'Lost in the Middle' (Liu et al.): place #1 at start, #2 at end, rest in middle."""
+    if len(items) <= 2:
+        return list(items)
+    front = items[0::2]
+    back = list(reversed(items[1::2]))
+    return front + back
+
+
 def render_sources(pack: EvidencePack) -> str:
     if not pack.evidence:
         return "(no sources were found for this request)"
     per_source, _ = build_sentence_map(pack)
     blocks = []
-    for e in pack.evidence:
+    for e in _u_shaped_order(pack.evidence):
         kind = "official" if e.kind == "official" else "website"
         tagged = "\n".join(f"[{sid}] {txt}" for sid, txt in per_source.get(e.n, []))
         blocks.append(f"[المصدر {e.n}] ({kind}) {e.header()}\n{tagged or e.text.strip()}")
