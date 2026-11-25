@@ -403,9 +403,40 @@ class TextChunker:
 # --------------------------------------------------------------------------- #
 # Embedding & indexing
 # --------------------------------------------------------------------------- #
-def flatten_markdown_table(text: str) -> str:
-    """Render markdown table rows into explicit natural Arabic statements so embedder and BM25 link headers to values."""
-    if not text or "|" not in text:
+def flatten_markdown_table(text: str, context_prefix: str = "") -> str:
+    """Render Markdown or HTML table rows into explicit natural Arabic statements linking headers to values."""
+    if not text:
+        return ""
+    summaries: List[str] = []
+    prefix = f"في {context_prefix}، " if context_prefix else ""
+
+    # 1. HTML tables (produced by PDF/Excel converters or _split_html_table)
+    if "<table" in text.lower() and "<tr" in text.lower():
+        rows = re.findall(r"<tr\b[^>]*>(.*?)</tr\s*>", text, re.IGNORECASE | re.DOTALL)
+        if len(rows) >= 2:
+            def _cells(row_html: str) -> List[str]:
+                raw = re.findall(r"<t[hd]\b[^>]*>(.*?)</t[hd]\s*>", row_html, re.IGNORECASE | re.DOTALL)
+                return [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)).strip() for c in raw]
+            clean_heads = _cells(rows[0])
+            if len(clean_heads) >= 2:
+                for r in rows[1:]:
+                    cells = _cells(r)
+                    if len(cells) < 2:
+                        continue
+                    row_label = cells[0] or "-"
+                    details = [
+                        f"{h}: {v}"
+                        for h, v in zip(clean_heads[1:], cells[1:])
+                        if h and v and v != "-"
+                    ]
+                    if details:
+                        row_head = f"{clean_heads[0]} ({row_label})" if clean_heads[0] else row_label
+                        summaries.append(f"• {prefix}{row_head} — " + "، ".join(details))
+        if summaries:
+            return "\n".join(summaries)
+
+    # 2. Markdown tables
+    if "|" not in text:
         return ""
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     table_lines = [ln for ln in lines if ln.startswith("|") and ln.endswith("|")]
@@ -419,34 +450,43 @@ def flatten_markdown_table(text: str) -> str:
         header_line = table_lines[0]
         row_lines = [r for r, sep in zip(table_lines[1:], is_sep[1:]) if not sep]
 
-    clean_heads = [c.strip() for c in header_line.split("|") if c.strip()]
+    # Preserve empty cells so column alignment never shifts
+    clean_heads = [c.strip() for c in header_line.strip("|").split("|")]
     if len(clean_heads) < 2:
         return ""
 
-    summaries = []
     for r in row_lines:
-        cells = [c.strip() for c in r.split("|") if c.strip()]
+        cells = [c.strip() for c in r.strip("|").split("|")]
         if not cells or len(cells) < 2:
             continue
-        row_label = cells[0]
+        row_label = cells[0] or "-"
         details = []
         for h, v in zip(clean_heads[1:], cells[1:]):
-            if v and v != "-":
+            if h and v and v != "-":
                 details.append(f"{h}: {v}")
         if details:
-            summaries.append(f"• {row_label}: " + "، ".join(details))
+            row_head = f"{clean_heads[0]} ({row_label})" if clean_heads[0] else row_label
+            summaries.append(f"• {prefix}{row_head} — " + "، ".join(details))
     return "\n".join(summaries)
 
 
 def embedding_input(chunk: Dict[str, Any]) -> str:
-    """Title, hierarchical breadcrumbs, section, and flattened table relations are embedded with the text."""
+    """Title, hierarchical breadcrumbs, contextual parent lead-in, and verbalized table rows."""
     crumbs = chunk.get("breadcrumbs", "") or chunk.get("section", "")
     head = " - ".join(p for p in (chunk.get("doc_title", ""), crumbs) if p)
     body = chunk.get("text", "")
-    flat = flatten_markdown_table(body)
-    if flat:
-        return f"{head}\n{body}\n\n{flat}".strip()
-    return f"{head}\n{body}".strip()
+    parent = chunk.get("parent_text", "")
+
+    # Contextual Retrieval (zero-cost): if child is a continuation inside a longer parent, prepend parent lead-in
+    context_lead = ""
+    if parent and body and not parent.lstrip().startswith(body.lstrip()[:60]):
+        first_line = next((ln.strip() for ln in parent.splitlines() if ln.strip() and not ln.strip().startswith("|")), "")
+        if first_line and first_line not in body[:180]:
+            context_lead = f"[سياق: {first_line[:160]}]"
+
+    flat = flatten_markdown_table(body, context_prefix=crumbs or chunk.get("doc_title", ""))
+    parts = [p for p in (head, context_lead, body, flat) if p]
+    return "\n".join(parts).strip()
 
 
 class BGEM3Embedder:
