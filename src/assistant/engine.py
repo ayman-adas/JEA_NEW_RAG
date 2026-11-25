@@ -133,7 +133,7 @@ class AssistantEngine:
             (("تقاعد", "شرائح تقاعدية", "رامة"), "التقاعد"),
             (("تكافل",), "التكافل"),
             (("قبول", "تسجيل", "جامعات", "معادلة", "انتساب", "عضوية", "لجان الارتباط"), "الشؤون النقابية"),
-            (("مكتب", "مكاتب", "شركات هندسية"), "المكاتب"),
+            (("مكتب", "مكاتب", "شركات هندسية", "شهادة تصنيف", "تصنيف"), "المكاتب"),
             (("تدريب", "تأهيل", "اعتماد مهني", "تشغيل"), "التدريب"),
             (("تطبيق", "موقع", "دعم فني", "كلمة مرور", "إلكترونية", "الكترونية"), "الدعم الفني"),
         ]
@@ -831,6 +831,14 @@ class AssistantEngine:
             return finalize_and_return(result)
 
         # 1.5 Explicit user request to open a ticket immediately from turn 1
+        explicit_transfer_words = [
+            "تذكرة", "تذكره", "موظف", "حول", "حوّل", "تحويل", "بشري", "شخص",
+            "ticket", "staff", "human", "agent", "transfer", "representative", "support",
+        ]
+        if u.intent == "transfer_request" and not any(w in clean_msg_lower for w in explicit_transfer_words):
+            # Guard: LLM sometimes misclassifies "بدي شهادة تصنيف" / "بدي أعمل X" as transfer_request
+            u.intent = "question"
+
         if u.intent == "transfer_request":
             dept = u.department or "الاستعلامات العامة"
             transfer = {
@@ -898,6 +906,11 @@ class AssistantEngine:
                 verdict = Verdict(True, [], [])
 
         answer = comp.answer
+        # Never execute transfer_now on an unconfirmed turn unless the user explicitly requested a ticket/staff
+        # or the case is an immediate emergency. Otherwise downgrade to offer_transfer so consent is asked first.
+        is_urgent_now = (u.urgency == "immediate") or ((comp.transfer or {}).get("priority") == "immediate")
+        if comp.action == "transfer_now" and comp.transfer and u.intent != "transfer_request" and not is_urgent_now:
+            comp.action = "offer_transfer"
         # If action is transfer_now but the answer asks the user for confirmation,
         # treat it as offer_transfer to prevent premature ticket creation before user consent.
         is_asking = any(q in answer for q in ["هل توافق", "هل تود", "هل تريد أن أحول", "هل ترغب بالتحويل"]) or (comp.action == "transfer_now" and answer.rstrip().endswith("؟") and "يرجى" not in answer)

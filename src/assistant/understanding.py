@@ -16,7 +16,7 @@ INTENTS = (
     "question",          # information about the guild: rules, fees, procedures, benefits, services, contacts
     "case",              # the member's own case/transaction/complaint that staff must handle or decide
     "personal_data",     # the member's own records that a lookup tool can show
-    "transfer_request",  # explicitly asks for a human / staff / ticket
+    "transfer_request",  # ONLY when the member explicitly asks to talk to human staff / open a ticket (e.g. "بدي موظف", "افتح تذكرة", "حوّلني"). NEVER for service requests like "بدي شهادة تصنيف" or "بدي أجدد اشتراكي" (those are "question")
     "transfer_reply",    # answers the assistant's previous offer to pass the case to staff
     "smalltalk",         # greeting, thanks, goodbye, questions about the assistant itself
     "out_of_scope",      # not related to the guild or engineering-profession services

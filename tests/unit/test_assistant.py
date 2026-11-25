@@ -637,3 +637,28 @@ class TestEngine:
         assert eng._route("تأمين رعاية") == "صندوق التأمين الصحي"
         assert eng._route("قسم القبول والتسجيل") == "إدارة الشؤون النقابية"
         assert eng._route("الشرائح التقاعدية") == "صندوق التقاعد"
+
+    def test_service_request_without_transfer_words_does_not_escalate(self, monkeypatch):
+        # Even if understand() misclassifies "بدي شهادة تصنيف" as transfer_request, engine must NOT open a ticket
+        misclassified_u = _u(
+            message="عندي مكتب هندسي وبدي شهادة تصنيف.",
+            intent="transfer_request",
+            department="صندوق التأمين الصحي",
+        )
+        eng, _, tickets, _ = _engine(monkeypatch, misclassified_u, [GOOD])
+        res = eng.respond("عندي مكتب هندسي وبدي شهادة تصنيف.", session_id="s_office_cert")
+        assert res["action"] == "answer"
+        assert res["escalated"] is False
+        assert len(tickets) == 0
+
+    def test_unconfirmed_composer_transfer_now_downgrades_to_offer(self, monkeypatch):
+        unconfirmed = Composition(
+            action="transfer_now",
+            answer="سأحول طلبك إلى هيئة المكاتب.",
+            transfer={"department": "هيئة المكاتب والشركات الهندسية", "summary": "طلب تصنيف مكتب", "priority": "normal"},
+        )
+        eng, _, tickets, _ = _engine(monkeypatch, _u(intent="case", urgency="normal"), [unconfirmed])
+        res = eng.respond("عندي مكتب هندسي وبدي شهادة تصنيف.", session_id="s_downgrade")
+        assert res["action"] == "offer_transfer"
+        assert res["escalated"] is False
+        assert len(tickets) == 0
