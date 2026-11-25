@@ -515,6 +515,21 @@ class AssistantEngine:
             with self._pending_lock:
                 has_pending_offer = session_id in self._pending
 
+        # Validate that the last assistant message actually offered a transfer/ticket.
+        # If the last assistant message was an informational answer (e.g. offering further knowledge details),
+        # any stale pending offer in memory MUST be cleared so normal follow-up answers are not hijacked.
+        if has_pending_offer and history:
+            last_asst_msg = next((str(h.get("content", "")) for h in reversed(history) if isinstance(h, dict) and h.get("role") == "assistant"), "")
+            is_real_transfer_offer = any(marker in last_asst_msg for marker in [
+                "تحويل طلبك", "أحول طلبك", "أحول سؤالك", "نفتح تذكرة", "فتح تذكرة",
+                "هل توافق على التحويل", "هل تود تحويل", "هل تريد تحويل", "هل تريد أن أحول",
+                "تزويدي بالتفاصيل المطلوبة", "لإتمام فتح التذكرة", "open a ticket", "transfer your request"
+            ])
+            if not is_real_transfer_offer:
+                with self._pending_lock:
+                    self._pending.pop(session_id, None)
+                has_pending_offer = False
+
         # Step 0 ONLY applies as a follow-up to a ticket that was JUST created in this active conversation,
         # and NEVER when there is a pending transfer offer waiting to be accepted or when the message has case details.
         if session_id and msg_phone and not has_pending_offer:
@@ -694,8 +709,7 @@ class AssistantEngine:
             not is_decline
             and (has_pending_offer or explicit_accept_payload)
             and (
-                (u.intent == "transfer_reply" and u.transfer_reply == "accept")
-                or (u.transfer_reply == "accept")
+                (u.intent == "transfer_reply" and u.transfer_reply == "accept" and has_pending_offer)
                 or (has_pending_offer and (
                     bool(msg_phone)
                     or any(k in message for k in ["نعم", "موافق", "أوافق", "ياريت", "تمام", "أكيد", "اكيد", "افتح", "تذكرة", "حول", "حوّل", "مكتب", "عضويتي", "عضوية", "تخرجت", "تخرج", "هاتف", "تلفون", "phone", "yes", "sure", "ok"])
@@ -909,6 +923,10 @@ class AssistantEngine:
         result["evidence"] = [{"n": ev.n, "kind": ev.kind, "title": ev.title, "relevance": ev.relevance,
                                "status": ev.status, "flow": ev.flow_code} for ev in pack.evidence]
         result["examples"] = [f.code for f in pack.examples]
+
+        if comp.action == "answer" and session_id:
+            with self._pending_lock:
+                self._pending.pop(session_id, None)
 
         if cacheable and comp.action == "answer" and verdict.ok:
             self.cache.put(cache_key, answer, citations, lang=lang)
