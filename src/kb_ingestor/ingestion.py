@@ -513,10 +513,8 @@ class BGEM3Embedder:
                     texts, padding=True, truncation=True, max_length=max_length, return_tensors="np"
                 )
                 hidden = self._onnx_model(**inputs).last_hidden_state
-                mask = np.expand_dims(inputs["attention_mask"], -1).astype(np.float32)
-                summed = (hidden * mask).sum(axis=1)
-                counts = np.clip(mask.sum(axis=1), 1e-9, None)
-                vecs = summed / counts
+                # BGE-M3 uses CLS pooling (index 0), matching FlagEmbedding BGEM3FlagModel
+                vecs = hidden[:, 0].astype(np.float32)
                 norms = np.linalg.norm(vecs, axis=1, keepdims=True) + 1e-9
                 vecs = vecs / norms
             return vecs.tolist(), []

@@ -47,12 +47,16 @@ def export_and_quantize(model_id: str, out_dir: str, task: str = "embed"):
 
     logger.info("Step 2/3: Quantizing to INT8 with AVX2/AVX512 CPU acceleration at %s...", out_path)
     quantizer = ORTQuantizer.from_pretrained(str(fp32_path))
-    qconfig = AutoQuantizationConfig.avx2(is_static=False, per_channel=False)
+    qconfig = AutoQuantizationConfig.avx2(is_static=False, per_channel=True)
     quantizer.quantize(save_dir=str(out_path), quantization_config=qconfig)
 
-    logger.info("Step 3/3: Saving tokenizer to %s...", out_path)
+    logger.info("Step 3/3: Saving tokenizer and metadata to %s...", out_path)
     tokenizer = AutoTokenizer.from_pretrained(model_id)
     tokenizer.save_pretrained(str(out_path))
+    import json
+    (out_path / "model_meta.json").write_text(
+        json.dumps({"source_model": model_id, "task": task}, indent=2), encoding="utf-8"
+    )
 
     logger.info("Export and INT8 quantization for %s completed successfully!", model_id)
 
@@ -60,13 +64,13 @@ def export_and_quantize(model_id: str, out_dir: str, task: str = "embed"):
 def main():
     parser = argparse.ArgumentParser(description="Export BGE models to ONNX INT8")
     parser.add_argument("--embed", action="store_true", default=True, help="Export BAAI/bge-m3")
-    parser.add_argument("--rerank", action="store_true", default=True, help="Export BAAI/bge-reranker-large")
+    parser.add_argument("--rerank", action="store_true", default=True, help="Export BAAI/bge-reranker-v2-m3")
     args = parser.parse_args()
 
     if args.embed:
         export_and_quantize("BAAI/bge-m3", "models/bge-m3-int8", task="embed")
     if args.rerank:
-        export_and_quantize("BAAI/bge-reranker-large", "models/bge-reranker-int8", task="rerank")
+        export_and_quantize("BAAI/bge-reranker-v2-m3", "models/bge-reranker-int8", task="rerank")
 
 
 if __name__ == "__main__":

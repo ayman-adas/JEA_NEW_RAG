@@ -41,7 +41,22 @@ class CrossEncoderReranker:
         if self.model is None:
             from pathlib import Path
             onnx_dir = Path("models/bge-reranker-int8")
-            if onnx_dir.exists() and any(onnx_dir.iterdir()):
+            meta_file = onnx_dir / "model_meta.json"
+            is_valid_multilingual = False
+            if meta_file.exists():
+                try:
+                    import json
+                    meta = json.loads(meta_file.read_text(encoding="utf-8"))
+                    is_valid_multilingual = "v2-m3" in str(meta.get("source_model", ""))
+                except Exception:
+                    is_valid_multilingual = False
+            if onnx_dir.exists() and any(onnx_dir.iterdir()) and not is_valid_multilingual:
+                logger.warning(
+                    "Skipping legacy non-multilingual ONNX reranker at %s; falling back to %s. "
+                    "Delete %s and re-run scripts/export_onnx_int8.py to export BAAI/bge-reranker-v2-m3.",
+                    onnx_dir, self.model_name, onnx_dir,
+                )
+            elif onnx_dir.exists() and any(onnx_dir.iterdir()) and is_valid_multilingual:
                 try:
                     import torch
                     if not hasattr(torch, "rms_norm"):
@@ -118,7 +133,7 @@ class CrossEncoderReranker:
                             pairs, padding=True, truncation=True, max_length=max_len, return_tensors="np"
                         )
                         logits = self._onnx_model(**inputs).logits
-                        raw_scores = 1.0 / (1.0 + np.exp(-logits.flatten()))
+                        raw_scores = 1.0 / (1.0 + np.exp(-np.clip(logits.flatten(), -50.0, 50.0)))
                     scores = [float(s) for s in raw_scores]
                 except Exception as exc:
                     logger.warning("ONNX Cross-encoder scoring failed: %s", exc)

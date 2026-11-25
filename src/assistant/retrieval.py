@@ -217,8 +217,8 @@ class EvidenceRetriever:
         if not unique:
             return {}
         try:
-            # Queries are short (< 50 tokens); max_length=128 speeds up attention matrix on CPU significantly
-            vecs = self.retriever.embed(unique, max_length=128) if hasattr(self.retriever, "embed") else []
+            # Queries are short; max_length=256 avoids truncating multi-clause Arabic queries while staying fast
+            vecs = self.retriever.embed(unique, max_length=256) if hasattr(self.retriever, "embed") else []
         except TypeError:
             vecs = self.retriever.embed(unique)
         except Exception as exc:  # noqa: BLE001
@@ -306,8 +306,9 @@ class EvidenceRetriever:
                     continue
                 parent = c.get("parent_text") or ""
                 text = _passage(parent, c.get("text") or "")
-                # Cross-document content deduplication (first 18 words signature)
-                sig = " ".join(text.split()[:18])
+                # Cross-document content deduplication (full start+end signature so shared headers aren't dropped)
+                words = text.split()
+                sig = (" ".join(words[:18]), " ".join(words[-18:])) if len(words) > 25 else " ".join(words)
                 if sig and sig in seen_signatures:
                     continue
                 if len(text) > budget:
