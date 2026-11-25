@@ -522,7 +522,20 @@ class BGEM3Embedder:
 
                 logger.info("Loading ONNX INT8 BGE-M3 from %s", onnx_dir)
                 self._onnx_tokenizer = AutoTokenizer.from_pretrained(str(onnx_dir))
-                self._onnx_model = ORTModelForFeatureExtraction.from_pretrained(str(onnx_dir))
+                # Auto-detect the ONNX file name: prefer model.onnx, fall back to
+                # model_quantized.onnx or any other .onnx file present in the dir.
+                _onnx_candidates = list(onnx_dir.glob("*.onnx"))
+                _preferred = onnx_dir / "model.onnx"
+                if _preferred.exists():
+                    _onnx_file_name = "model.onnx"
+                elif _onnx_candidates:
+                    _onnx_file_name = _onnx_candidates[0].name
+                    logger.info("model.onnx not found; using '%s'", _onnx_file_name)
+                else:
+                    raise FileNotFoundError(f"No .onnx files found in {onnx_dir}")
+                self._onnx_model = ORTModelForFeatureExtraction.from_pretrained(
+                    str(onnx_dir), file_name=_onnx_file_name
+                )
                 self._is_onnx = True
                 self.model = True
                 return
