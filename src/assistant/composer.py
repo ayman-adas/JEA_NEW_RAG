@@ -99,9 +99,10 @@ _SYSTEM = """You are the member-services assistant of the Jordan Engineers Assoc
 {
   "action": one of %(actions)s,
   "answer": "the reply to the member",
-  "claims": [{"source": N, "quote": "exact text copied from source N"}],
+  "citations": ["S1-1", "S2-1"],
   "transfer": {"department": "department name copied from the routing list (the text before ' — ')", "summary": "1-2 lines in Arabic for the staff member: what the member asked, what you answered, what is still needed", "priority": one of %(priorities)s, "request_kind": one of %(kinds)s} or null
 }
+"citations" must list the exact sentence IDs (like "S1-1", "S2-3") from SOURCES that directly support the facts in "answer" (empty [] when action is not "answer"). Do NOT copy long quotes.
 "transfer" is required for offer_transfer, transfer_now and not_found (when a department can help), otherwise null.
 
 Guild departments (routing list):
@@ -113,18 +114,48 @@ class Composition:
     action: str = "answer"
     answer: str = ""
     claims: List[Dict[str, Any]] = field(default_factory=list)
+    citations: List[str] = field(default_factory=list)
     transfer: Optional[Dict[str, str]] = None
     raw: Dict[str, Any] = field(default_factory=dict)
     error: str = ""
 
 
+_SENT_SPLIT_RE = re.compile(r"(?<=[\.\؟\!])\s+")
+
+
+def build_sentence_map(pack: EvidencePack) -> Tuple[Dict[int, List[Tuple[str, str]]], Dict[str, Tuple[int, str]]]:
+    """Split each evidence passage into numbered sentence IDs (S{n}-{k}) in O(L) time."""
+    per_source: Dict[int, List[Tuple[str, str]]] = {}
+    flat: Dict[str, Tuple[int, str]] = {}
+    for e in pack.evidence:
+        items: List[Tuple[str, str]] = []
+        idx = 1
+        for raw_line in (e.text or "").strip().splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            parts = _SENT_SPLIT_RE.split(line) if len(line) > 260 else [line]
+            for part in parts:
+                p = part.strip()
+                if not p:
+                    continue
+                sid = f"S{e.n}-{idx}"
+                items.append((sid, p))
+                flat[sid] = (e.n, p)
+                idx += 1
+        per_source[e.n] = items
+    return per_source, flat
+
+
 def render_sources(pack: EvidencePack) -> str:
     if not pack.evidence:
         return "(no sources were found for this request)"
+    per_source, _ = build_sentence_map(pack)
     blocks = []
     for e in pack.evidence:
         kind = "official" if e.kind == "official" else "website"
-        blocks.append(f"[المصدر {e.n}] ({kind}) {e.header()}\n{e.text.strip()}")
+        tagged = "\n".join(f"[{sid}] {txt}" for sid, txt in per_source.get(e.n, []))
+        blocks.append(f"[المصدر {e.n}] ({kind}) {e.header()}\n{tagged or e.text.strip()}")
     return "\n\n".join(blocks)
 
 
@@ -167,8 +198,8 @@ def build_messages(
     if is_voice:
         system += (
             "\n\nLIVE VOICE INSTRUCTION: This reply is spoken to the caller over a live phone call. "
-            "Return JSON: {\"action\": \"answer\", \"answer\": \"1-3 clear spoken sentences answering the question\", \"claims\": [], \"transfer\": null}. "
-            "Keep 'claims' as [] empty list. Do NOT use markdown headings, "
+            "Return JSON: {\"action\": \"answer\", \"answer\": \"1-3 clear spoken sentences answering the question\", \"citations\": [], \"transfer\": null}. "
+            "Keep 'citations' as [] empty list. Do NOT use markdown headings, "
             "bullet points, lists, or citation brackets. Speak directly and concisely."
         )
     convo = format_history(history)
@@ -215,6 +246,10 @@ def parse_composition(data: Dict[str, Any]) -> Composition:
                 c.claims.append({"source": int(cl.get("source")), "quote": str(cl["quote"]).strip()})
             except (TypeError, ValueError):
                 c.claims.append({"source": -1, "quote": str(cl["quote"]).strip()})
+    for sid in data.get("citations") or []:
+        s = str(sid or "").strip().strip("[]").upper().replace(":", "-")
+        if s and s not in c.citations:
+            c.citations.append(s)
     t = data.get("transfer")
     if isinstance(t, dict) and str(t.get("department") or "").strip():
         c.transfer = {

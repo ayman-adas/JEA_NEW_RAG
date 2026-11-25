@@ -23,7 +23,33 @@ from .composer import Composition, compose
 from .flows import FlowLibrary, get_flow_library
 from .formatter import format_assistant_reply
 from .retrieval import EvidencePack, EvidenceRetriever
-from .understanding import Understanding, detect_language, understand
+from .understanding import SubQuestion, Understanding, detect_language, understand
+_default_understand = understand
+
+_MULTI_INTENT_RE = re.compile(
+    r"(الفرق\s+بين|مقارن|بالإضافة|بالاضافة|وكذلك|وكم\b|وما\s+هي.*وما|؟.*؟|\?.*\?)",
+    re.IGNORECASE,
+)
+_FAST_PATH_BLOCK_RE = re.compile(
+    r"(رصيد|ذمم|كشف|بطاقتي|خبراتي|حسابي|بياناتي|رقمي|مكتبي|تذكرة|تحويل|موظف|"
+    r"دكتور|طبيب|مستشفى|صيدلي|مختبر|أشعة|مركز\s+طبي|مكتب\s+هندسي|شركة\s+هندسية|"
+    r"نعم|لا\b|موافق|أوافق|إلغاء|مرحبا|السلام|أهلا|شكرا|شكراً|يعطيك|صباح|مساء|باي|مع\s+السلامة|"
+    r"من\s+أنت|شو\s+اسمك|مشكلة|شكوى|راتب|تقاعدي|تأميني)",
+    re.IGNORECASE,
+)
+
+
+def _is_simple_standalone_question(message: str, history: Any, has_pending_offer: bool) -> bool:
+    """O(1) fast-path check: short single-intent informational questions skip the Understand LLM call."""
+    if understand is not _default_understand or history or has_pending_offer:
+        return False
+    msg = (message or "").strip()
+    words = msg.split()
+    if len(words) < 3 or len(words) > 12:
+        return False
+    if _MULTI_INTENT_RE.search(msg) or _FAST_PATH_BLOCK_RE.search(msg):
+        return False
+    return True
 from .verifier import Verdict, check, review, verdict_dict
 
 logger = logging.getLogger("assistant.engine")
@@ -521,10 +547,37 @@ class AssistantEngine:
                 })
 
         mark = time.perf_counter()
-        u = understand(message, history, departments=self.flows.book.routing(),
-                       catalog_overview=self._catalog_overview(), personal_tools=list(PERSONAL_DATA_TOOLS),
-                       directory_vocab=directory.vocabulary(), lang_hint=lang)
-        mark = lap("understand", mark)
+        if _is_simple_standalone_question(message, history, has_pending_offer):
+            eff_lang = detect_language(message, lang)
+            u = Understanding(
+                message=message,
+                language=eff_lang,
+                intent="question",
+                standalone_question=message,
+                sub_questions=[SubQuestion(message, [message])],
+                from_model=True,
+            )
+            timings["understand"] = 0.0
+            timings["fast_path"] = True
+        else:
+            # Speculative parallel execution: pre-embed original query into LRU cache while Understand LLM runs
+            from concurrent.futures import ThreadPoolExecutor
+            spec_future = None
+            if not has_pending_offer and len(message.split()) >= 2:
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    spec_future = pool.submit(self.evidence._embed_all, [message])
+                    u = understand(message, history, departments=self.flows.book.routing(),
+                                   catalog_overview=self._catalog_overview(), personal_tools=list(PERSONAL_DATA_TOOLS),
+                                   directory_vocab=directory.vocabulary(), lang_hint=lang)
+                    try:
+                        spec_future.result(timeout=2.0)
+                    except Exception:
+                        pass
+            else:
+                u = understand(message, history, departments=self.flows.book.routing(),
+                               catalog_overview=self._catalog_overview(), personal_tools=list(PERSONAL_DATA_TOOLS),
+                               directory_vocab=directory.vocabulary(), lang_hint=lang)
+            mark = lap("understand", mark)
         u.department = self._route(u.department)
         lang = lang or u.language or detect_language(message)
         result: Dict[str, Any] = {

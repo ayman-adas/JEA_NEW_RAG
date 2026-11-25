@@ -514,3 +514,21 @@ class TestEngine:
         assert res["action"] == "smalltalk"
         assert "حسناً، لن أقوم بتحويل الطلب" in res["answer"]
         assert "Alright" not in res["answer"]
+
+    def test_sentence_id_citations_verify_and_catch_hallucinated_numbers(self):
+        from src.assistant.composer import render_sources
+        pack = _pack()
+        rendered = render_sources(pack)
+        assert "[S1-1]" in rendered
+        good_comp = parse_composition({
+            "action": "answer",
+            "answer": "الرسوم 136 ديناراً [المصدر 1].",
+            "citations": ["S1-1"],
+        })
+        assert check(good_comp, pack, "كم رسوم الانتساب؟").ok
+        bad_comp = parse_composition({
+            "action": "answer",
+            "answer": "الرسوم 999 ديناراً [المصدر 1].",
+            "citations": ["S1-1"],
+        })
+        assert not check(bad_comp, pack, "كم رسوم الانتساب؟").ok
