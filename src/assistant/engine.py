@@ -672,13 +672,27 @@ class AssistantEngine:
 
         # 1. Consent to a transfer offered in the previous turn, or follow-up details completing an offer.
         clean_msg_lower = (message or "").strip().lower()
+        explicit_accept_payload = clean_msg_lower in {
+            "confirm_escalation_yes", "ticket_confirm_yes", "escalate_yes",
+            "نعم، حوّل طلبي", "نعم، أريد التحويل", "نعم حول طلبي", "نعم أريد التحويل",
+        }
+        explicit_decline_payload = clean_msg_lower in {
+            "confirm_escalation_no", "ticket_confirm_no", "escalate_no",
+        }
         is_decline = (
-            u.transfer_reply == "decline"
-            or any(clean_msg_lower == d for d in ["لا", "لا شكرا", "لا شكراً", "إلغاء", "الغاء", "no", "no thanks", "no, thank you", "cancel"])
+            explicit_decline_payload
+            or (
+                has_pending_offer
+                and (
+                    u.transfer_reply == "decline"
+                    or any(clean_msg_lower == d for d in ["لا", "لا شكرا", "لا شكراً", "إلغاء", "الغاء", "no", "no thanks", "no, thank you", "cancel"])
+                )
+            )
         )
 
         is_accept = (
             not is_decline
+            and (has_pending_offer or explicit_accept_payload)
             and (
                 (u.intent == "transfer_reply" and u.transfer_reply == "accept")
                 or (u.transfer_reply == "accept")
@@ -774,7 +788,7 @@ class AssistantEngine:
             return finalize_and_return(result)
 
         history_has_ar = any(_ARABIC.search(str(h.get("content", ""))) for h in (history or []) if isinstance(h, dict))
-        if is_decline or u.intent == "transfer_reply":
+        if is_decline or (has_pending_offer and u.intent == "transfer_reply"):
             self._take_offer(session_id)
             decline_lang = "ar" if (lang == "ar" or history_has_ar or not any(clean_msg_lower.startswith(p) for p in ["no", "cancel"])) else (lang or "ar")
             result.update(answer=t("TRANSFER_DECLINED", lang=decline_lang), action="smalltalk", language=decline_lang)

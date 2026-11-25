@@ -563,3 +563,30 @@ class TestEngine:
         assert res["action"] == "offer_transfer"
         assert res["can_escalate"] is True
         assert "الرقم المرجعي" in res["answer"]
+
+    def test_bare_yes_after_kb_followup_question_does_not_escalate(self, monkeypatch):
+        from src.assistant import understanding as u_mod
+
+        kb_history = [
+            {"role": "user", "content": "كيف بنتسب للنقابة؟"},
+            {
+                "role": "assistant",
+                "content": "• يُعرض الطلب على مجلس الشعبة.\n\nهل تريد أن أبيّن لك الوثائق المطلوبة والرسوم لخريجي الجامعات الأردنية؟",
+            },
+        ]
+        # Even without LLM configured, "نعم" without an escalation offer must NOT short-circuit to transfer_reply
+        import src.llm as llm_mod
+        monkeypatch.setattr(llm_mod, "get_llm", lambda: type("L", (), {"configured": False})())
+        u_no_llm = u_mod.understand("نعم", history=kb_history)
+        assert u_no_llm.intent != "transfer_reply"
+        assert u_no_llm.transfer_reply == "none"
+
+        # Even if understand() ever returned transfer_reply without a pending offer, engine must not escalate
+        bad_u = _u(message="نعم", intent="transfer_reply", transfer_reply="accept",
+                   standalone_question="ما هي الوثائق المطلوبة والرسوم لخريجي الجامعات الأردنية؟")
+        eng, _, tickets, _ = _engine(monkeypatch, bad_u, [GOOD])
+        res = eng.respond("نعم", session_id="s_kb_yes", history=kb_history)
+        assert res["action"] == "answer"
+        assert res["escalated"] is False
+        assert len(tickets) == 0
+        assert "تحويل طلبك" not in res["answer"]

@@ -192,14 +192,18 @@ def understand(
         lang = detect_language(message, None)
 
     # Fast deterministic short-circuit for WhatsApp interactive buttons / payloads and explicit confirmations
-    affirmative_payloads = {
+    explicit_accept_payloads = {
         "confirm_escalation_yes", "ticket_confirm_yes", "escalate_yes",
         "نعم، حوّل طلبي", "نعم، أريد التحويل", "نعم حول طلبي", "نعم أريد التحويل",
+    }
+    explicit_decline_payloads = {
+        "confirm_escalation_no", "ticket_confirm_no", "escalate_no",
+    }
+    affirmative_payloads = {
         "نعم", "موافق", "أوافق", "ياريت", "تمام", "أكيد", "اكيد", "بالتأكيد", "تفضل",
         "yes, please", "yes please", "yes", "sure", "ok", "yep", "please do",
     }
     decline_payloads = {
-        "confirm_escalation_no", "ticket_confirm_no", "escalate_no",
         "لا، شكراً", "لا شكرا", "إلغاء", "الغاء",
         "no, thank you", "no thank you", "no thanks", "no",
     }
@@ -211,10 +215,16 @@ def understand(
     ]
     has_prior_offer = any(
         isinstance(h, dict) and h.get("role") == "assistant"
-        and any(q in str(h.get("content", "")) for q in ["هل توافق", "هل تود", "أحول", "نفتح تذكرة", "يرجى تزويدي"])
+        and any(q in str(h.get("content", "")) for q in [
+            "هل توافق على التحويل", "هل تود تحويل", "هل تريد تحويل", "هل تريد أن أحول",
+            "تحويل طلبك", "أحول طلبك", "أحول سؤالك", "نفتح تذكرة", "فتح تذكرة",
+            "يرجى تزويدي بالتفاصيل", "transfer your request", "open a ticket",
+        ])
         for h in (history or [])[-2:]
     )
-    if clean_msg in affirmative_payloads or (has_prior_offer and any(m in clean_msg for m in explicit_ticket_markers)):
+    if clean_msg in explicit_accept_payloads or (
+        has_prior_offer and (clean_msg in affirmative_payloads or any(m in clean_msg for m in explicit_ticket_markers))
+    ):
         eff_reply_lang = "en" if clean_msg.startswith("yes") and not history_has_ar else ("ar" if history_has_ar or not clean_msg.startswith("yes") else lang)
         return Understanding(
             message=message,
@@ -225,7 +235,7 @@ def understand(
             case_summary="",
             from_model=False,
         )
-    if clean_msg in decline_payloads:
+    if clean_msg in explicit_decline_payloads or (has_prior_offer and clean_msg in decline_payloads):
         eff_reply_lang = "en" if clean_msg.startswith("no") and not history_has_ar else ("ar" if history_has_ar or not clean_msg.startswith("no") else lang)
         return Understanding(
             message=message,
