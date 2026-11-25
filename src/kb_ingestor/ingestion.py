@@ -12,7 +12,9 @@ import hashlib
 import logging
 import re
 import shutil
+import threading
 import unicodedata
+from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -498,6 +500,8 @@ class BGEM3Embedder:
             if cls._instance is None:
                 instance = super(BGEM3Embedder, cls).__new__(cls)
                 instance.model = None
+                instance._emb_cache = OrderedDict()
+                instance._emb_cache_lock = threading.Lock()
                 instance._load_model()
                 cls._instance = instance
         return cls._instance
