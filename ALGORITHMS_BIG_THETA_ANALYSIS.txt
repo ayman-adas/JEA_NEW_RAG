@@ -78,17 +78,19 @@ TABLE OF CONTENTS
   - Space Complexity: Θ(1) auxiliary space (returns a fixed-length string of 10 digits).
 
 ================================================================================
-3. MARKDOWN TABLE PARSING & ROW-COLUMN SEMANTIC FLATTENING
+3. DUAL-REPRESENTATION TABLE VERBALIZATION & CONTEXTUAL LEAD-IN
 ================================================================================
-• Location: src/kb_ingestor/ingestion.py (function: flatten_markdown_table)
+• Location: src/kb_ingestor/ingestion.py (flatten_markdown_table, embedding_input)
 • Algorithm Description:
-  - Ingests Markdown table text (| col1 | col2 | ... |) and converts tabular grid
-    structures into explicit natural language key-value statements.
-  - Identifies header separator rows (|---|---|), separates column titles, then iterates
-    over each data row, binding column title C_j to cell value V_ij:
-    Format: "• [RowLabel]: [ColTitle_1]: [Value_1]، [ColTitle_2]: [Value_2]..."
-  - Injects these synthesized relations into the dense embedding input (BGE-M3) and
-    sparse BM25 searchable text, preventing column-row semantic disconnects.
+  - Ingests both Markdown tables (| col1 | col2 | ... |) and HTML tables
+    (<table><tr><th>...</th><td>...</td></tr></table>) and converts grid rows into
+    explicit natural Arabic statements linking section context, row label, and columns:
+    Format: "• في [Section/Title]، [Col0] ([RowLabel]) — [Col_j]: [Val_j]..."
+  - Preserves empty cells during split so column-to-value alignment never shifts.
+  - Contextual Retrieval (Zero-Cost): When a child chunk is a continuation inside a
+    larger parent passage, prepends the parent's opening non-table lead-in line
+    ([سياق: ...]) to resolve pronouns and clause references before indexing, while
+    keeping the full raw parent table intact for the LLM generator.
 
 • Variables:
   - R: Number of rows in the table.
@@ -215,13 +217,20 @@ TABLE OF CONTENTS
   - Architecture: Multi-layer bidirectional transformer encoder with GELU activation,
     Layer Normalization, and multi-head scaled dot-product self-attention:
       Attention(Q, K, V) = softmax( (Q * K^T) / sqrt(d_k) ) * V
-  - Generates a dense semantic vector representation via mean-pooling of the final
-    hidden state: v = MeanPool(H_last), followed by L2-normalization: v / ||v||_2.
-  - Adaptive Token Budgeting (Dual-Length Strategy):
-    - Query Embedding: Truncated to max_length = 128 tokens. Since user queries rarely
-      exceed 40 words (~60 tokens), cutting max_length from 1024 to 128 drops self-attention
-      matrix computations by (1024 / 128)^2 = 64x, speeding up CPU inference by ~59% (from 948 ms to 391.8 ms; 2.4x speedup).
+  - Generates a dense semantic vector representation via CLS-pooling of the final
+    hidden state: v = H_last[:, 0], followed by L2-normalization: v / ||v||_2,
+    matching FlagEmbedding's BGEM3FlagModel across both PyTorch FP32 and ONNX INT8
+    (per_channel=True AVX2 dynamic quantization).
+  - Query Embedding LRU Cache (2048 entries, ~8 MB RAM):
+    - Normalizes queries (normalize_arabic + punctuation stripping) and caches dense
+      vectors in a thread-safe OrderedDict (O(1) hit, 0.01 ms) for query batches <= 16.
+  - Adaptive Token Budgeting & Speculative Parallelism:
+    - Query Embedding: Truncated to max_length = 256 tokens so multi-clause Arabic
+      queries are not clipped while keeping CPU attention fast.
     - Document Ingestion: Uses full max_length = 1024 tokens to capture entire parent spans.
+    - O(1) Fast-Path (engine.py): Short single-intent informational queries (3-12 words)
+      skip the Understand LLM call entirely; complex queries pre-embed in parallel
+      via ThreadPoolExecutor while Understand runs.
 
 • Variables:
   - L: Input sequence length in tokens (L_q <= 128 for queries, L_doc <= 1024 for documents).
@@ -308,18 +317,21 @@ TABLE OF CONTENTS
     - Auxiliary Hash Maps & Doc List:   Θ(U) <= Θ(M_total)
 
 ================================================================================
-10. CROSS-ENCODER TRANSFORMER RERANKING (BGE-RERANKER-LARGE)
+10. CROSS-ENCODER TRANSFORMER RERANKING (BGE-RERANKER-V2-M3 ONNX INT8)
 ================================================================================
 • Location: src/pipeline/stage_03_verify_rerank/reranker.py (class: CrossEncoderReranker)
 • Algorithm Description:
-  - Evaluates fine-grained relevance by concatenating query Q and candidate passage D
-    into a single input sequence: [CLS] Query [SEP] Passage [SEP].
-  - Passes the joint sequence through a deep 24-layer Transformer cross-encoder model.
-  - Unlike dual-encoder embeddings, full cross-attention allows all query tokens to
-    attend directly to all passage tokens across every layer.
-  - Classification head outputs a single logit relevance score, passed through Sigmoid
-    to bound relevance in [0, 1].
-  - Drops candidates below min_score threshold and sorts surviving items in descending order.
+  - Uses multilingual BAAI/bge-reranker-v2-m3 (supporting Arabic + English) via
+    ONNX Runtime INT8 (per_channel=True) with model_meta.json validation, or PyTorch
+    FlagReranker fallback.
+  - Length-Sorted Smart Micro-Batching (Batch Size = 4):
+    - Sorts candidate pairs by character length before tokenizing into micro-batches of 4,
+      eliminating O(L^2) self-attention padding waste on CPU, then maps scores back to
+      their original indices.
+  - Evaluates fine-grained cross-attention relevance [CLS] Query [SEP] Passage [SEP]
+    with clipped Sigmoid normalization: 1 / (1 + exp(-clip(logit, -50, 50))).
+  - Scores top 12 candidates on ONNX CPU (8 on PyTorch CPU) and strictly sorts
+    cross-encoder-scored candidates ahead of unscored fusion tail items.
 
 • Variables:
   - K_cand: Number of candidate passages to rerank (capped at 8 on CPU, 15-20 on GPU).
@@ -340,21 +352,29 @@ TABLE OF CONTENTS
     - Model Weight Parameters:       Θ(N_layers * d^2) (~560M parameters, ~2.2 GB FP32)
 
 ================================================================================
-11. EVIDENCE GATHERING, PARENT DEDUPLICATION & CONTEXT BUDGETING
+11. EVIDENCE GATHERING, CRAG GATE, CROSS-REF FETCHER & U-SHAPED ORDERING
 ================================================================================
-• Location: src/assistant/retrieval.py (class: EvidenceGatherer)
+• Location: src/assistant/retrieval.py (EvidenceGatherer) & composer.py (render_sources)
 • Algorithm Description:
+  - Corrective RAG (CRAG) Relevance Gate:
+    - If top cross-encoder relevance after reranking is < 0.35, triggers one corrective
+      expanded hybrid search combining standalone_question + sub-question queries and
+      keeps whichever set achieves higher top relevance.
   - Executes round-robin interleaving over sub-questions to ensure balanced representation.
-  - Hierarchical Deduplication (Parent ID + Semantic Content Signatures):
-    - Tracks seen parent chunk IDs (parent_id or chunk_id) in a hash set; discards
-      redundant chunks belonging to the same parent section.
-    - Tracks cross-document content signatures (first 18 words of chunk text); prevents
-      identical bylaws and administrative articles duplicated across documents from
-      saturating context window slots.
-  - Context Budgeting: Maintains remaining character budget (MAX_CONTEXT_CHARS = 16,000).
-    Adds parent text context up to budget limit; skips passages exceeding limit.
-  - Precedence: Reserves website scenario flows first (WEBSITE_CHARS budget), then fills
-    remaining room with ranked official document passages.
+  - Hierarchical Deduplication (Parent ID + Boundary Content Signatures):
+    - Tracks seen parent chunk IDs in a hash set and deduplicates using start+end
+      18-word boundary signatures (words[:18], words[-18:]) so distinct tables sharing
+      a common header are preserved.
+  - Legal Cross-Reference Fetcher:
+    - Scans top-2 official evidence passages for explicit article citations ("المادة X")
+      and automatically pulls matching article definitions from the same source_id.
+  - "Lost in the Middle" Mitigation (U-Shaped Ordering):
+    - In render_sources(), places #1 evidence at the start (primacy), #2 at the end
+      (recency), and remaining items in the middle ([1, 3, 5, ..., 4, 2]).
+  - Precedence & Directory Matching:
+    - Reserves website scenario flows first (WEBSITE_CHARS budget). Directory lookups
+      (directory.py) use C++ SIMD rapidfuzz.process.extractOne(score_cutoff=75.0)
+      with mtime-cached vocabulary().
 
 • Variables:
   - S: Number of sub-questions decomposed from user query (typically 1 to 4).
@@ -382,12 +402,14 @@ TABLE OF CONTENTS
     - Normalizes user query using Arabic orthographic cleanup (Alef, Taa Marbouta, Tashkeel)
       and strips non-semantic punctuation marks (؟, ?, !, ., ,, :, -).
     - Checks exact key in Θ(1) average time, dropping cache response time to ~0.25 - 0.46 ms.
-  - Layer 2: In-Memory HNSW Vector Graph Index (hnswlib):
-    - If exact hit misses, computes query vector v_q via BGE-M3 (max_length=128).
-    - Performs logarithmic approximate nearest neighbor search via in-memory HNSW index:
+  - Layer 2: Incremental In-Memory HNSW Vector Graph Index (hnswlib):
+    - If exact hit misses, queries the HNSW graph via thread-safe RLock:
         sim = 1.0 - CosineDistance(v_q, v_c)
-        Search complexity: Θ(d * efSearch * log N_cache) instead of linear scan.
-    - If max(sim) >= threshold (0.92), returns cached answer.
+        Search complexity: Θ(d * efSearch * log N_cache).
+    - Incremental O(log N) inserts via add_items() with automatic resize_index(2x).
+    - O(1) deletions via mark_deleted(label) on eviction / invalidate_session(), with
+      lazy compaction (full rebuild only when deleted ratio > 20%).
+    - If max(sim) >= threshold (0.97), returns cached answer.
 
 • Variables:
   - N_cache: Number of valid cached query vectors in cache.
@@ -407,16 +429,15 @@ TABLE OF CONTENTS
 ================================================================================
 • Location: src/assistant/verifier.py & src/pipeline/stage_04_answer/citations.py
 • Algorithm Description:
-  - Strict Anti-Hallucination Grounding Validator with Aho-Corasick & RapidFuzz SIMD:
-    - Parses every fact claim emitted by LLM: {"source": N, "quote": "..."}.
-    - Compiles all squashed claim quotes into a deterministic Aho-Corasick multi-pattern automaton.
-    - Executes a single linear pass Θ(L_passage) across evidence passages, finding all exact
-      quote occurrences simultaneously without repeated substring rescanning.
-    - For non-exact quotes, evaluates fuzzy partial ratio via C++ SIMD accelerated RapidFuzz
-      (threshold >= 88) combined with strict subset verification of Arabic numbers.
-    - Checks numerical precision: ensures every number, date, age bracket, and percentage
-      mentioned in the answer exists in the cited evidence.
-    - If invalid claims are detected, triggers automated self-correction repair round.
+  - ALCE-Style Sentence-ID Grounding (Primary Mode):
+    - render_sources() splits evidence into numbered sentences [S{n}-{k}] in O(L) time.
+    - LLM outputs compact "citations": ["S1-1", "S2-1"] instead of copying long quotes
+      (cutting output generation tokens by ~40-50% and eliminating copy-typo repairs).
+    - verifier.check() performs O(1) dictionary lookup on sentence_map and verifies that
+      every number, percentage, and date in the answer exists in the cited sentences.
+  - Legacy Quote Alignment Fallback (Aho-Corasick & RapidFuzz SIMD):
+    - When "claims" are provided, compiles squashed quotes into an Aho-Corasick automaton
+      for Θ(L_passage + Z) single-pass matching, with RapidFuzz SIMD fallback (>= 88).
 
 • Variables:
   - C_claims: Number of claims emitted in the LLM response.
