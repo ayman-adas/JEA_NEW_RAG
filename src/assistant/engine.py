@@ -34,9 +34,17 @@ _FAST_PATH_BLOCK_RE = re.compile(
     r"(رصيد|ذمم|كشف|بطاقتي|خبراتي|حسابي|بياناتي|رقمي|مكتبي|تذكرة|تحويل|موظف|"
     r"دكتور|طبيب|مستشفى|صيدلي|مختبر|أشعة|مركز\s+طبي|مكتب\s+هندسي|شركة\s+هندسية|"
     r"نعم|لا\b|موافق|أوافق|إلغاء|مرحبا|السلام|أهلا|شكرا|شكراً|يعطيك|صباح|مساء|باي|مع\s+السلامة|"
-    r"من\s+أنت|شو\s+اسمك|مشكلة|شكوى|راتب|تقاعدي|تأميني)",
+    r"من\s+أنت|شو\s+اسمك|مشكلة|شكوى|شكوتي|قدمت|رفعت|متابعة|رد\s+علي|تواصل\s+معي|راتب|تقاعدي|تأميني)",
     re.IGNORECASE,
 )
+
+_COMPLAINT_FOLLOWUP_RE = re.compile(
+    r"(?:قدمت|رفعت|ارسلت|أرسلت|عندي)\s+(?:شكوى|تذكرة|طلب).*(?:ما\s*حد|ما\s*حدا|لم\s+يتم|محدش|لحد\s+الان|لحد\s+الآن|ما\s+رد|بدون\s+رد|تأخر)"
+    r"|(?:متابعة|حالة|مصير|وين\s+وصلت|شو\s+صار\s+(?:ب|في))\s*(?:الشكوى|شكوتي|التذكرة|تذكرتي|الطلب|طلبي)"
+    r"|(?:ما\s*حد\s+رد|ما\s*حدا\s+رد|لم\s+يرد\s+أحد|follow\s*up.*(?:complaint|ticket)|status\s+of\s+my\s+(?:complaint|ticket))",
+    re.IGNORECASE,
+)
+_TICKET_REF_RE = re.compile(r"#?(TCK-[A-Z0-9]{6,}|[0-9]{3,8})\b", re.IGNORECASE)
 
 
 def _is_simple_standalone_question(message: str, history: Any, has_pending_offer: bool) -> bool:
@@ -545,6 +553,82 @@ class AssistantEngine:
                     "verification": None,
                     "timings": timings,
                 })
+
+        # 0.5 Handle follow-up inquiries on an existing complaint/ticket (instead of treating as new FAQ)
+        if _COMPLAINT_FOLLOWUP_RE.search(message or "") and not has_pending_offer:
+            from src.cache_db.ticket_registry import ticket_registry
+            from src.services.backend_client import BackendTicketingClient
+            ref_m = _TICKET_REF_RE.search(message or "")
+            ref_id = ref_m.group(1) if ref_m else None
+            user_phone = msg_phone or (user or {}).get("phone") or (user or {}).get("mobile")
+            matches = ticket_registry.find_by_user_or_ref(session_id=session_id, phone=user_phone, ref_id=ref_id)
+            eff_lang = lang or detect_language(message)
+            if matches:
+                t_rec = matches[0]
+                tid = t_rec.get("reference_id") or t_rec.get("id")
+                t_status = t_rec.get("status") or "open"
+                status_ar = {"open": "مفتوحة (قيد المتابعة)", "ACTIVE": "نشطة (قيد المتابعة)", "closed": "مغلقة", "resolved": "تم الحل"}.get(str(t_status), str(t_status))
+                BackendTicketingClient().add_ticket_note(tid, f"تذكير ومتابعة من العضو: {message}")
+                if eff_lang == "en":
+                    reply = (
+                        f"I found your ticket *#{tid}* (Status: {t_status}, Created: {t_rec.get('created_at', '')[:10]}).\n\n"
+                        "I have logged an urgent follow-up reminder note for the assigned staff member to review and contact you shortly."
+                    )
+                else:
+                    reply = (
+                        f"تم العثور على شكواك/طلبك برقم مرجعي *#{tid}*.\n"
+                        f"• *الحالة الحالية:* {status_ar}\n"
+                        f"• *تاريخ التسجيل:* {str(t_rec.get('created_at', ''))[:10]}\n\n"
+                        "قمت بإرسال *ملاحظة تذكير ومتابعة عاجلة* للموظف المختص لمراجعة الطلب والتواصل معك بأقرب وقت."
+                    )
+                return finalize_and_return({
+                    "answer": reply,
+                    "action": "answer",
+                    "sources": [],
+                    "transfer": None,
+                    "ticket_id": tid,
+                    "escalated": True,
+                    "can_escalate": False,
+                    "cache_hit": False,
+                    "language": eff_lang,
+                    "understanding": {"intent": "ticket_followup"},
+                    "verification": None,
+                    "timings": timings,
+                })
+            # No ticket matched yet: ask for reference number or offer to escalate a follow-up reminder
+            offer_data = {
+                "department": "الاستعلامات العامة",
+                "summary": f"متابعة شكوى سابقة لم يتم الرد عليها: {message}",
+                "priority": "high",
+                "request_kind": "متابعة شكوى",
+                "question": message,
+                "details_asked": True,
+            }
+            self._remember_offer(session_id, offer_data)
+            if eff_lang == "en":
+                reply = (
+                    "I couldn't find an open complaint linked to your current session.\n\n"
+                    "Please provide your *ticket reference number* (e.g. #1004) or the *phone number* used when submitting the complaint so I can check its status and send a follow-up reminder to the assigned department."
+                )
+            else:
+                reply = (
+                    "لم أتمكن من العثور على شكوى مفتوحة مرتبطة بجلستك الحالية.\n\n"
+                    "يرجى تزويدي بـ *الرقم المرجعي للتذكرة* (مثال: `#1004`) أو *رقم الهاتف* الذي سجّلت به الشكوى وتفاصيلها باختصار، وسأتحقق من حالتها أو أرفع تذكيراً فورياً للجهة المختصة لمتابعتها."
+                )
+            return finalize_and_return({
+                "answer": reply,
+                "action": "offer_transfer",
+                "sources": [],
+                "transfer": offer_data,
+                "ticket_id": None,
+                "escalated": False,
+                "can_escalate": True,
+                "cache_hit": False,
+                "language": eff_lang,
+                "understanding": {"intent": "ticket_followup"},
+                "verification": None,
+                "timings": timings,
+            })
 
         mark = time.perf_counter()
         if _is_simple_standalone_question(message, history, has_pending_offer):

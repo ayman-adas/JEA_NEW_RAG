@@ -206,3 +206,20 @@ class BackendTicketingClient:
         except Exception as exc:  # noqa: BLE001
             logger.warning("Failed to update remote ticket contact: %s", exc)
             return False
+
+    def add_ticket_note(self, ticket_id: Any, note: str) -> bool:
+        """Append a follow-up / reminder note to an existing ticket on the backend."""
+        if not TICKETING_ENABLED or not ticket_id or not note:
+            return False
+        clean_id = str(ticket_id).lstrip("#")
+        note_ep = f"{self.base_url}/api/v1/tickets/{clean_id}/notes"
+        headers = {
+            "Content-Type": "application/json",
+            "x-internal-token": self.bypass_token,
+        }
+        try:
+            resp = self.session.post(note_ep, json={"content": note}, headers=headers, timeout=5.0)
+            return resp.status_code in (200, 201, 204)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Failed to add follow-up note to ticket %s: %s", clean_id, exc)
+            return False

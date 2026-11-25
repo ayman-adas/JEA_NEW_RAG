@@ -532,3 +532,34 @@ class TestEngine:
             "citations": ["S1-1"],
         })
         assert not check(bad_comp, pack, "كم رسوم الانتساب؟").ok
+
+    def test_complaint_followup_finds_open_ticket_and_adds_note(self, monkeypatch):
+        from src.cache_db import ticket_registry as registry_mod
+        from src.services import backend_client
+
+        notes_sent = []
+        monkeypatch.setattr(
+            registry_mod.ticket_registry,
+            "find_by_user_or_ref",
+            lambda **kw: [{"id": 1004, "reference_id": "1004", "status": "open", "created_at": "2026-11-24 10:00:00"}],
+        )
+        monkeypatch.setattr(
+            backend_client.BackendTicketingClient,
+            "add_ticket_note",
+            lambda self, tid, note: notes_sent.append((tid, note)) or True,
+        )
+        eng, _, _, _ = _engine(monkeypatch, _u(), [GOOD])
+        res = eng.respond("قدمت شكوى ولحد الان ما حد رد علي", session_id="s_followup")
+        assert res["ticket_id"] == "1004"
+        assert res["escalated"] is True
+        assert "1004" in res["answer"]
+        assert len(notes_sent) == 1
+
+    def test_complaint_followup_without_ticket_asks_for_ref(self, monkeypatch):
+        from src.cache_db import ticket_registry as registry_mod
+        monkeypatch.setattr(registry_mod.ticket_registry, "find_by_user_or_ref", lambda **kw: [])
+        eng, _, _, _ = _engine(monkeypatch, _u(), [GOOD])
+        res = eng.respond("قدمت شكوى ولحد الان ما حد رد علي", session_id="s_followup_none")
+        assert res["action"] == "offer_transfer"
+        assert res["can_escalate"] is True
+        assert "الرقم المرجعي" in res["answer"]
