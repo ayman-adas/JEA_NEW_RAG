@@ -64,6 +64,7 @@ Rules:
 - Search queries are ALWAYS in Arabic, even for an English message; never invent facts or numbers in them.
 - Jordanian dialect: "بدي أرخّص X" / "أطلّع رخصة X" means obtaining a licence / permit for X (not "cheapest"). English words written in Arabic letters keep their English meaning (فاير = fire -> الحريق، الإطفاء، الوقاية من الحريق، السلامة العامة؛ فايبر = fibre internet). Write the search queries with the formal Arabic terms.
 - A message that only states a fact about the member (e.g. "أنا خلصت الدبلوم سنة 2026") is a request only when the conversation gives one it answers (then resolve it into that request). Without such a request use intent "unclear", with one sub_question about what a member in that situation can do with the guild.
+- If the member sends a short affirmation ("نعم", "أكيد", "ياريت", "تمام", "yes", "ok", "sure") replying to a follow-up offer or question at the end of the Assistant's previous message (e.g., simplifying into a checklist, showing fees, explaining next steps), NEVER use "unclear": resolve it as intent "question" whose standalone_question and sub_questions ask for what the Assistant offered.
 - intent "transfer_reply" only when the message just answers the transfer offer ("yes", "ok go ahead", "no thanks"). If it also asks something new, use the intent of the new request and still set transfer_reply.
 - Giving the details the assistant asked for in order to send the case (date, numbers, amount, hospital, phone ...) is "accept": intent "transfer_reply", and put those details in case_summary. "decline" only when the member clearly refuses to be transferred ("لا شكراً", "ما بدي"); a "no" that answers a factual question in the same message (e.g. "لا، ولا إشعار" to "did you get a notification?") is not a decline.
 - "department": pick the department whose listed cases (after "الحالات:") match the KIND of case most closely (the kind of case decides, not only the topic or fund it mentions), and copy only its name (the text before " — ") exactly; use "" when none fits.
@@ -129,7 +130,9 @@ def format_history(history: Optional[List[Dict[str, str]]], turns: int = HISTORY
         role = "Member" if h.get("role") == "user" else "Assistant"
         text = re.sub(r"\s+", " ", str(h["content"])).strip()
         if len(text) > chars:
-            text = text[:chars] + " …"
+            head = max(1, int(chars * 0.45))
+            tail = max(1, chars - head)
+            text = text[:head] + " … " + text[-tail:]
         lines.append(f"{role}: {text}")
     return "\n".join(lines)
 

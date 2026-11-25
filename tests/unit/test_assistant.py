@@ -590,3 +590,12 @@ class TestEngine:
         assert res["escalated"] is False
         assert len(tickets) == 0
         assert "تحويل طلبك" not in res["answer"]
+
+    def test_format_history_preserves_trailing_followup_question(self):
+        from src.assistant.understanding import format_history
+
+        long_body = "الوثائق المطلوبة: " + ("تفاصيل كثيرة جدا. " * 60)
+        closing_q = "هل تريد أن أبسّط لك هذه القائمة على شكل نقاط مختصرة (Checklist)؟"
+        formatted = format_history([{"role": "assistant", "content": long_body + closing_q}], chars=400)
+        assert "Checklist" in formatted
+        assert "هل تريد أن أبسّط" in formatted
