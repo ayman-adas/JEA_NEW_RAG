@@ -705,15 +705,22 @@ class AssistantEngine:
             )
         )
 
+        # A question is strictly an informational inquiry and MUST NEVER be hijacked into ticket acceptance
+        is_question = (u.intent == "question")
         is_accept = (
             not is_decline
+            and not is_question
             and (has_pending_offer or explicit_accept_payload)
             and (
-                (u.intent == "transfer_reply" and u.transfer_reply == "accept" and has_pending_offer)
+                explicit_accept_payload
+                or (u.intent == "transfer_reply" and u.transfer_reply == "accept" and has_pending_offer)
                 or (has_pending_offer and (
-                    bool(msg_phone)
-                    or any(k in message for k in ["نعم", "موافق", "أوافق", "ياريت", "تمام", "أكيد", "اكيد", "افتح", "تذكرة", "حول", "حوّل", "مكتب", "عضويتي", "عضوية", "تخرجت", "تخرج", "هاتف", "تلفون", "phone", "yes", "sure", "ok"])
-                    or u.intent in ("transfer_reply", "transfer_request", "case")
+                    clean_msg_lower in {"نعم", "موافق", "أوافق", "ياريت", "تمام", "أكيد", "اكيد", "أجل", "yes", "sure", "ok"}
+                    or any(k in clean_msg_lower for k in ["افتح تذكرة", "افتحلي تذكرة", "حوّل لموظف", "حول لموظف", "اريد موظف", "بدي موظف", "open a ticket", "transfer to staff"])
+                    or (bool(msg_phone) and len(message.strip()) <= 35 and not any(q in message for q in ["بدي", "شو", "كم", "وين", "كيف", "أريد", "اريد", "ما هو", "ما هي", "؟"]))
+                    or u.intent in ("transfer_reply", "transfer_request")
+                    # Case intent with pending offer: member is providing case details to complete the transfer
+                    or (u.intent == "case" and (bool(msg_phone) or bool(u.case_summary)))
                 ))
             )
         )

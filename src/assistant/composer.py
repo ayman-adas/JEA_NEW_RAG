@@ -268,19 +268,25 @@ def parse_composition(data: Dict[str, Any]) -> Composition:
             "request_kind": t.get("request_kind") if t.get("request_kind") in REQUEST_KINDS else "استفسار",
         }
     elif not c.transfer:
-        # Auto-detect escalation intent if model promised transfer in text but omitted structured transfer
-        transfer_keywords = [
-            "أحول سؤالك", "أحول طلبك", "تحويل طلبك", "سأحول سؤالك", "سأحولك", "أرسلت للدعم",
-            "سيتواصل معك الموظف", "سأرفع الحالة", "أقترح أن أحول", "قسم الشبكة الطبية",
-            "الدعم الفني", "هيئة المكاتب", "دائرة الشؤون النقابية"
+        # Auto-detect escalation intent ONLY when model explicitly OFFERED a human transfer in its reply text
+        # but forgot to include the structured transfer JSON.
+        # IMPORTANT: phrases like "أرسلت للدعم الفني" or "سيتواصل معك الموظف" can appear in
+        # purely informational answers (e.g. "here is the tech support number, they will contact you").
+        # Only trigger auto-detect on OFFER phrases (questions/proposals to the member) or first-person
+        # statements that the bot itself is performing the transfer NOW.
+        transfer_offer_phrases = [
+            "هل توافق على التحويل", "هل تود أن أحول", "هل تريد أن أحول", "هل ترغب بتحويل",
+            "هل تريد تحويل", "أقترح أن أحول طلبك",
+            "أحول سؤالك", "أحول طلبك", "سأحول سؤالك", "سأحولك إلى", "سأرفع الحالة إلى",
+            "تحويل طلبك إلى", "سأفتح لك تذكرة", "سأفتح تذكرة", "أرسلت للدعم الفني",
         ]
-        if any(kw in c.answer for kw in transfer_keywords):
+        if any(kw in c.answer for kw in transfer_offer_phrases):
             detected_dept = "الاستعلامات العامة"
             if "شبكة" in c.answer or "طبي" in c.answer:
                 detected_dept = "صندوق التأمين الصحي"
-            elif "دعم" in c.answer or "تطبيق" in c.answer or "فني" in c.answer:
+            elif any(k in c.answer for k in ("الدعم الفني", "للدعم الفني", "دعم فني")) or ("تطبيق" in c.answer and ("عطل" in c.answer or "خلل" in c.answer or "مشكلة" in c.answer)):
                 detected_dept = "الدعم الفني للخدمات الإلكترونية"
-            elif "مكتب" in c.answer or "هيئة" in c.answer or "شركة" in c.answer:
+            elif "مكتب" in c.answer or "هيئة المكاتب" in c.answer:
                 detected_dept = "هيئة المكاتب والشركات الهندسية"
             elif "تقاعد" in c.answer:
                 detected_dept = "صندوق التقاعد"
