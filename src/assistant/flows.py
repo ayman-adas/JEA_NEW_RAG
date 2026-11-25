@@ -390,7 +390,7 @@ class FlowLibrary:
 
                 dense, _ = BGEM3Embedder().embed_texts([q for q in queries if q and q.strip()])
                 query_vectors = dense
-            for qv in query_vectors or []:
+            for qv in (query_vectors if query_vectors is not None else []):
                 qv = np.asarray(qv, dtype="float32")
                 qv /= (np.linalg.norm(qv) + 1e-9)
                 sims = vectors @ qv

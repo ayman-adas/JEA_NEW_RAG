@@ -776,6 +776,7 @@ class AssistantEngine:
         is_voice = bool((user or {}).get("channel") == "voice" or (session_id and str(session_id).startswith("voice-")))
 
         try:
+            from src.services.jea_user_query_service import PERSONAL_DATA_TOOLS
             u = understand(
                 message, history,
                 departments=self.flows.book.routing(),
@@ -786,8 +787,9 @@ class AssistantEngine:
             )
             u.department = self._route(u.department)
             lang = lang or u.language or detect_language(message)
-            cacheable = not history and not (user or {}).get("engineer_number") and u.intent == "question"
-            cached = self.cache.get(u.standalone_question or message, session_id=session_id, lang=lang) if cacheable else None
+            cacheable = not history and not (user or {}).get("engineer_number") and u.intent == "question" and not u.directory
+            cache_key = f"{lang}|{self.flows.book.version}|{' '.join(normalize_arabic(message).split())}"
+            cached = self.cache.get(cache_key, lang=lang) if cacheable else None
             if cached:
                 yield {"type": "meta", "sources": cached.get("sources", []), "cache_hit": True}
                 words = cached["answer"].split(" ")
@@ -797,7 +799,7 @@ class AssistantEngine:
                 yield {"type": "done", **cached, "cache_hit": True}
                 return
 
-            if u.intent != "question":
+            if u.intent != "question" or u.directory:
                 result = self.respond(message, history, session_id, user, lang=lang)
                 yield {"type": "meta", "sources": [], "cache_hit": False}
                 words = result["answer"].split(" ")

@@ -1,4 +1,5 @@
 import json
+import logging
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -11,6 +12,7 @@ from src.core.localization import resolve_language, t
 from src.core.message_moderation import message_moderator
 from src.core.rag_engine import KnowledgeRetriever, RAGChatbot
 
+logger = logging.getLogger("api.routes_chat")
 router = APIRouter()
 chatbot = RAGChatbot()
 

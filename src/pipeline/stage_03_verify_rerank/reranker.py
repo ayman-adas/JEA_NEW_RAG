@@ -108,7 +108,7 @@ class CrossEncoderReranker:
         scores: Optional[List[float]] = None
         if self.model:
             # On CPU, score only the top candidates to avoid thread starvation and high latency
-            max_to_score = 8 if self._device == "cpu" else len(scored)
+            max_to_score = 12 if (self._device == "cpu" and getattr(self, "_is_onnx", False)) else (8 if self._device == "cpu" else len(scored))
             to_score = scored[:max_to_score]
             pairs = []
             for c in to_score:
@@ -152,6 +152,10 @@ class CrossEncoderReranker:
             else:
                 c["relevance"] = round(self._fallback_relevance(c), 4)
                 c["relevance_source"] = "fusion"
+        if scores:
+            head = sorted(scored[:len(scores)], key=lambda c: c["relevance"], reverse=True)
+            tail = scored[len(scores):]
+            return head + tail
         scored.sort(key=lambda c: c["relevance"], reverse=True)
         return scored
 

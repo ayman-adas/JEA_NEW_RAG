@@ -16,7 +16,7 @@ import math
 import re
 import threading
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from src.cache_db.kb_version import get_kb_version
 from src.config import CACHE_MAX_ENTRIES, CACHE_PERSIST_PATH, CACHE_SIMILARITY_THRESHOLD
@@ -277,6 +277,8 @@ class SemanticCache:
         with self._lock:
             self.entries = []
             self._exact_index = {}
+            self._hnsw_index = None
+            self._hnsw_meta = []
             self._save()
 
     def invalidate_all(self):

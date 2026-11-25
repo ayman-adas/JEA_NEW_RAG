@@ -74,24 +74,30 @@ def parse_json_reply(text: str) -> Dict[str, Any]:
 
 def stream_json_answer_field(token_stream: Generator[str, None, None]) -> Generator[str, None, None]:
     """Yield answer text tokens from a streamed JSON response {"action": "...", "answer": "..."} as they arrive."""
+    _ESCAPES = {"n": "\n", "r": "\r", "t": "\t", '"': '"', "\\": "\\", "/": "/"}
     buffer = ""
     in_answer = False
     escape = False
+    done = False
     for chunk in token_stream:
+        if done:
+            continue
         if not in_answer:
             buffer += chunk
             match = re.search(r'"answer"\s*:\s*"', buffer)
             if match:
                 in_answer = True
                 after = buffer[match.end():]
+                buffer = ""
                 for char in after:
                     if escape:
-                        yield char
+                        yield _ESCAPES.get(char, char)
                         escape = False
                     elif char == '\\':
                         escape = True
                     elif char == '"':
                         in_answer = False
+                        done = True
                         break
                     else:
                         yield char
@@ -102,12 +108,13 @@ def stream_json_answer_field(token_stream: Generator[str, None, None]) -> Genera
         else:
             for char in chunk:
                 if escape:
-                    yield char
+                    yield _ESCAPES.get(char, char)
                     escape = False
                 elif char == '\\':
                     escape = True
                 elif char == '"':
                     in_answer = False
+                    done = True
                     break
                 else:
                     yield char

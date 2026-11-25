@@ -114,8 +114,8 @@ async function loadDocs() {
           '<td>' + escapeHtml(String(d.status ?? '—')) + '</td>' +
           '<td>' + escapeHtml(String(d.chunk_count ?? d.chunks ?? '—')) + '</td>' +
           '<td class="row-actions">' +
-            '<button class="secondary" onclick="reingestOne(\\'' + encodeURIComponent(name) + '\\')">إعادة معالجة</button> ' +
-            '<button class="danger" onclick="deleteDoc(\\'' + encodeURIComponent(name) + '\\')">حذف</button>' +
+            '<button class="secondary" onclick="reingestOne(\\\'' + encodeURIComponent(name) + '\\\')">إعادة معالجة</button> ' +
+            '<button class="danger" onclick="deleteDoc(\\\'' + encodeURIComponent(name) + '\\\')">حذف</button>' +
           '</td>';
         body.appendChild(tr);
       }

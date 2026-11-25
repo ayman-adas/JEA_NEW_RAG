@@ -82,6 +82,7 @@ def cleanup_cache_task() -> Dict[str, Any]:
             ]
             dropped = initial_count - len(cache.entries)
             if dropped > 0:
+                cache._rebuild_exact_index()
                 cache._save()
 
         stats = cache.stats()
