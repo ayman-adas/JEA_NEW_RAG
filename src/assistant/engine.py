@@ -776,10 +776,18 @@ class AssistantEngine:
         is_voice = bool((user or {}).get("channel") == "voice" or (session_id and str(session_id).startswith("voice-")))
 
         try:
-            u = self.understand(message, history, session_id)
-            lang = lang or u.language or "ar"
-            cache_key = self.cache.make_key(u.standalone_question or message, user=user)
-            cached = self.cache.get(cache_key) if u.intent == "question" else None
+            u = understand(
+                message, history,
+                departments=self.flows.book.routing(),
+                catalog_overview=self._catalog_overview(),
+                personal_tools=list(PERSONAL_DATA_TOOLS),
+                directory_vocab=directory.vocabulary(),
+                lang_hint=lang,
+            )
+            u.department = self._route(u.department)
+            lang = lang or u.language or detect_language(message)
+            cacheable = not history and not (user or {}).get("engineer_number") and u.intent == "question"
+            cached = self.cache.get(u.standalone_question or message, session_id=session_id, lang=lang) if cacheable else None
             if cached:
                 yield {"type": "meta", "sources": cached.get("sources", []), "cache_hit": True}
                 words = cached["answer"].split(" ")
