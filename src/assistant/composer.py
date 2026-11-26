@@ -324,13 +324,14 @@ def compose(
     strip: bool = False,
     is_voice: bool = False,
 ) -> Composition:
+    from src.config import COMPOSER_MAX_TOKENS
     from src.llm import LLMError, get_llm
 
     messages = build_messages(u, pack, history, rules=rules, departments=departments,
                               member_context=member_context, feedback=feedback, previous=previous,
                               strip=strip, is_voice=is_voice)
     try:
-        max_tokens = 300 if is_voice else 4000
+        max_tokens = 300 if is_voice else COMPOSER_MAX_TOKENS
         fast_mode = is_voice
         data = get_llm().chat_json(messages, fast=fast_mode, max_tokens=max_tokens)
     except LLMError as exc:
