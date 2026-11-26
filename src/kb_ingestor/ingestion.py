@@ -519,8 +519,10 @@ class BGEM3Embedder:
                     torch.uint4 = torch.uint8
                 from optimum.onnxruntime import ORTModelForFeatureExtraction
                 from transformers import AutoTokenizer
+                from src.core.devices import pick_onnx_provider
 
-                logger.info("Loading ONNX INT8 BGE-M3 from %s", onnx_dir)
+                provider = pick_onnx_provider(self.device)
+                logger.info("Loading ONNX INT8 BGE-M3 from %s (provider=%s)", onnx_dir, provider)
                 self._onnx_tokenizer = AutoTokenizer.from_pretrained(str(onnx_dir))
                 # Auto-detect the ONNX file name: prefer model.onnx, fall back to
                 # model_quantized.onnx or any other .onnx file present in the dir.
@@ -533,9 +535,18 @@ class BGEM3Embedder:
                     logger.info("model.onnx not found; using '%s'", _onnx_file_name)
                 else:
                     raise FileNotFoundError(f"No .onnx files found in {onnx_dir}")
-                self._onnx_model = ORTModelForFeatureExtraction.from_pretrained(
-                    str(onnx_dir), file_name=_onnx_file_name
-                )
+                try:
+                    self._onnx_model = ORTModelForFeatureExtraction.from_pretrained(
+                        str(onnx_dir), file_name=_onnx_file_name, provider=provider
+                    )
+                except Exception as gpu_exc:
+                    if provider != "CPUExecutionProvider":
+                        logger.warning("ONNX BGE-M3 %s failed (%s); falling back to CPUExecutionProvider.", provider, gpu_exc)
+                        self._onnx_model = ORTModelForFeatureExtraction.from_pretrained(
+                            str(onnx_dir), file_name=_onnx_file_name, provider="CPUExecutionProvider"
+                        )
+                    else:
+                        raise
                 self._is_onnx = True
                 self.model = True
                 return

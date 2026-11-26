@@ -67,10 +67,20 @@ class CrossEncoderReranker:
                         torch.uint4 = torch.uint8
                     from optimum.onnxruntime import ORTModelForSequenceClassification
                     from transformers import AutoTokenizer
+                    from src.core.devices import pick_onnx_provider
 
-                    logger.info("Loading ONNX INT8 Reranker from %s", onnx_dir)
+                    provider = pick_onnx_provider(self._device)
+                    logger.info("Loading ONNX INT8 Reranker from %s (provider=%s)", onnx_dir, provider)
                     self._onnx_tokenizer = AutoTokenizer.from_pretrained(str(onnx_dir))
-                    self._onnx_model = ORTModelForSequenceClassification.from_pretrained(str(onnx_dir))
+                    try:
+                        self._onnx_model = ORTModelForSequenceClassification.from_pretrained(str(onnx_dir), provider=provider)
+                    except Exception as gpu_exc:
+                        if provider != "CPUExecutionProvider":
+                            logger.warning("ONNX Reranker %s failed (%s); falling back to CPUExecutionProvider.", provider, gpu_exc)
+                            self._onnx_model = ORTModelForSequenceClassification.from_pretrained(str(onnx_dir), provider="CPUExecutionProvider")
+                            self._device = "cpu"
+                        else:
+                            raise
                     self._is_onnx = True
                     self.model = True
                     return

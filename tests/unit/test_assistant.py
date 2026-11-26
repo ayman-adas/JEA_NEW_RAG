@@ -692,3 +692,11 @@ class TestEngine:
         from src.assistant.directory import _matches
         assert _matches("صدرية و حساسية - أطفال", "صدرية وحساسية – أطفال")
         assert _matches("أطفال صدرية وحساسية", "صدرية وحساسية – أطفال")
+
+    def test_pick_onnx_provider_uses_cuda_when_available(self, monkeypatch):
+        import types
+        from src.core.devices import pick_onnx_provider
+        fake_ort = types.SimpleNamespace(get_available_providers=lambda: ["CUDAExecutionProvider", "CPUExecutionProvider"])
+        monkeypatch.setitem(__import__("sys").modules, "onnxruntime", fake_ort)
+        assert pick_onnx_provider("cuda") == "CUDAExecutionProvider"
+        assert pick_onnx_provider("cpu") == "CPUExecutionProvider"
