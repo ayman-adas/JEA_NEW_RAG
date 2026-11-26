@@ -157,8 +157,6 @@ MAX_API_TOP_K = int(os.getenv("MAX_API_TOP_K", "50"))
 CROSS_ENCODER_MIN_SCORE = float(os.getenv("CROSS_ENCODER_MIN_SCORE", "0.05"))
 # Characters of evidence given to the answer model.
 MAX_CONTEXT_CHARS = int(os.getenv("MAX_CONTEXT_CHARS", "10000"))
-# Max output tokens for composer JSON reply (override via COMPOSER_MAX_TOKENS).
-COMPOSER_MAX_TOKENS = int(os.getenv("COMPOSER_MAX_TOKENS", "1200"))
 # Expected-behaviour dialogues shown to the answer model.
 FLOW_EXAMPLES_K = int(os.getenv("FLOW_EXAMPLES_K", "4"))
 
