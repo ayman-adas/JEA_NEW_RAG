@@ -103,18 +103,27 @@ if LLM_PROVIDER == "anthropic":
     LLM_FAST_MODEL = fast_env or ANTHROPIC_FAST_MODEL or LLM_MODEL
     LLM_BASE_URL = ANTHROPIC_BASE_URL
 elif LLM_PROVIDER == "ollama":
-    raw_base = os.getenv("LLM_BASE_URL") or OLLAMA_BASE_URL
+    env_base = os.getenv("LLM_BASE_URL", "").strip()
+    if any(x in env_base.lower() for x in ("anthropic", "api.openai.com")):
+        env_base = ""
+    raw_base = env_base or OLLAMA_BASE_URL
     if not raw_base.endswith("/v1"):
         raw_base = f"{raw_base.rstrip('/')}/v1"
     LLM_BASE_URL = raw_base
     LLM_API_KEY = os.getenv("LLM_API_KEY") or "ollama"
-    LLM_MODEL = os.getenv("LLM_MODEL") or OLLAMA_CHAT_MODEL
+    env_model = os.getenv("LLM_MODEL", "").strip()
+    if any(x in env_model.lower() for x in ("claude", "gpt-")):
+        env_model = ""
+    LLM_MODEL = env_model or OLLAMA_CHAT_MODEL
 else:  # openai or other openai-compatible endpoint
     LLM_BASE_URL = (os.getenv("LLM_BASE_URL") or OPENAI_BASE_URL).rstrip("/")
     LLM_API_KEY = os.getenv("LLM_API_KEY") or OPENAI_API_KEY
     LLM_MODEL = os.getenv("LLM_MODEL") or OPENAI_MODEL
 
-LLM_FAST_MODEL = os.getenv("LLM_FAST_MODEL") or LLM_MODEL
+_raw_fast = os.getenv("LLM_FAST_MODEL", "").strip()
+if LLM_PROVIDER == "ollama" and any(x in _raw_fast.lower() for x in ("claude", "gpt-")):
+    _raw_fast = ""
+LLM_FAST_MODEL = _raw_fast or LLM_MODEL
 VISION_MODEL = os.getenv("VISION_MODEL") or LLM_MODEL
 LLM_TIMEOUT_SEC = float(os.getenv("LLM_TIMEOUT_SEC", "360"))
 LLM_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "4000"))
