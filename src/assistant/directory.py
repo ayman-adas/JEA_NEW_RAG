@@ -88,14 +88,23 @@ def _words(text: Any) -> List[str]:
     return out
 
 
+def _word_matches(w: str, h: str, fuzzy: bool) -> bool:
+    return (
+        h.startswith(w)
+        or (len(h) >= 3 and w.startswith(h))
+        or (len(w) >= 4 and (h.startswith("و" + w) or h.startswith("وال" + w)))
+        or (len(h) >= 4 and (w.startswith("و" + h) or w.startswith("وال" + h)))
+        or (fuzzy and _close(w, h))
+    )
+
+
 def _matches(query: str, *fields: Any, fuzzy: bool = False) -> bool:
     """Every meaningful word of ``query`` occurs (as a word prefix, or a close spelling) in the fields."""
     wanted = _words(query)
     if not wanted:
         return True
     have = _words(" ".join(str(f or "") for f in fields))
-    return all(any(h.startswith(w) or (len(h) >= 3 and w.startswith(h)) or (fuzzy and _close(w, h))
-                   for h in have) for w in wanted)
+    return all(any(_word_matches(w, h, fuzzy) for h in have) for w in wanted)
 
 
 def _snap(value: str, options: List[str]) -> str:

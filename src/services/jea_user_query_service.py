@@ -443,6 +443,19 @@ class JeaUserQueryService:
             eng_key, user_type, phone = self.extract_identity(user_context, query, history)
 
         if not eng_key:
+            # If user asks about their Solidarity Fund balance/payments (APP-18), direct to the dedicated service
+            if any(w in query for w in ["تكافل", "التكافل"]):
+                msg = (
+                    "افتح خدمة *«كشف المبالغ المسددة تاريخياً لصندوق التكافل»* في تطبيق النقابة الموحد "
+                    "لمعرفة رصيدك والمبالغ المسددة تاريخياً في الصندوق. "
+                    "وللعلم، يجب ألا يقل رصيد مساهماتك عن 100 دينار بحسب تعليمات الصندوق."
+                    if lang == "ar" else
+                    "Open the *Historical Solidarity Fund Payments Statement* («كشف المبالغ المسددة تاريخياً لصندوق التكافل») "
+                    "service in the JEA mobile app to view your Solidarity Fund balance and payment history "
+                    "(note: a minimum contribution balance of 100 JD applies)."
+                )
+                return {"answer": msg, "type": "app_service_guidance", "sources": []}
+
             # If user asks about remaining outpatient ceiling (APP-19), provide direct app guidance and limits
             if any(w in query for w in ["سقف", "سقوف", "عيادات", "عيادة", "معالجات"]):
                 msg = (

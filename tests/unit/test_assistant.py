@@ -662,3 +662,33 @@ class TestEngine:
         assert res["action"] == "offer_transfer"
         assert res["escalated"] is False
         assert len(tickets) == 0
+
+    def test_insurance_application_delay_does_not_trigger_ticket_lookup(self, monkeypatch):
+        # CMP-03: "قدمت طلب تأمين لأهلي من شهر وما حدا رد علي" should NOT return "لم أتمكن من العثور على شكوى مفتوحة"
+        eng, _, _, _ = _engine(monkeypatch, _u(
+            message="قدمت طلب تأمين لأهلي من شهر وما حدا رد علي",
+            intent="case",
+            department="صندوق التأمين الصحي",
+        ), [GOOD])
+        res = eng.respond("قدمت طلب تأمين لأهلي من شهر وما حدا رد علي", session_id="s_cmp03")
+        assert "شكوى مفتوحة" not in res["answer"]
+
+    def test_solidarity_balance_guides_to_app18_service(self):
+        # APP-18: Solidarity fund balance query without login must direct to historical solidarity payments service
+        from src.services.jea_user_query_service import get_user_query_service
+        svc = get_user_query_service()
+        out = svc.handle_personal_inquiry(
+            query="كم رصيدي في صندوق التكافل؟",
+            user_context=None,
+            history=None,
+            lang="ar",
+            intent="financial",
+        )
+        assert out is not None
+        assert "كشف المبالغ المسددة تاريخياً لصندوق التكافل" in out["answer"]
+
+    def test_directory_matches_conjunction_variants_in_specialty(self):
+        # HLT-32: "صدرية و حساسية - أطفال" vs "صدرية وحساسية – أطفال"
+        from src.assistant.directory import _matches
+        assert _matches("صدرية و حساسية - أطفال", "صدرية وحساسية – أطفال")
+        assert _matches("أطفال صدرية وحساسية", "صدرية وحساسية – أطفال")
