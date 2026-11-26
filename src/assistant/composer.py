@@ -330,7 +330,7 @@ def compose(
                               member_context=member_context, feedback=feedback, previous=previous,
                               strip=strip, is_voice=is_voice)
     try:
-        max_tokens = 300 if is_voice else 4000
+        max_tokens = 300 if is_voice else 1200
         fast_mode = is_voice
         data = get_llm().chat_json(messages, fast=fast_mode, max_tokens=max_tokens)
     except LLMError as exc:
