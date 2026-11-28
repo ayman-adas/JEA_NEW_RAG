@@ -700,3 +700,25 @@ class TestEngine:
         monkeypatch.setitem(__import__("sys").modules, "onnxruntime", fake_ort)
         assert pick_onnx_provider("cuda") == "CUDAExecutionProvider"
         assert pick_onnx_provider("cpu") == "CPUExecutionProvider"
+
+    def test_verifier_allows_other_numbers_in_cited_source_and_inline_citations(self):
+        from src.assistant.retrieval import Evidence, EvidencePack
+        from src.assistant.verifier import check
+        pack = EvidencePack(evidence=[
+            Evidence(n=1, kind="official", title="التأمين الصحي", section="أمان",
+                     text="الدرجة الخاصة: 457 دينار.\nالدرجة الأولى: 342 دينار.", source_id="s1")
+        ])
+        # Cites only S1-1 but uses 342 from S1-2 in the same cited source 1
+        c1 = Composition(action="answer", answer="الدرجة الأولى 342 دينار [المصدر 1].", citations=["S1-1"])
+        assert check(c1, pack, "كم قسط الدرجة الأولى؟").ok
+        # Uses inline [المصدر 1] without structured citations/claims
+        c2 = Composition(action="answer", answer="الدرجة الخاصة 457 دينار [المصدر 1].", citations=[])
+        assert check(c2, pack, "كم قسط الدرجة الخاصة؟").ok
+
+    def test_app20_resident_disbursement_not_routed_to_pension_statement(self):
+        from src.services.jea_user_query_service import get_user_query_service
+        svc = get_user_query_service()
+        assert svc.handle_personal_inquiry(
+            query="بدي أطلب صرفية مقيم، وكم آخر مبلغ انحوّل؟",
+            user_context=None, history=None, lang="ar", intent="pension_statement"
+        ) is None

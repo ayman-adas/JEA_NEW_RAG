@@ -64,7 +64,7 @@ logger = logging.getLogger("assistant.engine")
 
 _PRIORITY_TO_TICKET = {"normal": "MEDIUM", "medium": "MEDIUM", "high": "HIGH", "immediate": "CRITICAL"}
 _PENDING_TTL_SEC = 3600
-_REPAIR_ROUNDS = 2
+_REPAIR_ROUNDS = 1
 _ARABIC = re.compile(r"[\u0600-\u06FF]")
 
 

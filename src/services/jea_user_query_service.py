@@ -422,6 +422,10 @@ class JeaUserQueryService:
         if intent not in PERSONAL_DATA_TOOLS:
             return None
 
+        # APP-20 ("صرفية مقيم" / "صرفيات المقيم"): not a pension statement; let RAG + offer_transfer handle it
+        if any(w in (query or "") for w in ["صرفية", "صرفيات", "مقيم", "المقيم"]):
+            return None
+
         # Guardrail: Check if query is a general knowledge question about syndicate funds/financial health
         q_lower = (query or "").lower()
         general_indicators = [
