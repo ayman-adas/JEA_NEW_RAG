@@ -211,8 +211,24 @@ class MessageModeration:
         if not text:
             return False, ""
 
+        # Dynamic moderation kill-switch
+        try:
+            from src.core.dynamic_config import get_setting as _dyn_get
+            if not _dyn_get("moderation_enabled", True):
+                return False, ""
+        except Exception:
+            pass
+
         t_clean = text.strip()
-        if len(t_clean) > 4000:
+
+        # Dynamic max message length
+        _max_len = 4000
+        try:
+            from src.core.dynamic_config import get_setting as _dyn_get2
+            _max_len = int(_dyn_get2("moderation_max_message_length", 4000) or 4000)
+        except Exception:
+            pass
+        if len(t_clean) > _max_len:
             return True, "length_exceeded"
 
         # 1. Prompt Injection & Jailbreak detection (highest priority)
@@ -226,6 +242,16 @@ class MessageModeration:
         for phrase in self.block_phrases:
             if phrase.lower() in tl:
                 return True, "abuse"
+
+        # 2b. Dynamic extra block phrases from admin config
+        try:
+            from src.core.dynamic_config import get_setting as _dyn_get3
+            _extra_raw = str(_dyn_get3("moderation_extra_block_phrases", "") or "")
+            for _ep in [p.strip().lower() for p in _extra_raw.split(",") if p.strip()]:
+                if _ep in tl:
+                    return True, "abuse"
+        except Exception:
+            pass
 
         # 3. High-priority threat/safety patterns
         for pattern, reason in self.block_patterns:

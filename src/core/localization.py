@@ -245,8 +245,15 @@ def resolve_language(
 def t(key: str, lang: str = "ar", **kwargs: Any) -> str:
     """Translates a message key into the requested language with keyword formatting."""
     lang_code = "en" if str(lang).lower().startswith("en") else "ar"
-    catalog = MESSAGES.get(key, {})
-    template = catalog.get(lang_code) or catalog.get("ar") or key
+    template: Optional[str] = None
+    try:
+        from src.core.dynamic_config import get_localization_override
+        template = get_localization_override(key, lang_code)
+    except Exception:
+        template = None
+    if not template:
+        catalog = MESSAGES.get(key, {})
+        template = catalog.get(lang_code) or catalog.get("ar") or key
     if kwargs:
         if "ticket_id" in kwargs and kwargs["ticket_id"] is not None:
             kwargs["ticket_id"] = str(kwargs["ticket_id"]).lstrip("#")

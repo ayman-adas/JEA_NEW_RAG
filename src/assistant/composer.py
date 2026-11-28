@@ -212,6 +212,14 @@ def build_messages(
             "Keep 'citations' as [] empty list. Do NOT use markdown headings, "
             "bullet points, lists, or citation brackets. Speak directly and concisely."
         )
+    # Dynamic system prompt extra — injected without server restart
+    try:
+        from src.core.dynamic_config import get_setting as _dyn_get
+        _extra = str(_dyn_get("system_prompt_extra", "") or "").strip()
+        if _extra:
+            system = system + "\n\n# Extra Instructions (Dynamic)\n" + _extra
+    except Exception:
+        pass
     convo = format_history(history)
     plan = {
         "standalone_question": u.standalone_question,

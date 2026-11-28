@@ -24,6 +24,7 @@ from .routes_admin import router as admin_router
 from .routes_admin_ui import router as admin_ui_router
 from .routes_chat import router as chat_router
 from .routes_voice import router as voice_router
+from .routes_wizard import router as wizard_router
 
 try:
     from .whatsapp_call_router import router as whatsapp_call_router
@@ -117,14 +118,15 @@ app = FastAPI(title="Guild Knowledge Base RAG Chatbot UI", version="3.0.0", life
 app.add_middleware(
     CORSMiddleware,
     allow_origins=os.getenv("CORS_ORIGINS", "").split(",") if os.getenv("CORS_ORIGINS") else ["*"],
-    allow_methods=["POST", "GET", "DELETE"],
-    allow_headers=["X-API-Key", "Content-Type"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["X-API-Key", "x-internal-token", "Content-Type", "Accept-Language"],
 )
 
 app.include_router(chat_router, prefix="/api")
 app.include_router(chat_router)
 app.include_router(admin_router, prefix="/api/admin")
 app.include_router(admin_ui_router)
+app.include_router(wizard_router)
 app.include_router(voice_router)
 if whatsapp_call_router is not None:
     app.include_router(whatsapp_call_router)

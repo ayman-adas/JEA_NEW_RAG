@@ -49,12 +49,34 @@ class BackendTicketingClient:
 
     def __init__(
         self,
-        base_url: str = JEA_BACKEND_URL,
-        bypass_token: str = INTERNAL_BYPASS_TOKEN,
+        base_url: Optional[str] = None,
+        bypass_token: Optional[str] = None,
     ):
-        self.base_url = (base_url or "http://localhost:3000").rstrip("/")
-        self.bypass_token = bypass_token or "jea_rag_token"
+        self._explicit_base_url = base_url
+        self._explicit_bypass_token = bypass_token
         self.session = get_backend_http_session()
+
+    @property
+    def base_url(self) -> str:
+        if self._explicit_base_url is not None:
+            return (self._explicit_base_url or "http://localhost:3000").rstrip("/")
+        try:
+            from src.core.dynamic_config import get_setting
+            val = get_setting("jea_backend_url", JEA_BACKEND_URL)
+            return str(val or "http://localhost:3000").rstrip("/")
+        except Exception:
+            return (JEA_BACKEND_URL or "http://localhost:3000").rstrip("/")
+
+    @property
+    def bypass_token(self) -> str:
+        if self._explicit_bypass_token is not None:
+            return self._explicit_bypass_token or "jea_rag_token"
+        try:
+            from src.core.dynamic_config import get_setting
+            val = get_setting("internal_bypass_token", INTERNAL_BYPASS_TOKEN)
+            return str(val or "jea_rag_token")
+        except Exception:
+            return INTERNAL_BYPASS_TOKEN or "jea_rag_token"
 
     def create_internal_ticket(
         self,

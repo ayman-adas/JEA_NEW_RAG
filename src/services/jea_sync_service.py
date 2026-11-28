@@ -49,13 +49,13 @@ class JeaDataSyncService:
 
     def __init__(
         self,
-        base_url: str = JEA_API_BASE_URL,
-        token: str = JEA_API_TOKEN,
-        client_security: str = JEA_CLIENT_SECURITY,
+        base_url: Optional[str] = None,
+        token: Optional[str] = None,
+        client_security: Optional[str] = None,
     ):
-        self.base_url = (base_url or JEA_API_BASE_URL).rstrip("/")
-        self.token = token or JEA_API_TOKEN
-        self.client_security = client_security or JEA_CLIENT_SECURITY
+        self._explicit_base_url = base_url
+        self._explicit_token = token
+        self._explicit_client_security = client_security
 
         self.session = requests.Session()
         retries = Retry(
@@ -67,6 +67,36 @@ class JeaDataSyncService:
         adapter = HTTPAdapter(pool_connections=10, pool_maxsize=20, max_retries=retries)
         self.session.mount("http://", adapter)
         self.session.mount("https://", adapter)
+
+    @property
+    def base_url(self) -> str:
+        if self._explicit_base_url is not None:
+            return (self._explicit_base_url or JEA_API_BASE_URL).rstrip("/")
+        try:
+            from src.core.dynamic_config import get_setting
+            return str(get_setting("jea_api_base_url", JEA_API_BASE_URL) or JEA_API_BASE_URL).rstrip("/")
+        except Exception:
+            return JEA_API_BASE_URL.rstrip("/")
+
+    @property
+    def token(self) -> str:
+        if self._explicit_token is not None:
+            return self._explicit_token or JEA_API_TOKEN
+        try:
+            from src.core.dynamic_config import get_setting
+            return str(get_setting("jea_api_token", JEA_API_TOKEN) or JEA_API_TOKEN)
+        except Exception:
+            return JEA_API_TOKEN
+
+    @property
+    def client_security(self) -> str:
+        if self._explicit_client_security is not None:
+            return self._explicit_client_security or JEA_CLIENT_SECURITY
+        try:
+            from src.core.dynamic_config import get_setting
+            return str(get_setting("jea_client_security", JEA_CLIENT_SECURITY) or JEA_CLIENT_SECURITY)
+        except Exception:
+            return JEA_CLIENT_SECURITY
 
     @property
     def headers(self) -> Dict[str, str]:

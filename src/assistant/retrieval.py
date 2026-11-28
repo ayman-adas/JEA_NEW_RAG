@@ -11,6 +11,14 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from src.config import FLOW_EXAMPLES_K, MAX_CONTEXT_CHARS, RERANK_TOP_K, RETRIEVAL_TOP_K
 
+
+def _dyn_int(key: str, fallback: int) -> int:
+    try:
+        from src.core.dynamic_config import get_setting
+        return int(get_setting(key, fallback) or fallback)
+    except Exception:
+        return fallback
+
 from .flows import Flow, FlowLibrary, get_flow_library
 from .understanding import Understanding
 
@@ -231,15 +239,16 @@ class EvidenceRetriever:
         """Ranked passages per sub-question."""
         vectors = vectors or {}
         per_sub: List[List[Dict[str, Any]]] = []
-        top_k = 3 if is_voice else RERANK_TOP_K
+        top_k = 3 if is_voice else _dyn_int("rerank_top_k", RERANK_TOP_K)
         search_time = 0.0
         rerank_time = 0.0
+        _ret_top_k = _dyn_int("retrieval_top_k", RETRIEVAL_TOP_K)
         for sq in u.sub_questions:
             domain_extra = expand_health_insurance_queries(f"{sq.question} {' '.join(sq.search_queries)} {u.standalone_question}")
             queries = [q for q in domain_extra] + [sq.question] + [q for q in sq.search_queries if q != sq.question and q not in domain_extra]
             try:
                 t0 = time.perf_counter()
-                fused = self.retriever.retrieve_multi(queries, top_k=RETRIEVAL_TOP_K,
+                fused = self.retriever.retrieve_multi(queries, top_k=_ret_top_k,
                                                       include_inactive=u.wants_old_versions,
                                                       query_vecs=[vectors.get(q.strip()) for q in queries])
                 search_time += (time.perf_counter() - t0) * 1000.0
@@ -255,7 +264,7 @@ class EvidenceRetriever:
                     if best_rel < 0.35 and u.standalone_question:
                         corr_queries = list(dict.fromkeys([u.standalone_question, sq.question] + list(sq.search_queries or [])))
                         corr_fused = self.retriever.retrieve_multi(
-                            corr_queries, top_k=RETRIEVAL_TOP_K,
+                            corr_queries, top_k=_ret_top_k,
                             include_inactive=u.wants_old_versions,
                             query_vecs=[vectors.get(q.strip()) for q in corr_queries],
                         )
@@ -289,13 +298,13 @@ class EvidenceRetriever:
 
         # Published website answers take precedence over documents, so their room is kept first.
         website: List[Flow] = []
-        budget = MAX_CONTEXT_CHARS
+        budget = _dyn_int("max_context_chars", MAX_CONTEXT_CHARS)
         if u.intent != "personal_data":
             queries = [q for q in flow_queries if q and q.strip()]
             qvecs = [vectors[q.strip()] for q in queries if q.strip() in vectors]
             web_budget = _WEBSITE_CHARS
             t_flows = time.perf_counter()
-            for flow, _ in self.flows.search(queries, k=FLOW_EXAMPLES_K, exclude=exclude_flows,
+            for flow, _ in self.flows.search(queries, k=_dyn_int("flow_examples_k", FLOW_EXAMPLES_K), exclude=exclude_flows,
                                              query_vectors=qvecs if len(qvecs) == len(queries) else None):
                 pack.examples.append(flow)
                 answer = flow.assistant_text()

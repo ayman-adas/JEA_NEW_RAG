@@ -23,7 +23,7 @@ import re
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from src.config import FLOW_VECTORS_PATH, FLOWS_DIR
 from src.normalization import normalize_arabic, stem_tokens
@@ -265,9 +265,88 @@ class FlowLibrary:
     def _files(self) -> List[Path]:
         return sorted(self.flows_dir.glob("*.md")) if self.flows_dir.exists() else []
 
+    def _custom_flows_path(self) -> Path:
+        return self.flows_dir / "custom_flows.json"
+
+    def _load_custom_flows(self) -> List[Flow]:
+        import json
+        p = self._custom_flows_path()
+        if not p.exists():
+            return []
+        try:
+            items = json.loads(p.read_text(encoding="utf-8"))
+            if not isinstance(items, list):
+                return []
+            out: List[Flow] = []
+            for item in items:
+                if not isinstance(item, dict) or not item.get("code"):
+                    continue
+                turns = [
+                    (str(t[0]), str(t[1]))
+                    for t in item.get("turns", [])
+                    if isinstance(t, (list, tuple)) and len(t) >= 2
+                ]
+                out.append(Flow(
+                    code=str(item["code"]).strip(),
+                    title=str(item.get("title") or "").strip(),
+                    status=str(item.get("status") or PUBLISHED),
+                    section=str(item.get("section") or "مسارات مخصصة").strip(),
+                    turns=turns,
+                    handoff_to=str(item.get("handoff_to") or "").strip(),
+                    handoff_payload=str(item.get("handoff_payload") or "").strip(),
+                    kind=str(item.get("kind") or "dialogue"),
+                ))
+            return out
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Failed to load custom flows from %s: %s", p, exc)
+            return []
+
+    def save_custom_flow(self, flow_dict: Dict[str, Any]) -> Flow:
+        import json
+        code = str(flow_dict.get("code") or "").strip()
+        if not code:
+            raise ValueError("Flow code is required")
+        p = self._custom_flows_path()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        existing: List[Dict[str, Any]] = []
+        if p.exists():
+            try:
+                loaded = json.loads(p.read_text(encoding="utf-8"))
+                if isinstance(loaded, list):
+                    existing = [x for x in loaded if isinstance(x, dict) and x.get("code") != code]
+            except Exception:
+                existing = []
+        existing.append(flow_dict)
+        p.write_text(json.dumps(existing, ensure_ascii=False, indent=2), encoding="utf-8")
+        self.reload(force=True)
+        return self.get(code)  # type: ignore[return-value]
+
+    def delete_custom_flow(self, code: str) -> bool:
+        import json
+        p = self._custom_flows_path()
+        if not p.exists():
+            return False
+        try:
+            loaded = json.loads(p.read_text(encoding="utf-8"))
+            if not isinstance(loaded, list):
+                return False
+            filtered = [x for x in loaded if isinstance(x, dict) and x.get("code") != code]
+            if len(filtered) == len(loaded):
+                return False
+            p.write_text(json.dumps(filtered, ensure_ascii=False, indent=2), encoding="utf-8")
+            self.reload(force=True)
+            return True
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Failed to delete custom flow %s: %s", code, exc)
+            return False
+
     def reload(self, force: bool = False) -> None:
         files = self._files()
-        signature = hashlib.sha256(b"".join(f.read_bytes() for f in files)).hexdigest() if files else ""
+        custom_path = self._custom_flows_path()
+        sig_parts = [f.read_bytes() for f in files]
+        if custom_path.exists():
+            sig_parts.append(custom_path.read_bytes())
+        signature = hashlib.sha256(b"".join(sig_parts)).hexdigest() if sig_parts else ""
         with self._lock:
             if signature == self._signature and not force:
                 return
@@ -277,12 +356,17 @@ class FlowLibrary:
                 book.rules = "\n".join(x for x in (book.rules, part.rules) if x)
                 book.handoff_template = book.handoff_template or part.handoff_template
                 book.flows.extend(part.flows)
+            custom_flows = self._load_custom_flows()
+            if custom_flows:
+                custom_codes = {cf.code for cf in custom_flows}
+                book.flows = [fl for fl in book.flows if fl.code not in custom_codes]
+                book.flows.extend(custom_flows)
             book.source_name = ", ".join(f.name for f in files)
             self.book = book
             self._signature = signature
             self._index_lexical()
             self._vectors = None
-            logger.info("Loaded %d flows from %d file(s)", len(book.flows), len(files))
+            logger.info("Loaded %d flows from %d file(s) (+%d custom)", len(book.flows), len(files), len(custom_flows))
 
     def _index_lexical(self) -> None:
         import math

@@ -30,6 +30,22 @@ from src.config import (
     LLM_TIMEOUT_SEC,
 )
 
+# Expose LLM_API_KEY as a dynamic-aware getter too
+def _get_llm_api_key() -> str:
+    try:
+        from src.core.dynamic_config import get_setting
+        return str(get_setting("llm_api_key", LLM_API_KEY) or LLM_API_KEY)
+    except Exception:
+        return LLM_API_KEY
+
+
+def _get_llm_max_tokens() -> int:
+    try:
+        from src.core.dynamic_config import get_setting
+        return int(get_setting("llm_max_tokens", LLM_MAX_TOKENS) or LLM_MAX_TOKENS)
+    except Exception:
+        return LLM_MAX_TOKENS
+
 logger = logging.getLogger("llm")
 
 _FENCE_RE = re.compile(r"^\s*```(?:json)?\s*|\s*```\s*$", re.IGNORECASE)
@@ -256,8 +272,10 @@ class LLMClient:
         json_mode: bool = False,
         fast: bool = False,
         temperature: float = 0.0,
-        max_tokens: int = LLM_MAX_TOKENS,
+        max_tokens: Optional[int] = None,
     ) -> str:
+        if max_tokens is None:
+            max_tokens = _get_llm_max_tokens()
         if not self.configured:
             raise LLMError("No language model is configured (set LLM_BASE_URL / LLM_MODEL).")
         model = self.fast_model if fast else self.model
@@ -497,8 +515,10 @@ class LLMClient:
         *,
         fast: bool = False,
         temperature: float = 0.0,
-        max_tokens: int = LLM_MAX_TOKENS,
+        max_tokens: Optional[int] = None,
     ) -> Generator[str, None, None]:
+        if max_tokens is None:
+            max_tokens = _get_llm_max_tokens()
         if not self.configured:
             raise LLMError("No language model is configured (set LLM_BASE_URL / LLM_MODEL).")
         model = self.fast_model if fast else self.model
@@ -511,11 +531,55 @@ class LLMClient:
 _shared: Optional[LLMClient] = None
 _lock = threading.Lock()
 
+# Track last signature to detect config changes at runtime
+_last_config_sig: str = ""
+
+
+def _config_signature() -> str:
+    """Return a string that changes whenever any live LLM setting changes."""
+    try:
+        from src.core.dynamic_config import get_setting
+        parts = [
+            str(get_setting("llm_base_url", "")),
+            str(get_setting("llm_model", "")),
+            str(get_setting("llm_fast_model", "")),
+            str(get_setting("llm_provider", "")),
+            str(get_setting("llm_timeout_sec", "")),
+            str(get_setting("llm_max_tokens", "")),
+        ]
+        return "|".join(parts)
+    except Exception:
+        return ""
+
 
 def get_llm() -> LLMClient:
-    global _shared
-    if _shared is None:
+    """Return the shared LLM client, rebuilding it on-the-fly when config changes."""
+    global _shared, _last_config_sig
+    sig = _config_signature()
+    if _shared is None or (sig and sig != _last_config_sig):
         with _lock:
-            if _shared is None:
-                _shared = LLMClient()
+            new_sig = _config_signature()
+            if _shared is None or (new_sig and new_sig != _last_config_sig):
+                try:
+                    from src.core.dynamic_config import get_setting
+                    _shared = LLMClient(
+                        base_url=str(get_setting("llm_base_url", LLM_BASE_URL) or LLM_BASE_URL),
+                        api_key=str(get_setting("llm_api_key", LLM_API_KEY) or LLM_API_KEY),
+                        model=str(get_setting("llm_model", LLM_MODEL) or LLM_MODEL),
+                        fast_model=str(get_setting("llm_fast_model", LLM_FAST_MODEL) or LLM_FAST_MODEL),
+                        timeout=float(get_setting("llm_timeout_sec", LLM_TIMEOUT_SEC) or LLM_TIMEOUT_SEC),
+                        provider=str(get_setting("llm_provider", LLM_PROVIDER) or LLM_PROVIDER) or None,
+                    )
+                except Exception:
+                    if _shared is None:
+                        _shared = LLMClient()
+                _last_config_sig = new_sig
     return _shared
+
+
+def reset_llm_client() -> None:
+    """Force-rebuild the shared LLM client on the next call. Called after config change."""
+    global _shared, _last_config_sig
+    with _lock:
+        _shared = None
+        _last_config_sig = ""

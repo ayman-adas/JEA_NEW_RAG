@@ -264,11 +264,19 @@ class CoreCronScheduler:
         self._register_default_tasks()
 
     def _register_default_tasks(self) -> None:
+        def _ci(cfg_key: str, fallback: int) -> int:
+            """Read cron interval from dynamic config at registration time (startup)."""
+            try:
+                from src.core.dynamic_config import get_setting
+                return int(get_setting(cfg_key, fallback) or fallback)
+            except Exception:
+                return fallback
+
         self.register(
             CronTask(
                 name="sync_indexes",
                 func=sync_indexes_task,
-                interval_sec=CRON_INDEX_SYNC_INTERVAL_SEC,
+                interval_sec=_ci("cron_index_sync_interval_sec", CRON_INDEX_SYNC_INTERVAL_SEC),
                 description="Reconcile Chroma dense vector index with BM25 sparse index.",
             )
         )
@@ -276,7 +284,7 @@ class CoreCronScheduler:
             CronTask(
                 name="cleanup_cache",
                 func=cleanup_cache_task,
-                interval_sec=CRON_CACHE_CLEANUP_INTERVAL_SEC,
+                interval_sec=_ci("cron_cache_cleanup_interval_sec", CRON_CACHE_CLEANUP_INTERVAL_SEC),
                 description="Prune stale semantic cache entries and drop old KB versions.",
             )
         )
@@ -284,7 +292,7 @@ class CoreCronScheduler:
             CronTask(
                 name="check_health",
                 func=check_health_task,
-                interval_sec=CRON_HEALTH_CHECK_INTERVAL_SEC,
+                interval_sec=_ci("cron_health_check_interval_sec", CRON_HEALTH_CHECK_INTERVAL_SEC),
                 description="Periodic RAG retriever and document collection health heartbeat.",
             )
         )
@@ -292,7 +300,7 @@ class CoreCronScheduler:
             CronTask(
                 name="sync_tickets",
                 func=sync_tickets_task,
-                interval_sec=CRON_TICKET_SYNC_INTERVAL_SEC,
+                interval_sec=_ci("cron_ticket_sync_interval_sec", CRON_TICKET_SYNC_INTERVAL_SEC),
                 description="Audit and synchronize open support tickets.",
             )
         )
@@ -300,7 +308,7 @@ class CoreCronScheduler:
             CronTask(
                 name="cleanup_logs",
                 func=lambda: cleanup_old_logs_task(max_days=14),
-                interval_sec=86400,  # once per day
+                interval_sec=86400,  # once per day — not dynamically configurable
                 description="Rotate and clean temporary files and old logs.",
             )
         )
@@ -308,7 +316,7 @@ class CoreCronScheduler:
             CronTask(
                 name="sync_external_data",
                 func=sync_external_knowledge_task,
-                interval_sec=CRON_EXTERNAL_SYNC_INTERVAL_SEC,  # 86400s (24h)
+                interval_sec=_ci("cron_external_sync_interval_sec", CRON_EXTERNAL_SYNC_INTERVAL_SEC),
                 description="24-hour sync of certified engineering offices and medical directory from JEA APIs.",
             )
         )
