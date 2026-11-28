@@ -45,6 +45,7 @@ _RULES_START = "قواعد يلتزم بها المساعد"
 _TEMPLATE_START = "قالب التحويل إلى الموظف"
 _INDEX_START = "فهرس الأقسام"
 _APPENDIX_START = "ملاحظات على جودة المصادر"
+_STAFF_SUMMARY_START = "الملخص الذي يصل إلى الموظف"  # internal staff template, not part of dialogue
 
 
 @dataclass
@@ -161,6 +162,12 @@ def parse_flowbook(text: str, source_name: str = "") -> FlowBook:
             region = "appendix"
         if region == "appendix":
             continue
+        # Exit staff_summary block when a new scenario or section header is encountered.
+        if region == "staff_summary" and (_SECTION_RE.match(stripped) or _SCENARIO_RE.match(stripped)):
+            region = "section"
+            # fall through to normal section/scenario processing below
+        elif region == "staff_summary":
+            continue  # skip all staff-summary lines
         if label.startswith(_RULES_START):
             region = "rules"
             continue
@@ -205,6 +212,12 @@ def parse_flowbook(text: str, source_name: str = "") -> FlowBook:
                 section_notes.append(stripped)
             elif not stripped and section_notes and section_notes[-1] != "":
                 section_notes.append("")
+            continue
+
+        # Staff-only summary block (e.g. "الملخص الذي يصل إلى الموظف") — skip entirely;
+        # it is an internal handoff template, never part of the visible dialogue.
+        if stripped.startswith(_STAFF_SUMMARY_START):
+            region = "staff_summary"
             continue
 
         m = _TURN_RE.match(stripped)

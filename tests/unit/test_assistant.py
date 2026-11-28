@@ -722,3 +722,48 @@ class TestEngine:
             query="بدي أطلب صرفية مقيم، وكم آخر مبلغ انحوّل؟",
             user_context=None, history=None, lang="ar", intent="pension_statement"
         ) is None
+
+
+# ---------------------------------------------------------------------------
+# flows.py – staff summary table isolation
+# ---------------------------------------------------------------------------
+_FLOWBOOK_CMP = """\
+## 1. الشكاوى والمقترحات
+
+### CMP-01   شكوى طويلة   [تحويل لموظف]
+
+- **العضو:** لدي شكوى.
+- **المساعد الذكي:** سأسجل شكواك.
+- **العضو:** تعويض من التقاعد.
+- **المساعد الذكي:** سجلتها برقم CMP-2026-0001.
+⇢ التحويل إلى: صندوق التقاعد
+ما يُرسَل للموظف: شكوى CMP-2026-0001
+الملخص الذي يصل إلى الموظف (مثال):
+
+| الجهة المعنية | صندوق التقاعد |
+| :--- | :--- |
+| المشكلة في سطر | تأخر صرف تعويض |
+| الأولوية | عالية |
+
+### CMP-02   مقترح   [منشور على الموقع]
+
+- **العضو:** اقتراح لتحسين الخدمة.
+- **المساعد الذكي:** شكراً، سجلت اقتراحك.
+"""
+
+
+def test_parser_strips_staff_summary_tables():
+    """parse_flowbook must NOT include employee-only summary tables in dialogue turns."""
+    book = parse_flowbook(_FLOWBOOK_CMP)
+    cmp01 = next(f for f in book.flows if f.code == "CMP-01")
+    all_text = " ".join(t for _, t in cmp01.turns)
+    # Staff summary content must be absent
+    assert "الملخص الذي يصل إلى الموظف" not in all_text
+    assert "| :--- | :--- |" not in all_text
+    assert "الأولوية" not in all_text
+    # The actual dialogue turns must be present
+    assert len(cmp01.turns) == 4
+    assert cmp01.handoff_to == "صندوق التقاعد"
+    # CMP-02 must be parsed separately and not contaminated
+    cmp02 = next(f for f in book.flows if f.code == "CMP-02")
+    assert len(cmp02.turns) == 2
