@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-from src.config import HISTORY_PROMPT_CHARS, HISTORY_PROMPT_TURNS
+from src.config import HISTORY_PROMPT_CHARS, HISTORY_PROMPT_TURNS, PREPROCESS_MIN_CONFIDENCE
 
 logger = logging.getLogger("assistant.understanding")
 
@@ -97,6 +97,8 @@ class Understanding:
     case_summary: str = ""
     directory: Optional[Dict[str, str]] = None
     from_model: bool = True
+    confidence: float = 1.0
+    preprocess_ignored: bool = False
 
     @property
     def needs_search(self) -> bool:
@@ -117,6 +119,7 @@ class Understanding:
             "personal_data": self.personal_data, "department": self.department, "urgency": self.urgency,
             "wants_old_versions": self.wants_old_versions, "transfer_reply": self.transfer_reply,
             "case_summary": self.case_summary, "directory": self.directory, "from_model": self.from_model,
+            "confidence": self.confidence, "preprocess_ignored": self.preprocess_ignored,
         }
 
 
@@ -154,11 +157,75 @@ def detect_language(text: str, hint: Optional[str] = None) -> str:
     return "ar" if _ARABIC.search(text or "") else "en"
 
 
+def compute_preprocess_confidence(
+    u: Understanding,
+    message: str,
+    model_confidence: Optional[float] = None,
+) -> float:
+    """Compute a [0.0, 1.0] confidence score for the pre-process / understanding output."""
+    if not (message or "").strip():
+        return 0.0
+    if not u.from_model:
+        # Deterministic button/payload short-circuit has high confidence; fallback has low confidence
+        return 1.0 if u.intent == "transfer_reply" else 0.25
+
+    if model_confidence is not None:
+        try:
+            score = max(0.0, min(1.0, float(model_confidence)))
+        except (TypeError, ValueError):
+            score = 0.75
+    else:
+        score = 0.85
+
+    if u.intent == "unclear":
+        score = min(score, 0.35)
+    if not (u.standalone_question or "").strip():
+        score -= 0.25
+    if u.intent in ("question", "case") and not u.sub_questions:
+        score -= 0.15
+    if u.directory is not None and not any(
+        u.directory.get(f) for f in ("provider_type", "specialty", "classification", "area", "name")
+    ):
+        score -= 0.35
+    if u.intent == "personal_data" and not u.personal_data:
+        score -= 0.30
+    return round(max(0.0, min(1.0, score)), 3)
+
+
+def apply_preprocess_confidence_gate(
+    u: Understanding,
+    message: str,
+    min_confidence: Optional[float] = None,
+) -> Understanding:
+    """Ignore speculative pre-process routing/rewrites when confidence < threshold."""
+    threshold = PREPROCESS_MIN_CONFIDENCE if min_confidence is None else float(min_confidence)
+    if u.confidence >= threshold:
+        u.preprocess_ignored = False
+        return u
+
+    logger.info(
+        "Pre-process confidence %.3f < %.3f; ignoring pre-process routing and falling back to raw query",
+        u.confidence, threshold,
+    )
+    u.preprocess_ignored = True
+    u.directory = None
+    u.personal_data = ""
+    u.department = ""
+    u.transfer_reply = "none"
+    if u.intent != "smalltalk":
+        u.intent = "question"
+    u.standalone_question = message
+    u.sub_questions = [SubQuestion(message, [message])] if (message or "").strip() else []
+    return u
+
+
 def _fallback(message: str, lang: str) -> Understanding:
-    return Understanding(
+    u = Understanding(
         message=message, language=lang, intent="question", standalone_question=message,
         sub_questions=[SubQuestion(message, [message])], from_model=False,
+        confidence=0.25, preprocess_ignored=True,
     )
+    return u
 
 
 def understand(
@@ -275,4 +342,5 @@ def understand(
         u.intent = "question"
     if u.intent == "personal_data" and not u.personal_data:
         u.intent = "case"
-    return u
+    u.confidence = compute_preprocess_confidence(u, message, model_confidence=data.get("confidence"))
+    return apply_preprocess_confidence_gate(u, message)

@@ -92,3 +92,44 @@ def format_assistant_reply(text: str, lang: str = "ar") -> str:
     # 10. Strip trailing spaces per line and overall
     lines = [line.rstrip() for line in formatted.splitlines()]
     return "\n".join(lines).strip()
+
+
+def split_whatsapp_message(text: str, max_chars: int = 4096) -> list[str]:
+    """Split a long reply into WhatsApp-safe chunks without cutting mid-word.
+
+    Prefers splitting on paragraph boundaries (\\n\\n), then line boundaries (\\n),
+    then whitespace, and only hard-slices if a single unbroken token exceeds max_chars.
+    """
+    cleaned = (text or "").strip()
+    if not cleaned:
+        return []
+    if max_chars <= 0 or len(cleaned) <= max_chars:
+        return [cleaned]
+
+    chunks: list[str] = []
+    remaining = cleaned
+    while len(remaining) > max_chars:
+        window = remaining[:max_chars]
+        split_at = -1
+        for sep in ("\n\n", "\n", " "):
+            idx = window.rfind(sep)
+            if idx > max_chars // 3:
+                split_at = idx
+                break
+        if split_at <= 0:
+            # Fallback to any whitespace in the window before hard-slicing
+            for sep in ("\n\n", "\n", " "):
+                idx = window.rfind(sep)
+                if idx > 0:
+                    split_at = idx
+                    break
+        if split_at <= 0:
+            split_at = max_chars
+        part = remaining[:split_at].strip()
+        if part:
+            chunks.append(part)
+        remaining = remaining[split_at:].strip()
+
+    if remaining:
+        chunks.append(remaining)
+    return chunks

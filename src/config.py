@@ -118,6 +118,11 @@ LLM_FAST_MODEL = os.getenv("LLM_FAST_MODEL") or LLM_MODEL
 VISION_MODEL = os.getenv("VISION_MODEL") or LLM_MODEL
 LLM_TIMEOUT_SEC = float(os.getenv("LLM_TIMEOUT_SEC", "360"))
 LLM_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "4000"))
+LLM_FALLBACK_PROVIDER = os.getenv("LLM_FALLBACK_PROVIDER", "").strip().lower()
+LLM_FALLBACK_BASE_URL = os.getenv("LLM_FALLBACK_BASE_URL", "").strip().rstrip("/")
+LLM_FALLBACK_API_KEY = os.getenv("LLM_FALLBACK_API_KEY", "").strip()
+LLM_FALLBACK_MODEL = os.getenv("LLM_FALLBACK_MODEL", "").strip()
+PREPROCESS_MIN_CONFIDENCE = float(os.getenv("PREPROCESS_MIN_CONFIDENCE", "0.45"))
 ENABLE_ANSWER_REVIEW = _flag("ENABLE_ANSWER_REVIEW", "false")
 
 # ─── Embeddings & cross-encoder ───
@@ -142,6 +147,8 @@ BGE_RERANKER_MODEL_NAME = _resolve_model_path("BGE_RERANKER_MODEL_NAME", "bge-re
 USE_FP16 = _flag("USE_FP16", "true")
 # "auto" = GPU when available, otherwise CPU.
 RERANKER_DEVICE = os.getenv("RERANKER_DEVICE", "auto")
+RERANK_CPU_MAX_CANDIDATES = int(os.getenv("RERANK_CPU_MAX_CANDIDATES", "30"))
+RERANK_CPU_MAX_LENGTH = int(os.getenv("RERANK_CPU_MAX_LENGTH", "512"))
 EMBEDDER_DEVICE = os.getenv("EMBEDDER_DEVICE", "auto")
 
 # ─── Retrieval ───

@@ -140,6 +140,7 @@ class RAGChatbot:
                 "understanding": res.get("understanding"),
                 "verification": res.get("verification"),
                 "timings": res.get("timings"),
+                "trace": res.get("trace"),
                 "transfer": res.get("transfer"),
             },
         }

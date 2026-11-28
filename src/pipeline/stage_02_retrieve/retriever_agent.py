@@ -44,10 +44,14 @@ class RetrieverAgent:
 
         self.client = chromadb.PersistentClient(path=str(CHROMA_PERSIST_DIR),
                                                 settings=ChromaSettings(anonymized_telemetry=False))
-        self.collection = self.client.get_or_create_collection(
-            name=CHROMA_COLLECTION_NAME,
-            metadata={"hnsw:space": "cosine", "description": "Guild Knowledge Base BGE-M3 Embeddings"},
-        )
+        try:
+            self.collection = self.client.get_or_create_collection(
+                name=CHROMA_COLLECTION_NAME,
+                metadata={"hnsw:space": "cosine", "description": "Guild Knowledge Base BGE-M3 Embeddings"},
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Chroma collection unavailable (%s); continuing with BM25 sparse search only.", exc)
+            self.collection = None
         self.embedder = BGEM3Embedder()
         self.bm25 = BM25Indexer()
         self.catalog = get_catalog()
@@ -62,6 +66,8 @@ class RetrieverAgent:
         return dense if dense and len(dense) == len(texts) else [None] * len(texts)
 
     def _dense_search(self, query: str, top_k: int, query_vec: Optional[List[float]]) -> List[Dict[str, Any]]:
+        if self.collection is None:
+            return []
         try:
             qv = query_vec if query_vec is not None and len(query_vec) else self.embed([query])[0]
             if qv is None:

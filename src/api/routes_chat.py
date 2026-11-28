@@ -1,5 +1,8 @@
 import json
+import logging
 from typing import Any, Dict, List, Optional
+
+logger = logging.getLogger("api.routes_chat")
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict

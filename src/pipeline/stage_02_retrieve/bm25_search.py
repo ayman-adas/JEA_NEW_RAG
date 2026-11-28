@@ -183,11 +183,14 @@ class BM25Indexer:
             self.idf[term] = max(0.1, idf_val)
 
     def search(self, query: str, top_k: int = 15) -> List[Tuple[Dict[str, Any], float]]:
-        # Auto-reload if disk index has changed or if in-memory corpus is empty
+        if top_k <= 0:
+            return []
+        # Auto-reload if disk index has changed on disk and is newer than our in-memory state
         try:
             if self.index_path.exists():
                 mtime = self.index_path.stat().st_mtime
-                if getattr(self, "_last_mtime", 0) != mtime or not self.corpus:
+                last_mtime = getattr(self, "_last_mtime", None)
+                if not self.corpus or (last_mtime is not None and mtime > last_mtime):
                     self.load()
                     self._last_mtime = mtime
         except Exception:

@@ -1,0 +1,1134 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>حاسبة مواصفات تشغيل LLMs محلياً — JEA_NEW_RAG</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --primary: #0f3d66;
+      --accent: #0284c7;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #cbd5e1;
+      --warn-bg: #fffbeb;
+      --warn-border: #d97706;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 20px;
+      line-height: 1.6;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, #0f172a, #1e3a5f);
+      color: #fff;
+      padding: 24px 28px;
+      border-radius: 12px;
+      margin-bottom: 20px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.15);
+    }
+
+    .hero h1 {
+      margin: 0 0 6px 0;
+      font-size: 22px;
+    }
+
+    .hero p {
+      margin: 0;
+      color: #cbd5e1;
+      font-size: 14px;
+    }
+
+    .panel {
+      background: var(--card);
+      border-radius: 12px;
+      padding: 20px 24px;
+      margin-bottom: 20px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+      border: 1px solid #e2e8f0;
+    }
+
+    .panel h2 {
+      margin: 0 0 14px 0;
+      font-size: 17px;
+      color: var(--primary);
+      border-bottom: 2px solid #e2e8f0;
+      padding-bottom: 6px;
+    }
+
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .preset-btn {
+      background: #e2e8f0;
+      color: #0f172a;
+      border: 1px solid transparent;
+      padding: 7px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13px;
+      transition: all 0.15s;
+    }
+
+    .preset-btn:hover {
+      background: #cbd5e1;
+    }
+
+    .preset-btn.active {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      align-items: end;
+    }
+
+    .field label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 6px;
+      color: #334155;
+    }
+
+    .field input[type="number"],
+    .field select {
+      width: 100%;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 14px;
+      font-family: inherit;
+      background: #fff;
+    }
+
+    .field input[type="range"] {
+      width: 100%;
+      margin-top: 6px;
+      accent-color: var(--accent);
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 0;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .checkbox-row input {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--accent);
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    .kpi {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-right: 4px solid var(--accent);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+
+    .kpi .label {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .kpi .val {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--primary);
+      margin-top: 4px;
+      direction: ltr;
+      text-align: right;
+    }
+
+    .kpi .sub {
+      font-size: 12px;
+      color: #475569;
+      margin-top: 2px;
+    }
+
+    .specs-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+
+    .spec-box {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+
+    .spec-box h3 {
+      margin: 0 0 8px 0;
+      font-size: 14px;
+      color: var(--primary);
+    }
+
+    .spec-box p {
+      margin: 4px 0;
+      font-size: 13.5px;
+    }
+
+    .warn-box {
+      background: var(--warn-bg);
+      border-right: 4px solid var(--warn-border);
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin-top: 16px;
+      font-size: 13.5px;
+    }
+
+    .warn-box ul {
+      margin: 6px 0 0 0;
+      padding-right: 18px;
+    }
+
+    .cmd-wrap {
+      position: relative;
+      margin-top: 12px;
+    }
+
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px 16px;
+      border-radius: 8px;
+      direction: ltr;
+      text-align: left;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 13px;
+      overflow-x: auto;
+      margin: 0;
+    }
+
+    .copy-btn {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background: #0284c7;
+      color: #fff;
+      border: none;
+      padding: 6px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .copy-btn:hover {
+      background: #0369a1;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      margin-top: 8px;
+    }
+
+    th {
+      background: var(--primary);
+      color: #fff;
+      padding: 9px 8px;
+      text-align: right;
+      border: 1px solid var(--primary);
+    }
+
+    td {
+      padding: 8px;
+      border: 1px solid #cbd5e1;
+    }
+
+    tr:nth-child(even) td {
+      background: #f8fafc;
+    }
+
+    tr.highlight-row td {
+      background: #e0f2fe !important;
+      font-weight: 600;
+    }
+
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+
+    .ltr {
+      direction: ltr;
+      display: inline-block;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+
+    <div class="hero">
+      <h1>حاسبة مواصفات تشغيل <span id="heroModelName">Qwen2.5-7B-Instruct</span> محلياً — JEA_NEW_RAG</h1>
+      <p>اختر عدد المستخدمين أو أدخل أي رقم مخصص لحساب VRAM وKV Cache وكروت الشاشة والرام والمعالج وأمر vLLM الإنتاجي
+        فوراً</p>
+    </div>
+
+    <div class="panel">
+      <h2>1. مدخلات الحمل والإعدادات</h2>
+      <div class="presets" id="presets">
+        <button class="preset-btn" data-n="1">1 مستخدم</button>
+        <button class="preset-btn" data-n="10">10 متزامن</button>
+        <button class="preset-btn active" data-n="50">50 متزامن</button>
+        <button class="preset-btn" data-n="100">100 متزامن</button>
+        <button class="preset-btn" data-n="250">250 متزامن</button>
+        <button class="preset-btn" data-n="500">500 متزامن</button>
+        <button class="preset-btn" data-n="750">750 متزامن</button>
+        <button class="preset-btn" data-n="1000">1000 متزامن</button>
+      </div>
+
+      <div class="controls-grid">
+        <div class="field">
+          <label for="modelSelect">الموديل (LLM Model):</label>
+          <select id="modelSelect">
+            <optgroup label="عائلة Qwen 3 (الأحدث)">
+              <option value="qwen3_1_7b">Qwen3-1.7B (1.7B — 112 KB/tok)</option>
+              <option value="qwen3_4b">Qwen3-4B (4.0B — 144 KB/tok)</option>
+              <option value="qwen3_8b">Qwen3-8B (8.2B — 144 KB/tok)</option>
+              <option value="qwen3_14b">Qwen3-14B (14.8B — 160 KB/tok)</option>
+              <option value="qwen3_30b_a3b">Qwen3-30B-A3B MoE (30B / 3.3B نشط — 96 KB/tok)</option>
+              <option value="qwen3_32b">Qwen3-32B (32.8B — 256 KB/tok)</option>
+              <option value="qwen3_235b_a22b">Qwen3-235B-A22B MoE (235B / 22B نشط — 188 KB/tok)</option>
+            </optgroup>
+            <optgroup label="عائلة Gemma 3 (Google)">
+              <option value="gemma3_4b">Gemma-3-4B-IT (4.3B — 136 KB/tok)</option>
+              <option value="gemma3_12b">Gemma-3-12B-IT (12.2B — 192 KB/tok)</option>
+              <option value="gemma3_27b">Gemma-3-27B-IT (27.4B — 512 KB/tok)</option>
+            </optgroup>
+            <optgroup label="عائلة Qwen 2.5">
+              <option value="qwen25_7b" selected>Qwen2.5-7B-Instruct (7.6B — 56 KB/tok)</option>
+              <option value="qwen25_14b">Qwen2.5-14B-Instruct (14.8B — 192 KB/tok)</option>
+              <option value="qwen25_32b">Qwen2.5-32B-Instruct (32.5B — 256 KB/tok)</option>
+              <option value="qwen25_72b">Qwen2.5-72B-Instruct (72.7B — 320 KB/tok)</option>
+            </optgroup>
+            <optgroup label="موديلات أخرى">
+              <option value="llama31_8b">Llama-3.1-8B-Instruct (8.0B — 128 KB/tok)</option>
+            </optgroup>
+          </select>
+        </div>
+        <div class="field">
+          <label for="usersInput">عدد الطلبات المتزامنة (أدخل أي رقم):</label>
+          <input type="number" id="usersInput" min="1" max="5000" value="50">
+          <input type="range" id="usersSlider" min="1" max="1000" value="50">
+        </div>
+        <div class="field">
+          <label for="dtypeSelect">دقة النموذج (Precision):</label>
+          <select id="dtypeSelect">
+            <option value="bf16" id="optBf16" selected>BF16 / FP16 (~15.2 GB) — أعلى جودة</option>
+            <option value="int8" id="optInt8">INT8 W8A8 (~9.0 GB) — متوازن</option>
+            <option value="awq" id="optAwq">INT4 / AWQ (~5.3 GB) — اقتصادي</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="ctxSelect">طول السياق (--max-model-len):</label>
+          <select id="ctxSelect">
+            <option value="16384" selected>16,384 توكن (إعداد JEA_NEW_RAG الكامل)</option>
+            <option value="8192">8,192 توكن (مع MAX_CONTEXT_CHARS=10000)</option>
+            <option value="4096">4,096 توكن (نصوص قصيرة فقط)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="gpuSelect">نوع كرت الشاشة المستهدف:</label>
+          <select id="gpuSelect">
+            <option value="auto" selected>توصية تلقائية حسب الحمل</option>
+            <option value="rtx3090">RTX 3090 (24 GB)</option>
+            <option value="rtx4090">RTX 4090 (24 GB)</option>
+            <option value="l4">NVIDIA L4 / A10G (24 GB)</option>
+            <option value="rtx5090">RTX 5090 (32 GB)</option>
+            <option value="a100_40">NVIDIA A100 (40 GB)</option>
+            <option value="l40s">NVIDIA L40S / RTX 6000 Ada (48 GB)</option>
+            <option value="a100">NVIDIA A100 (80 GB)</option>
+            <option value="h100">NVIDIA H100 (80 GB)</option>
+            <option value="h200">NVIDIA H200 (141 GB HBM3e)</option>
+            <option value="b200">NVIDIA B200 (192 GB HBM3e)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="gpuCountInput">عدد الكروت (تلقائي أو تحديد يدوي):</label>
+          <select id="gpuCountInput">
+            <option value="auto" selected>تلقائي (متوازن للذاكرة والسرعة &le; 5s)</option>
+            <option value="1">1× كرت</option>
+            <option value="2">2× كروت</option>
+            <option value="3">3× كروت</option>
+            <option value="4">4× كروت</option>
+            <option value="6">6× كروت</option>
+            <option value="8">8× كروت</option>
+            <option value="12">12× كرت</option>
+            <option value="16">16× كرت</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="controls-grid" style="margin-top: 12px;">
+        <div class="field">
+          <label for="ctxCharsSelect">طول السياق النصي (MAX_CONTEXT_CHARS):</label>
+          <select id="ctxCharsSelect">
+            <option value="16000">16,000 حرف (كثيف — ~9,000 توكن)</option>
+            <option value="10000" selected>10,000 حرف (موصى به — يوفّر ~40% KV)</option>
+            <option value="8000">8,000 حرف (سريع — يوفّر ~50% KV)</option>
+            <option value="6000">6,000 حرف (خفيف جداً)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="rerankSelect">وضع الـ Reranker والـ Embedder:</label>
+          <select id="rerankSelect">
+            <option value="dedicated" selected>كرت مستقل (L4 / RTX 3060) — ~45ms + vLLM 0.95</option>
+            <option value="gpu">مشترك على نفس الـ GPU (CUDA) — ~45ms (util 0.90)</option>
+            <option value="cpu">ONNX CPU (INFERENCE_LOCK) — ~450ms متسلسل</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="maxOutSelect">طول الإجابة (max_tokens):</label>
+          <select id="maxOutSelect">
+            <option value="300">300 توكن (مكالمات صوتية / ردود قصيرة جداً)</option>
+            <option value="620" selected>620 توكن (متوسط واتساب الواقعي — موصى به)</option>
+            <option value="950">950 توكن (إجابة مطوّلة مع جداول)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="cacheHitSelect">نسبة تكرار الأسئلة (Semantic Cache Hit):</label>
+          <select id="cacheHitSelect">
+            <option value="0">0% (كل الطلبات جديدة)</option>
+            <option value="0.25" selected>25% (واقعي لواتساب النقابة)</option>
+            <option value="0.45">45% (أسئلة شائعة متكررة)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="reviewSelect">مراجعة الإجابة (ENABLE_ANSWER_REVIEW):</label>
+          <select id="reviewSelect">
+            <option value="false" selected>معطّل (موصى به — استدعاءان فقط)</option>
+            <option value="true">مفعّل (3 استدعاءات LLM — أبطأ ~35%)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="checkbox-row" style="gap: 20px; flex-wrap: wrap;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <input type="checkbox" id="prefixCache" checked>
+          <label for="prefixCache">تفعيل Prefix Caching (<code>--enable-prefix-caching</code>)</label>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <input type="checkbox" id="chunkedPrefill" checked>
+          <label for="chunkedPrefill">تفعيل Chunked Prefill (<code>--enable-chunked-prefill</code>) لمنع تجمد البث عند 150+ طلب</label>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>2. النتائج المحسوبة لـ <span id="titleUsers">50</span> طلب متزامن <span id="healthBadge"
+          style="font-size:12px;padding:3px 10px;border-radius:999px;margin-right:8px;"></span></h2>
+
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="label">مستخدمو واتساب النشطون المكافئون</div>
+          <div class="val" id="kpiActive">~500</div>
+          <div class="sub">بافتراض رسالة كل ~15–25 ثانية</div>
+        </div>
+        <div class="kpi">
+          <div class="label">زمن الاستجابة المتوقع (End-to-End)</div>
+          <div class="val" id="kpiLatency">2.8 s</div>
+          <div class="sub" id="kpiLatencySub">TTFT ~0.35s | RAG ~0.05s</div>
+        </div>
+        <div class="kpi">
+          <div class="label">الإنتاجية القصوى (Throughput)</div>
+          <div class="val" id="kpiThroughput">18 req/s</div>
+          <div class="sub" id="kpiMaxCap">أقصى سعة للإعداد: ~55 متزامن</div>
+        </div>
+        <div class="kpi">
+          <div class="label">KV Cache المطلوب</div>
+          <div class="val" id="kpiKv">22.0 GB</div>
+          <div class="sub" id="kpiKvSub">56 KB/token</div>
+        </div>
+        <div class="kpi">
+          <div class="label">إجمالي VRAM (المطلوب / المتاح)</div>
+          <div class="val" id="kpiVram">42.8 GB</div>
+          <div class="sub" id="kpiWeightsSub">أوزان النموذج: 15.2 GB</div>
+        </div>
+        <div class="kpi">
+          <div class="label">التكوين المستخدم للـ GPU</div>
+          <div class="val" id="kpiGpu">1× L40S (48GB)</div>
+          <div class="sub" id="kpiTopo">نسخة vLLM واحدة</div>
+        </div>
+      </div>
+
+      <div class="spec-box" style="margin-bottom:14px; border-right:4px solid #16a34a; background:#f0fdf4;">
+        <h3 style="color:#166534;">محاكي التوفير: «لو خفّفت الإعدادات، قدّيش بيزيد الأداء والسعة؟» (مقارنة بالوضع
+          الثقيل)</h3>
+        <div id="savingsSummary" style="font-size:13.5px;"></div>
+      </div>
+
+      <div class="specs-grid">
+        <div class="spec-box">
+          <h3>المعالج والذاكرة العشوائية (CPU & RAM)</h3>
+          <p><strong>المعالج:</strong> <span id="specCpu"></span></p>
+          <p><strong>الرام (System RAM):</strong> <span id="specRam"></span></p>
+          <p><small>تشمل <code>bge-m3-int8</code> (~1 GB) و<code>bge-reranker-v2-m3</code> (~2.2 GB) وFastAPI
+              workers.</small></p>
+        </div>
+        <div class="spec-box">
+          <h3>التخزين والشبكة والمعمارية</h3>
+          <p><strong>التخزين:</strong> <span id="specDisk"></span></p>
+          <p><strong>الشبكة:</strong> <span id="specNet"></span></p>
+          <p><strong>التوزيع:</strong> <span id="specArch"></span></p>
+        </div>
+      </div>
+
+      <div class="spec-box" style="margin-bottom:14px; border-right:4px solid #7c3aed; background:#f5f3ff;">
+        <h3 style="color:#5b21b6;">السعة العكسية: «قدّيش يتحمل <span id="invGpuLabel">1× H200</span>؟» (1 كرت مقابل
+          <span id="invCountLabel">3</span> كروت)</h3>
+        <div id="inverseCapSummary" style="font-size:13.5px;"></div>
+      </div>
+
+      <div class="spec-box" style="margin-bottom:14px; border-right:4px solid #0284c7; background:#f0f9ff;">
+        <h3 style="color:#0369a1;">منحنى الأداء والزمن للتكوين المختار (<span id="loadCurveTitle">1× L40S</span>) — كم ثانية لكل عدد مستخدمين؟</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>الطلبات المتزامنة</th>
+              <th>مستخدمو واتساب</th>
+              <th>زمن الاستجابة المتوقع</th>
+              <th>الإنتاجية (Throughput)</th>
+              <th>حالة الأداء</th>
+            </tr>
+          </thead>
+          <tbody id="loadCurveBody"></tbody>
+        </table>
+      </div>
+
+      <div class="warn-box" id="warningsBox"></div>
+
+      <h3 style="margin: 16px 0 6px 0; font-size: 14.5px; color: var(--primary);">مقارنة جميع خيارات كروت الشاشة لـ
+        <span id="gpuTableUsers">50</span> طلب متزامن (بهدف استجابة &le; 5 ثوانٍ):</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>نوع كرت الشاشة (GPU)</th>
+            <th>الذاكرة للكرت</th>
+            <th>العدد المطلوب</th>
+            <th>الزمن المتوقع</th>
+            <th>إجمالي VRAM المتاح</th>
+            <th>طريقة التوزيع</th>
+          </tr>
+        </thead>
+        <tbody id="allGpusBody"></tbody>
+      </table>
+
+      <h3 style="margin: 16px 0 6px 0; font-size: 14.5px; color: var(--primary);">أمر تشغيل vLLM المقترح لكل نسخة GPU:
+      </h3>
+      <div class="cmd-wrap">
+        <button class="copy-btn" onclick="copyPre('vllmCmd', this)">نسخ الأمر</button>
+        <pre id="vllmCmd"></pre>
+      </div>
+
+      <h3 style="margin: 16px 0 6px 0; font-size: 14.5px; color: var(--primary);">إعدادات <code>.env</code> الموصى بها
+        لـ JEA_NEW_RAG لهذا الحمل:</h3>
+      <div class="cmd-wrap">
+        <button class="copy-btn" onclick="copyPre('envCmd', this)">نسخ .env</button>
+        <pre id="envCmd"></pre>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>3. جدول المقارنة المرجعي (<span id="refModelTitle">Qwen2.5-7B-Instruct</span> — BF16 / 16K)</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>التزامن</th>
+            <th>مستخدمو واتساب</th>
+            <th>الوقت المتوقع</th>
+            <th>KV Cache</th>
+            <th>إجمالي VRAM</th>
+            <th>GPU الموصى به</th>
+            <th>CPU / RAM</th>
+            <th>التخزين</th>
+          </tr>
+        </thead>
+        <tbody id="refTableBody"></tbody>
+      </table>
+    </div>
+
+    <div class="panel">
+      <h2>4. سعة التوسع لكل كرت: 1× مقابل 2× مقابل 3× مقابل 4× (<span id="scaleModelTitle">Qwen2.5-7B-Instruct</span>)
+      </h2>
+      <table>
+        <thead>
+          <tr>
+            <th>نوع الكرت</th>
+            <th>1× كرت (متزامن / واتساب)</th>
+            <th>2× كروت (متزامن / واتساب)</th>
+            <th>3× كروت (متزامن / واتساب)</th>
+            <th>4× كروت (متزامن / واتساب)</th>
+          </tr>
+        </thead>
+        <tbody id="gpuScalingBody"></tbody>
+      </table>
+    </div>
+
+    <div class="panel">
+      <h2>5. مقارنة الموديلات (Qwen 3 و Gemma 3 و Qwen 2.5) لـ <span id="cmpModelsUsers">50</span> طلب متزامن</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>الموديل</th>
+            <th>أوزان (<span id="cmpModelsDtype">BF16</span>)</th>
+            <th>KV / Token</th>
+            <th>إجمالي VRAM</th>
+            <th>الوقت المتوقع</th>
+            <th>GPU الموصى به</th>
+          </tr>
+        </thead>
+        <tbody id="modelCompareBody"></tbody>
+      </table>
+    </div>
+
+  </div>
+
+  <script>
+    const GPU_DB = {
+      rtx3090: { name: "RTX 3090 (24GB)", vram: 24, tps: 85, tier: "اقتصادي / تطوير" },
+      rtx4090: { name: "RTX 4090 (24GB)", vram: 24, tps: 115, tier: "أداء عالٍ للمكاتب" },
+      l4: { name: "NVIDIA L4 / A10G (24GB)", vram: 24, tps: 65, tier: "سيرفرات اقتصادية" },
+      rtx5090: { name: "RTX 5090 (32GB)", vram: 32, tps: 155, tier: "جيل جديد 32GB" },
+      a100_40: { name: "NVIDIA A100 (40GB)", vram: 40, tps: 130, tier: "مركز بيانات" },
+      l40s: { name: "NVIDIA L40S / RTX 6000 Ada (48GB)", vram: 48, tps: 120, tier: "إنتاج متوسط" },
+      a100: { name: "NVIDIA A100 (80GB)", vram: 80, tps: 145, tier: "إنتاج عالٍ" },
+      h100: { name: "NVIDIA H100 (80GB)", vram: 80, tps: 210, tier: "أداء فائق" },
+      h200: { name: "NVIDIA H200 (141GB)", vram: 141, tps: 245, tier: "ذاكرة ضخمة HBM3e" },
+      b200: { name: "NVIDIA B200 (192GB)", vram: 192, tps: 310, tier: "أحدث جيل Blackwell" },
+    };
+
+    const MODEL_DB = {
+      qwen3_1_7b:     { id: "Qwen/Qwen3-1.7B",                  label: "Qwen3-1.7B",             bf16: 3.6,   kvKB: 112, speedMult: 2.20 },
+      qwen3_4b:       { id: "Qwen/Qwen3-4B",                    label: "Qwen3-4B",               bf16: 8.0,   kvKB: 144, speedMult: 1.55 },
+      qwen3_8b:       { id: "Qwen/Qwen3-8B",                    label: "Qwen3-8B",               bf16: 16.4,  kvKB: 144, speedMult: 0.90 },
+      qwen3_14b:      { id: "Qwen/Qwen3-14B",                   label: "Qwen3-14B",              bf16: 29.6,  kvKB: 160, speedMult: 0.55 },
+      qwen3_30b_a3b:  { id: "Qwen/Qwen3-30B-A3B",               label: "Qwen3-30B-A3B (MoE)",    bf16: 61.0,  kvKB: 96,  speedMult: 1.35 },
+      qwen3_32b:      { id: "Qwen/Qwen3-32B",                   label: "Qwen3-32B",              bf16: 65.0,  kvKB: 256, speedMult: 0.28 },
+      qwen3_235b_a22b:{ id: "Qwen/Qwen3-235B-A22B",             label: "Qwen3-235B-A22B (MoE)",  bf16: 470.0, kvKB: 188, speedMult: 0.35 },
+      gemma3_4b:      { id: "google/gemma-3-4b-it",             label: "Gemma-3-4B-IT",          bf16: 8.6,   kvKB: 136, speedMult: 1.45 },
+      gemma3_12b:     { id: "google/gemma-3-12b-it",            label: "Gemma-3-12B-IT",         bf16: 24.4,  kvKB: 192, speedMult: 0.65 },
+      gemma3_27b:     { id: "google/gemma-3-27b-it",            label: "Gemma-3-27B-IT",         bf16: 54.8,  kvKB: 512, speedMult: 0.32 },
+      qwen25_7b:      { id: "Qwen/Qwen2.5-7B-Instruct",         label: "Qwen2.5-7B-Instruct",    bf16: 15.2,  kvKB: 56,  speedMult: 1.00 },
+      qwen25_14b:     { id: "Qwen/Qwen2.5-14B-Instruct",        label: "Qwen2.5-14B-Instruct",   bf16: 29.6,  kvKB: 192, speedMult: 0.55 },
+      qwen25_32b:     { id: "Qwen/Qwen2.5-32B-Instruct",        label: "Qwen2.5-32B-Instruct",   bf16: 65.0,  kvKB: 256, speedMult: 0.28 },
+      qwen25_72b:     { id: "Qwen/Qwen2.5-72B-Instruct",        label: "Qwen2.5-72B-Instruct",   bf16: 145.0, kvKB: 320, speedMult: 0.14 },
+      llama31_8b:     { id: "meta-llama/Llama-3.1-8B-Instruct", label: "Llama-3.1-8B-Instruct",  bf16: 16.0,  kvKB: 128, speedMult: 0.95 },
+    };
+
+    const DTYPE_WEIGHT_RATIO = { bf16: 1.0, int8: 0.59, awq: 0.35 };
+    const DTYPE_FLAG = { bf16: "bfloat16", int8: "auto", awq: "half" };
+
+    function getGpuMemUtil(gpuVram, rerankSharedGpu) {
+      if (!rerankSharedGpu) return 0.95;
+      return gpuVram <= 24 ? 0.85 : 0.90;
+    }
+
+    function pickAutoGpu(totalVramNeeded, users, weightsGB) {
+      if (weightsGB <= 16 && users <= 12 && totalVramNeeded <= 20) return GPU_DB.rtx4090;
+      if (weightsGB <= 38 && users <= 55 && totalVramNeeded <= 43) return GPU_DB.l40s;
+      if (weightsGB <= 68 && users <= 150) return GPU_DB.h100;
+      if (weightsGB > 140) return GPU_DB.b200;
+      return GPU_DB.h200;
+    }
+
+    function estimatePerformance(params) {
+      const {
+        gpuObj, modelObj, dtype, numGpus, isDataParallel, isTensorParallel,
+        effectiveConcurrent, maxCapacity, estComposeTokens, prefix, rerankMode, reviewOn, cacheHit, maxOutTokens
+      } = params;
+
+      if (maxCapacity <= 0) {
+        return { avgLatencySec: Infinity, ttftSec: Infinity, ragSec: 0, throughputReqSec: 0, isQueued: false, isOom: true };
+      }
+
+      const activeConcurrent = Math.min(effectiveConcurrent, maxCapacity);
+      const perInstN = isDataParallel ? Math.max(1, activeConcurrent / numGpus) : activeConcurrent;
+
+      const ragSec = (rerankMode === "gpu" || rerankMode === "dedicated") ? 0.05 : (0.45 * Math.min(perInstN, 12) * 0.65);
+      const baseOut = maxOutTokens || 300;
+      const outTokens = reviewOn ? Math.round(baseOut * 1.45) : baseOut;
+      const ttftSec = ((prefix ? 0.22 : 0.55) / modelObj.speedMult) * (estComposeTokens / 8500) * (1 + perInstN * 0.025);
+      const batchSlowdown = 1 + Math.max(0, perInstN - 1) * 0.035;
+      const dtypeBoost = dtype === "int8" ? 1.25 : (dtype === "awq" ? 1.15 : 1.0);
+      const tpBoost = isTensorParallel ? (1 + (numGpus - 1) * 0.35) : 1.0;
+
+      const effectiveTps = (gpuObj.tps * modelObj.speedMult * dtypeBoost * tpBoost) / batchSlowdown;
+      const batchLlmSec = ttftSec + (outTokens / effectiveTps);
+      const singleBatchTime = ragSec + batchLlmSec;
+
+      const isQueued = effectiveConcurrent > maxCapacity;
+      const queueMult = isQueued ? (effectiveConcurrent / maxCapacity) : 1.0;
+      const totalReqTime = singleBatchTime * queueMult;
+
+      const avgLatencySec = (1 - cacheHit) * totalReqTime + cacheHit * 0.02;
+      const throughputReqSec = activeConcurrent / Math.max(0.2, singleBatchTime);
+
+      return { avgLatencySec, ttftSec, ragSec, throughputReqSec, isQueued, isOom: false };
+    }
+
+    function evaluateSetup(gpuObj, count, weightsGB, kvPerReqGB, rerankOnGpu) {
+      const util = getGpuMemUtil(gpuObj.vram, rerankOnGpu);
+      const usablePerGpu = (gpuObj.vram * util) - weightsGB - 1.5;
+
+      if (usablePerGpu > 1.0) {
+        const totalUsableKvGB = usablePerGpu * count;
+        const maxCapacity = Math.floor(totalUsableKvGB / (kvPerReqGB * 1.15));
+        return { count, isDataParallel: count > 1, isTensorParallel: false, usablePerGpu, totalUsableKvGB, maxCapacity, util };
+      } else {
+        const netPerGpu = (gpuObj.vram * util) - 1.5;
+        const totalUsableKvGB = (netPerGpu * count) - weightsGB;
+        const maxCapacity = totalUsableKvGB > 0.5 ? Math.floor(totalUsableKvGB / (kvPerReqGB * 1.15)) : 0;
+        return { count, isDataParallel: false, isTensorParallel: count > 1, usablePerGpu, totalUsableKvGB, maxCapacity, util };
+      }
+    }
+
+    function calcAutoGpuSetup(gpuObj, modelObj, dtype, weightsGB, kvPerReqGB, effectiveConcurrent, estComposeTokens, prefix, rerankMode, reviewOn, cacheHit, maxOutTokens) {
+      const rerankSharedGpu = rerankMode === "gpu";
+      const util = getGpuMemUtil(gpuObj.vram, rerankSharedGpu);
+      const usablePerGpu = (gpuObj.vram * util) - weightsGB - 1.5;
+      const totalKvGB = effectiveConcurrent * kvPerReqGB;
+
+      let minCount = 1;
+      if (usablePerGpu > 1.0) {
+        minCount = Math.max(1, Math.ceil((totalKvGB * 1.15) / usablePerGpu));
+      } else {
+        const netPerGpu = Math.max(1, (gpuObj.vram * util) - 1.5);
+        minCount = Math.max(2, Math.ceil((weightsGB + (totalKvGB * 1.15)) / netPerGpu));
+      }
+
+      let setup = evaluateSetup(gpuObj, minCount, weightsGB, kvPerReqGB, rerankSharedGpu);
+
+      if (usablePerGpu > 1.0) {
+        while (minCount < 64) {
+          const perf = estimatePerformance({
+            gpuObj, modelObj, dtype,
+            numGpus: setup.count, isDataParallel: setup.isDataParallel, isTensorParallel: setup.isTensorParallel,
+            effectiveConcurrent, maxCapacity: setup.maxCapacity, estComposeTokens, prefix, rerankMode, reviewOn, cacheHit, maxOutTokens
+          });
+          if (perf.avgLatencySec <= 5.0 || minCount >= effectiveConcurrent) break;
+          minCount++;
+          setup = evaluateSetup(gpuObj, minCount, weightsGB, kvPerReqGB, rerankSharedGpu);
+        }
+      }
+      return setup;
+    }
+
+    function updateDynamicLabels(modelObj) {
+      document.getElementById("heroModelName").textContent = modelObj.label;
+      const wBf16 = (modelObj.bf16 * DTYPE_WEIGHT_RATIO.bf16).toFixed(1);
+      const wInt8 = (modelObj.bf16 * DTYPE_WEIGHT_RATIO.int8).toFixed(1);
+      const wAwq = (modelObj.bf16 * DTYPE_WEIGHT_RATIO.awq).toFixed(1);
+      document.getElementById("optBf16").textContent = `BF16 / FP16 (~${wBf16} GB) — أعلى جودة`;
+      document.getElementById("optInt8").textContent = `INT8 W8A8 (~${wInt8} GB) — متوازن`;
+      document.getElementById("optAwq").textContent = `INT4 / AWQ (~${wAwq} GB) — اقتصادي`;
+    }
+
+    function calc() {
+      const mKey = document.getElementById("modelSelect").value;
+      const modelObj = MODEL_DB[mKey];
+      updateDynamicLabels(modelObj);
+
+      const n = Math.max(1, parseInt(document.getElementById("usersInput").value || "1", 10));
+      const dtype = document.getElementById("dtypeSelect").value;
+      const ctx = parseInt(document.getElementById("ctxSelect").value, 10);
+      const gpuChoice = document.getElementById("gpuSelect").value;
+      const gpuCountChoice = document.getElementById("gpuCountInput").value;
+      const prefix = document.getElementById("prefixCache").checked;
+      const chunkedPrefill = document.getElementById("chunkedPrefill").checked;
+      const ctxChars = parseInt(document.getElementById("ctxCharsSelect").value, 10);
+      const rerankMode = document.getElementById("rerankSelect").value;
+      const rerankSharedGpu = rerankMode === "gpu";
+      const maxOutTokens = parseInt(document.getElementById("maxOutSelect").value, 10);
+      const cacheHit = parseFloat(document.getElementById("cacheHitSelect").value);
+      const reviewOn = document.getElementById("reviewSelect").value === "true";
+
+      const estComposeTokens = Math.min(ctx, Math.round(ctxChars * 0.55) + 3200);
+      const effectiveTokensPerReq = prefix ? Math.max(2000, estComposeTokens - 2800) : estComposeTokens;
+      const kvBytesPerTok = modelObj.kvKB * 1024;
+      const kvPerReqGB = (effectiveTokensPerReq * kvBytesPerTok) / (1024 ** 3);
+      const effectiveConcurrent = Math.max(1, Math.round(n * (1 - cacheHit)));
+      const totalKvGB = effectiveConcurrent * kvPerReqGB;
+
+      const weightsGB = +(modelObj.bf16 * DTYPE_WEIGHT_RATIO[dtype]).toFixed(1);
+      const extraGpuReserve = rerankSharedGpu ? 1.8 : 0.0;
+
+      const gpuObj = gpuChoice === "auto"
+        ? pickAutoGpu(weightsGB + totalKvGB * 1.15 + extraGpuReserve, effectiveConcurrent, weightsGB)
+        : GPU_DB[gpuChoice];
+
+      const setup = gpuCountChoice === "auto"
+        ? calcAutoGpuSetup(gpuObj, modelObj, dtype, weightsGB, kvPerReqGB, effectiveConcurrent, estComposeTokens, prefix, rerankMode, reviewOn, cacheHit, maxOutTokens)
+        : evaluateSetup(gpuObj, parseInt(gpuCountChoice, 10), weightsGB, kvPerReqGB, rerankSharedGpu);
+
+      const { count: numGpus, isDataParallel, isTensorParallel, usablePerGpu, maxCapacity, util } = setup;
+
+      const perf = estimatePerformance({
+        gpuObj, modelObj, dtype, numGpus, isDataParallel, isTensorParallel,
+        effectiveConcurrent, maxCapacity, estComposeTokens, prefix, rerankMode, reviewOn, cacheHit, maxOutTokens
+      });
+
+      const totalWeightsGB = isTensorParallel ? weightsGB : (weightsGB * numGpus);
+      const totalVramNeeded = totalWeightsGB + (totalKvGB * 1.15) + ((1.5 + extraGpuReserve) * numGpus);
+      const totalVramAvail = numGpus * gpuObj.vram;
+      const activeUsers = n <= 2 ? "1 – 10" : `~${(n * 10).toLocaleString("en-US")}`;
+
+      const baseTokens = Math.min(ctx, Math.round(16000 * 0.55) + 3200);
+      const baseKvPerReq = (baseTokens * kvBytesPerTok) / (1024 ** 3);
+      const baseMaxCap = setup.totalUsableKvGB > 0.5 ? Math.floor(setup.totalUsableKvGB / (baseKvPerReq * 1.15)) : 0;
+      const basePerf = estimatePerformance({
+        gpuObj, modelObj, dtype: "bf16", numGpus, isDataParallel, isTensorParallel,
+        effectiveConcurrent: n, maxCapacity: baseMaxCap, estComposeTokens: baseTokens,
+        prefix: false, rerankMode: "cpu", reviewOn: true, cacheHit: 0, maxOutTokens: 950
+      });
+
+      const vcpu = n <= 5 ? "8 vCPU" : n <= 20 ? "16 vCPU" : n <= 60 ? "24 vCPU" : n <= 150 ? "32–48 vCPU" : n <= 350 ? "64 vCPU" : "96–128 vCPU";
+      const ramGb = n <= 5 ? 32 : n <= 20 ? 48 : n <= 60 ? 64 : n <= 150 ? 128 : n <= 350 ? 256 : 512;
+      const diskGb = n <= 10 ? 100 : n <= 60 ? 150 : n <= 250 ? 300 : n <= 500 ? 500 : 800;
+      const net = n <= 10 ? "1 Gbps" : n <= 60 ? "1–2.5 Gbps" : n <= 500 ? "10 Gbps" : "10–25 Gbps";
+
+      const archText = perf.isOom
+        ? "ذاكرة غير كافية (OOM) — زد عدد الكروت أو اختر كرتاً أكبر"
+        : numGpus === 1
+          ? "نسخة vLLM واحدة"
+          : isDataParallel
+            ? `${numGpus}× نسخ vLLM مستقلة (Data Parallel) خلف Load Balancer`
+            : `${numGpus}× GPU (Tensor Parallel) — الموديل مقسّم على الكروت`;
+
+      document.getElementById("titleUsers").textContent = n;
+      document.getElementById("kpiActive").textContent = activeUsers;
+
+      if (perf.isOom) {
+        document.getElementById("kpiLatency").textContent = "OOM ✖";
+        document.getElementById("kpiLatencySub").textContent = "الذاكرة لا تكفي لتحميل الموديل";
+        document.getElementById("kpiThroughput").textContent = "0 req/s";
+        document.getElementById("kpiMaxCap").textContent = "أقصى سعة للإعداد: 0 متزامن";
+      } else {
+        document.getElementById("kpiLatency").textContent = `${perf.avgLatencySec.toFixed(2)} s`;
+        document.getElementById("kpiLatencySub").textContent = perf.isQueued
+          ? `⚠️ طابور انتظار! (السعة ${maxCapacity} فقط من ${effectiveConcurrent})`
+          : `TTFT ~${perf.ttftSec.toFixed(2)}s | RAG ~${perf.ragSec.toFixed(2)}s`;
+        document.getElementById("kpiThroughput").textContent = `${perf.throughputReqSec.toFixed(1)} req/s`;
+        document.getElementById("kpiMaxCap").textContent = `أقصى سعة للإعداد: ~${maxCapacity} متزامن`;
+      }
+
+      document.getElementById("kpiKv").textContent = `${totalKvGB.toFixed(1)} GB`;
+      document.getElementById("kpiKvSub").textContent = `${modelObj.kvKB} KB/tok | ~${(kvPerReqGB * 1024).toFixed(0)} MB / طلب`;
+      document.getElementById("kpiVram").textContent = `${totalVramNeeded.toFixed(1)} / ${totalVramAvail} GB`;
+      document.getElementById("kpiWeightsSub").textContent = `أوزان النموذج: ${weightsGB} GB (${dtype.toUpperCase()})`;
+      document.getElementById("kpiGpu").textContent = `${numGpus}× ${gpuObj.name}`;
+      document.getElementById("kpiTopo").textContent = gpuCountChoice === "auto"
+        ? (numGpus === 1 ? "تلقائي — نسخة واحدة" : (isDataParallel ? "تلقائي — Data Parallel" : "تلقائي — Tensor Parallel"))
+        : (numGpus === 1 ? "يدوي — نسخة واحدة" : (isDataParallel ? "يدوي — Data Parallel" : "يدوي — Tensor Parallel"));
+
+      const badge = document.getElementById("healthBadge");
+      if (perf.isOom) {
+        badge.textContent = "خطأ OOM — الذاكرة لا تكفي!"; badge.style.background = "#991b1b"; badge.style.color = "#fff";
+      } else if (perf.isQueued) {
+        badge.textContent = "ازدحام (Queue) — زد عدد الكروت"; badge.style.background = "#fee2e2"; badge.style.color = "#991b1b";
+      } else if (perf.avgLatencySec <= 3.5) {
+        badge.textContent = "استجابة ممتازة"; badge.style.background = "#dcfce7"; badge.style.color = "#166534";
+      } else if (perf.avgLatencySec <= 5.5) {
+        badge.textContent = "استجابة جيدة جداً"; badge.style.background = "#fef9c3"; badge.style.color = "#854d0e";
+      } else {
+        badge.textContent = "ضغط عالٍ — زد الكروت أو خفّف السياق"; badge.style.background = "#fee2e2"; badge.style.color = "#991b1b";
+      }
+
+      if (perf.isOom || basePerf.isOom) {
+        document.getElementById("savingsSummary").innerHTML = "اختر عدد كروت أو نوع كرت يكفي لتحميل الموديل لعرض مقارنة التوفير.";
+      } else {
+        const latencySavedPct = Math.max(0, Math.round(((basePerf.avgLatencySec - perf.avgLatencySec) / basePerf.avgLatencySec) * 100));
+        const capGainPct = baseMaxCap > 0 ? Math.max(0, Math.round(((maxCapacity - baseMaxCap) / baseMaxCap) * 100)) : 0;
+        const vramSavedGB = Math.max(0, (n * baseKvPerReq - totalKvGB) * 1.15);
+        document.getElementById("savingsSummary").innerHTML =
+          `• <strong>تحسّن السرعة:</strong> أسرع بنسبة <strong>${latencySavedPct}%</strong> (من <span class="ltr">${basePerf.avgLatencySec.toFixed(2)}s</span> في الوضع الثقيل إلى <span class="ltr">${perf.avgLatencySec.toFixed(2)}s</span> حالياً).<br>` +
+          `• <strong>زيادة السعة على نفس الـ GPU:</strong> سعة إضافية <strong>+${capGainPct}%</strong> (يرتفع التحمل من ~${baseMaxCap} إلى ~${maxCapacity} متزامن).<br>` +
+          `• <strong>توفير الذاكرة:</strong> توفير <strong>${vramSavedGB.toFixed(1)} GB VRAM</strong> بفضل الإعدادات المخففة وPrefix Caching.`;
+      }
+
+      // Inverse capacity box
+      const invK = gpuCountChoice === "auto" ? Math.max(2, numGpus) : numGpus;
+      const s1 = evaluateSetup(gpuObj, 1, weightsGB, kvPerReqGB, rerankSharedGpu);
+      const sK = evaluateSetup(gpuObj, invK, weightsGB, kvPerReqGB, rerankSharedGpu);
+      const latFor = (setupObj, reqs) => estimatePerformance({
+        gpuObj, modelObj, dtype, numGpus: setupObj.count, isDataParallel: setupObj.isDataParallel, isTensorParallel: setupObj.isTensorParallel,
+        effectiveConcurrent: Math.max(1, reqs), maxCapacity: setupObj.maxCapacity, estComposeTokens, prefix, rerankMode, reviewOn, cacheHit, maxOutTokens
+      }).avgLatencySec;
+      const maxUnderSec = (setupObj, targetSec) => {
+        if (setupObj.maxCapacity <= 0) return 0;
+        let lo = 1, hi = setupObj.maxCapacity, best = 0;
+        while (lo <= hi) {
+          const mid = (lo + hi) >> 1;
+          if (latFor(setupObj, mid) <= targetSec) { best = mid; lo = mid + 1; } else { hi = mid - 1; }
+        }
+        return best;
+      };
+      document.getElementById("invGpuLabel").textContent = `${invK}× ${gpuObj.name}`;
+      document.getElementById("invCountLabel").textContent = invK;
+      if (s1.maxCapacity <= 0) {
+        const t1k = sK.maxCapacity > 0 ? latFor(sK, 1).toFixed(2) : "-";
+        const tMaxK = sK.maxCapacity > 0 ? latFor(sK, sK.maxCapacity).toFixed(2) : "-";
+        document.getElementById("inverseCapSummary").innerHTML =
+          `كرت واحد من <strong>${gpuObj.name}</strong> لا يكفي وحده لأوزان ${modelObj.label} (${weightsGB} GB).<br>` +
+          (sK.maxCapacity > 0
+            ? `• <strong>${invK}× ${gpuObj.name} (Tensor Parallel):</strong> يتحمل حتى <strong>${sK.maxCapacity} طلب متزامن</strong> (~${(sK.maxCapacity * 10).toLocaleString("en-US")} واتساب) | الزمن: <span class="ltr">${t1k}s</span> (1 طلب) ← <span class="ltr">${tMaxK}s</span> (عند ${sK.maxCapacity} طلب).`
+            : `• حتى <strong>${invK}× ${gpuObj.name}</strong> غير كافية لتشغيل هذا النموذج بهذه الدقة.`);
+      } else {
+        const t1_1 = latFor(s1, 1).toFixed(2);
+        const tMid_1 = latFor(s1, Math.max(1, Math.floor(s1.maxCapacity / 2))).toFixed(2);
+        const tMax_1 = latFor(s1, s1.maxCapacity).toFixed(2);
+        const u3_1 = maxUnderSec(s1, 3.0), u5_1 = maxUnderSec(s1, 5.0);
+
+        const t1_k = latFor(sK, 1).toFixed(2);
+        const tMid_k = latFor(sK, Math.max(1, Math.floor(sK.maxCapacity / 2))).toFixed(2);
+        const tMax_k = latFor(sK, sK.maxCapacity).toFixed(2);
+        const u3_k = maxUnderSec(sK, 3.0), u5_k = maxUnderSec(sK, 5.0);
+
+        document.getElementById("inverseCapSummary").innerHTML =
+          `• <strong>1× ${gpuObj.name}:</strong> سعة الذاكرة <strong>${s1.maxCapacity} متزامن</strong> (~${(s1.maxCapacity * 10).toLocaleString("en-US")} واتساب) | الزمن: <strong>${t1_1}s</strong> (1 طلب) ← <strong>${tMid_1}s</strong> (نصف السعة) ← <strong>${tMax_1}s</strong> (الذروة) | السعة المريحة: <strong>${u3_1}</strong> (&le;3s) و<strong>${u5_1}</strong> (&le;5s).<br>` +
+          `• <strong>${invK}× ${gpuObj.name} (Data Parallel):</strong> سعة الذاكرة <strong>${sK.maxCapacity} متزامن</strong> (~${(sK.maxCapacity * 10).toLocaleString("en-US")} واتساب) | الزمن: <strong>${t1_k}s</strong> (1 طلب) ← <strong>${tMid_k}s</strong> (نصف السعة) ← <strong>${tMax_k}s</strong> (الذروة) | السعة المريحة: <strong>${u3_k}</strong> (&le;3s) و<strong>${u5_k}</strong> (&le;5s).`;
+      }
+
+      // Load-vs-Latency Curve Table
+      document.getElementById("loadCurveTitle").textContent = `${numGpus}× ${gpuObj.name}`;
+      if (perf.isOom) {
+        document.getElementById("loadCurveBody").innerHTML = `<tr><td colspan="5" style="text-align:center;color:#991b1b;font-weight:600;">الذاكرة غير كافية (OOM) لتحميل النموذج على ${numGpus}× ${gpuObj.name}</td></tr>`;
+      } else {
+        const baseSteps = [1, 5, 10, 25, 50, 100, 250, 500, 750, 1000];
+        const stepSet = new Set(baseSteps.filter(v => v <= Math.max(maxCapacity * 1.5, n)));
+        stepSet.add(1);
+        stepSet.add(n);
+        if (maxCapacity > 1) stepSet.add(maxCapacity);
+        const sortedSteps = Array.from(stepSet).sort((a, b) => a - b);
+
+        document.getElementById("loadCurveBody").innerHTML = sortedSteps.map(u => {
+          const effU = Math.max(1, Math.round(u * (1 - cacheHit)));
+          const p = estimatePerformance({
+            gpuObj, modelObj, dtype, numGpus, isDataParallel, isTensorParallel,
+            effectiveConcurrent: effU, maxCapacity, estComposeTokens, prefix, rerankMode, reviewOn, cacheHit, maxOutTokens
+          });
+          let statusHtml = "";
+          if (p.isQueued) {
+            statusHtml = `<span class="pill" style="background:#fee2e2;color:#991b1b;">طابور انتظار (تجاوز السعة)</span>`;
+          } else if (p.avgLatencySec <= 3.5) {
+            statusHtml = `<span class="pill" style="background:#dcfce7;color:#166534;">ممتاز وسريع</span>`;
+          } else if (p.avgLatencySec <= 5.5) {
+            statusHtml = `<span class="pill" style="background:#fef9c3;color:#854d0e;">جيد جداً</span>`;
+          } else {
+            statusHtml = `<span class="pill" style="background:#ffedd5;color:#9a3412;">بطء ملحوظ</span>`;
+          }
+          const isCurrent = u === n;
+          const isMaxCap = u === maxCapacity && u !== n;
+          const tag = isCurrent ? " (اختيارك الحالي)" : (isMaxCap ? " (أقصى سعة VRAM)" : "");
+          return `<tr class="${isCurrent ? 'highlight-row' : ''}">
+            <td><strong>${u}</strong>${tag}</td>
+            <td>${u <= 2 ? "1–10" : "~" + (u * 10).toLocaleString("en-US")}</td>
+            <td><strong class="ltr">${p.avgLatencySec.toFixed(2)} s</strong></td>
+            <td><span class="ltr">${p.throughputReqSec.toFixed(1)} req/s</span></td>
+            <td>${statusHtml}</td>
+          </tr>`;
+        }).join("");
+      }
+
+      // Scaling table 1x, 2x, 3x, 4x
+      document.getElementById("scaleModelTitle").textContent = `${modelObj.label} (${dtype.toUpperCase()})`;
+      document.getElementById("gpuScalingBody").innerHTML = Object.entries(GPU_DB).map(([k, g]) => {
+        const fmt = (cnt) => {
+          const ev = evaluateSetup(g, cnt, weightsGB, kvPerReqGB, rerankSharedGpu);
+          if (ev.maxCapacity <= 0) return `<span style="color:#b91c1c">لا يكفي</span>`;
+          const tag = ev.isTensorParallel ? ` <small style="color:#64748b">(TP)</small>` : ` <small style="color:#64748b">(~${(ev.maxCapacity * 10).toLocaleString("en-US")})</small>`;
+          return `<strong>${ev.maxCapacity}</strong>${tag}`;
+        };
+        const isSel = g.name === gpuObj.name;
+        return `<tr class="${isSel ? 'highlight-row' : ''}"><td>${g.name}</td><td>${fmt(1)}</td><td>${fmt(2)}</td><td>${fmt(3)}</td><td>${fmt(4)}</td></tr>`;
+      }).join("");
+
+      document.getElementById("specCpu").textContent = vcpu;
+      document.getElementById("specRam").textContent = `${ramGb} GB RAM`;
+      document.getElementById("specDisk").textContent = `${diskGb} GB NVMe SSD`;
+      document.getElementById("specNet").textContent = net;
+      document.getElementById("specArch").textContent = archText;
+
+      // Warnings
+      const warns = [];
+      if (perf.isOom) {
+        warns.push(`<strong>خطأ حرج (OOM):</strong> الكروت المختارة (${numGpus}× ${gpuObj.name}) لا تكفي لتحميل أوزان الموديل (${weightsGB} GB). زد عدد الكروت أو حوّل الدقة إلى <code>INT8/AWQ</code>.`);
+      } else if (usablePerGpu > 0 && usablePerGpu < 5 && numGpus >= 4) {
+        warns.push(`<strong>تنبيه كفاءة:</strong> كرت <strong>${gpuObj.name}</strong> صغير على هذا الموديل بهذه الدقة (يتبقى فقط <code>${usablePerGpu.toFixed(1)} GB</code> للـ KV Cache في كل كرت)، مما يضطرك لشراء عدد كبير من الكروت. حوّل الدقة إلى <code>INT8/AWQ</code> أو استخدم كرت <code>48GB/80GB</code> لتوفير هائل.`);
+      }
+      if (perf.isQueued) {
+        warns.push(`<strong>اختناق طابور (Queuing):</strong> عدد الكروت اليدوي (${numGpus}×) يتحمل <strong>${maxCapacity}</strong> طلب متزامن فقط، بينما الحمل الفعلي <strong>${effectiveConcurrent}</strong>؛ باقي الطلبات ستنتظر في الطابور مما يرفع زمن الاستجابة.`);
+      }
+      if (ctx < 16384) {
+        warns.push(`طول السياق ${ctx} أقل من الافتراضي في JEA_NEW_RAG. خفّض <code>MAX_CONTEXT_CHARS</code> إلى ${ctx === 8192 ? "8000" : "3500"} في <code>.env</code> لمنع أخطاء تجاوز الطول.`);
+      }
+      if (rerankSharedGpu) {
+        warns.push(`تم ضبط <code>--gpu-memory-utilization ${util}</code> لترك مساحة لـ <code>bge-reranker-v2-m3</code> و<code>bge-m3</code> على نفس الكرت. لتشغيل vLLM على <code>0.95</code>، خصّص لهما كرتاً صغيراً مستقلاً (مثل L4 أو RTX 3060).`);
+      } else if (rerankMode === "dedicated") {
+        warns.push(`تم تفعيل وضع <strong>كرت مستقل للـ Reranker</strong>: يعمل vLLM بأقصى مساحة (<code>--gpu-memory-utilization 0.95</code>) بدون أي منافسة على الذاكرة.`);
+      }
+      if (n >= 25) {
+        warns.push("فعّل <code>WAL</code> mode في SQLite أو استخدم Redis لتفادي خطأ <code>database is locked</code> مع تعدد عمال FastAPI.");
+      }
+      if (warns.length === 0) {
+        warns.push("الإعداد متوازن ومناسب جداً ويعمل بسلاسة بدون عنق زجاجة متوقع.");
+      }
+      document.getElementById("warningsBox").innerHTML = "<strong>توصيات لمنع الأخطاء عند هذا الحمل:</strong><ul>" + warns.map(w => `<li>${w}</li>`).join("") + "</ul>";
+
+      // vLLM command
+      const perInstActive = isDataParallel ? Math.ceil(effectiveConcurrent / numGpus) : effectiveConcurrent;
+      const seqsPerInstance = Math.min(256, Math.max(16, Math.ceil(perInstActive * 1.25)));
+      const servedModelId = dtype === "awq" ? `${modelObj.id}-AWQ` : modelObj.id;
+      const quantFlag = dtype === "awq" ? "\n  --quantization awq \\" : "";
+      const tpFlag = isTensorParallel ? `\n  --tensor-parallel-size ${numGpus} \\` : "";
+      const prefixFlag = prefix ? "\n  --enable-prefix-caching \\" : "";
+      const chunkedFlag = chunkedPrefill ? "\n  --enable-chunked-prefill \\" : "";
+      const cmd = `vllm serve ${servedModelId} \\\n  --dtype ${DTYPE_FLAG[dtype]} \\${quantFlag}${tpFlag}\n  --max-model-len ${ctx} \\\n  --gpu-memory-utilization ${util} \\${prefixFlag}${chunkedFlag}\n  --max-num-seqs ${seqsPerInstance} \\\n  --max-num-batched-tokens ${Math.max(ctx, 8192)} \\\n  --port 8000`;
+      document.getElementById("vllmCmd").textContent = cmd;
+
+      const safeTimeout = perf.isOom ? 60 : Math.max(45, Math.ceil(perf.avgLatencySec * 6));
+      const envTxt = `LLM_PROVIDER=openai\nLLM_MODEL=${servedModelId}\nLLM_BASE_URL=http://localhost:8000/v1\nMAX_CONTEXT_CHARS=${ctxChars}\nCOMPOSER_MAX_TOKENS=${maxOutTokens <= 300 ? 900 : 1200}\nENABLE_ANSWER_REVIEW=${reviewOn}\nRERANKER_DEVICE=${rerankMode === "cpu" ? "cpu" : "cuda"}\nRETRIEVAL_TOP_K=${ctxChars <= 8000 ? 20 : 30}\nRERANK_TOP_K=6\nLLM_TIMEOUT_SEC=${safeTimeout}`;
+      document.getElementById("envCmd").textContent = envTxt;
+
+      renderRefTable(modelObj);
+
+      // Section 5: Model comparison table
+      document.getElementById("cmpModelsUsers").textContent = n;
+      document.getElementById("cmpModelsDtype").textContent = dtype.toUpperCase();
+      document.getElementById("modelCompareBody").innerHTML = Object.entries(MODEL_DB).map(([mk, m]) => {
+        const w = +(m.bf16 * DTYPE_WEIGHT_RATIO[dtype]).toFixed(1);
+        const kv1 = (effectiveTokensPerReq * m.kvKB * 1024) / (1024 ** 3);
+        const totKv = effectiveConcurrent * kv1;
+        const g = gpuChoice === "auto" ? pickAutoGpu(w + totKv * 1.15 + extraGpuReserve, effectiveConcurrent, w) : GPU_DB[gpuChoice];
+        const res = calcAutoGpuSetup(g, m, dtype, w, kv1, effectiveConcurrent, estComposeTokens, prefix, rerankMode, reviewOn, cacheHit, maxOutTokens);
+        const p = estimatePerformance({
+          gpuObj: g, modelObj: m, dtype, numGpus: res.count, isDataParallel: res.isDataParallel, isTensorParallel: res.isTensorParallel,
+          effectiveConcurrent, maxCapacity: res.maxCapacity, estComposeTokens, prefix, rerankMode, reviewOn, cacheHit, maxOutTokens
+        });
+        const totW = res.isTensorParallel ? w : (w * res.count);
+        const totV = totW + (totKv * 1.15) + ((1.5 + extraGpuReserve) * res.count);
+        return `<tr class="${mk === mKey ? 'highlight-row' : ''}"><td>${m.label}</td><td><span class="ltr">${w} GB</span></td><td><span class="ltr">${m.kvKB} KB</span></td><td><span class="ltr">${totV.toFixed(1)} GB</span></td><td><span class="ltr">~${p.avgLatencySec.toFixed(2)} s</span></td><td>${res.count}× ${g.name}</td></tr>`;
+      }).join("");
+
+      // All-GPUs comparison table
+      document.getElementById("gpuTableUsers").textContent = n;
+      document.getElementById("allGpusBody").innerHTML = Object.entries(GPU_DB).map(([k, g]) => {
+        const res = calcAutoGpuSetup(g, modelObj, dtype, weightsGB, kvPerReqGB, effectiveConcurrent, estComposeTokens, prefix, rerankMode, reviewOn, cacheHit, maxOutTokens);
+        const p = estimatePerformance({
+          gpuObj: g, modelObj, dtype, numGpus: res.count, isDataParallel: res.isDataParallel, isTensorParallel: res.isTensorParallel,
+          effectiveConcurrent, maxCapacity: res.maxCapacity, estComposeTokens, prefix, rerankMode, reviewOn, cacheHit, maxOutTokens
+        });
+        const totalAvail = res.count * g.vram;
+        const topo = res.count === 1 ? "نسخة واحدة" : (res.isDataParallel ? "Data Parallel" : "Tensor Parallel");
+        const isSel = g.name === gpuObj.name;
+        return `<tr class="${isSel ? 'highlight-row' : ''}"><td>${g.name} <small style="color:#64748b">(${g.tier})</small></td><td><span class="ltr">${g.vram} GB</span></td><td><strong>${res.count}×</strong></td><td><span class="ltr">~${p.avgLatencySec.toFixed(2)} s</span></td><td><span class="ltr">${totalAvail} GB</span></td><td>${topo}</td></tr>`;
+      }).join("");
+
+      document.querySelectorAll(".preset-btn").forEach(b => {
+        b.classList.toggle("active", parseInt(b.dataset.n, 10) === n);
+      });
+    }
+
+    function copyPre(elId, btn) {
+      const txt = document.getElementById(elId).textContent;
+      navigator.clipboard.writeText(txt).then(() => {
+        const orig = btn.textContent;
+        btn.textContent = "تم النسخ ✓";
+        setTimeout(() => btn.textContent = orig, 1500);
+      });
+    }
+
+    function renderRefTable(modelObj) {
+      document.getElementById("refModelTitle").textContent = modelObj.label;
+      const counts = [1, 10, 50, 100, 250, 500, 750, 1000];
+      document.getElementById("refTableBody").innerHTML = counts.map(cnt => {
+        const kvPerReq = (9200 * modelObj.kvKB * 1024) / (1024 ** 3);
+        const kv = cnt * kvPerReq;
+        const gpu = pickAutoGpu(modelObj.bf16 + kv * 1.15 + 1.8, cnt, modelObj.bf16);
+        const res = calcAutoGpuSetup(gpu, modelObj, "bf16", modelObj.bf16, kvPerReq, cnt, 8700, true, "dedicated", false, 0, 620);
+        const p = estimatePerformance({
+          gpuObj: gpu, modelObj, dtype: "bf16", numGpus: res.count, isDataParallel: res.isDataParallel, isTensorParallel: res.isTensorParallel,
+          effectiveConcurrent: cnt, maxCapacity: res.maxCapacity, estComposeTokens: 8700, prefix: true, rerankMode: "dedicated", reviewOn: false, cacheHit: 0, maxOutTokens: 620
+        });
+        const totWeights = res.isTensorParallel ? modelObj.bf16 : (modelObj.bf16 * res.count);
+        const totVram = totWeights + (kv * 1.15) + (3.3 * res.count);
+        const vcpu = cnt <= 5 ? "8 vCPU / 32 GB" : cnt <= 20 ? "16 vCPU / 48 GB" : cnt <= 60 ? "24 vCPU / 64 GB" : cnt <= 150 ? "32 vCPU / 128 GB" : cnt <= 350 ? "64 vCPU / 256 GB" : "96–128 vCPU / 512 GB";
+        const disk = cnt <= 10 ? "100 GB" : cnt <= 60 ? "150 GB" : cnt <= 250 ? "300 GB" : cnt <= 500 ? "500 GB" : "1 TB";
+        return `<tr><td><strong>${cnt}</strong></td><td>${cnt <= 2 ? "1–10" : "~" + (cnt * 10).toLocaleString("en-US")}</td><td><span class="ltr">~${p.avgLatencySec.toFixed(1)} s</span></td><td><span class="ltr">~${kv.toFixed(1)} GB</span></td><td><span class="ltr">~${totVram.toFixed(0)} GB</span></td><td>${res.count}× ${gpu.name}</td><td><span class="ltr">${vcpu}</span></td><td>${disk}</td></tr>`;
+      }).join("");
+    }
+
+    document.querySelectorAll(".preset-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const val = btn.dataset.n;
+        document.getElementById("usersInput").value = val;
+        document.getElementById("usersSlider").value = Math.min(1000, parseInt(val, 10));
+        calc();
+      });
+    });
+
+    document.getElementById("usersInput").addEventListener("input", e => {
+      const v = Math.max(1, parseInt(e.target.value || "1", 10));
+      document.getElementById("usersSlider").value = Math.min(1000, v);
+      calc();
+    });
+    document.getElementById("usersSlider").addEventListener("input", e => {
+      document.getElementById("usersInput").value = e.target.value;
+      calc();
+    });
+    ["modelSelect", "dtypeSelect", "ctxSelect", "gpuSelect", "gpuCountInput", "prefixCache", "chunkedPrefill", "ctxCharsSelect", "rerankSelect", "maxOutSelect", "cacheHitSelect", "reviewSelect"].forEach(id => {
+      document.getElementById(id).addEventListener("change", calc);
+    });
+
+    calc();
+  </script>
+</body>
+
+</html>

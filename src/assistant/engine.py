@@ -14,8 +14,9 @@ import threading
 import time
 from typing import Any, Dict, Generator, List, Optional, Tuple
 
-from src.config import ENABLE_ANSWER_REVIEW, UNANSWERED_LOG_PATH
+from src.config import ENABLE_ANSWER_REVIEW, PREPROCESS_MIN_CONFIDENCE, UNANSWERED_LOG_PATH
 from src.core.localization import t
+from src.monitoring.tracing import RequestTracer
 from src.normalization import normalize_arabic
 
 from . import directory
@@ -61,7 +62,7 @@ class AssistantEngine:
             ("reranker", lambda: self.evidence.reranker.warmup()),
             ("retriever", lambda: self.evidence.retriever.collection is not None),
             ("flows", lambda: bool(self.flows.book.flows)),
-            ("flow_vectors", lambda: self.flows._dense() is not None),
+            ("flow_vectors", lambda: self.flows.warmup(wait=True) is not None),
         ):
             try:
                 status[name] = bool(fn())
@@ -140,6 +141,113 @@ class AssistantEngine:
         if item and time.time() - item[0] < _PENDING_TTL_SEC:
             return item[1]
         return None
+
+    def _peek_offer(self, session_id: Optional[str]) -> Optional[Dict[str, Any]]:
+        if not session_id:
+            return None
+        with self._pending_lock:
+            item = self._pending.get(session_id)
+        if item and time.time() - item[0] < _PENDING_TTL_SEC:
+            return item[1]
+        return None
+
+    @staticmethod
+    def _last_assistant_offered_transfer(history: Optional[List[Dict[str, Any]]]) -> Optional[str]:
+        """Return the last assistant message if it offered a transfer / requested slot details."""
+        for item in reversed(history or []):
+            if isinstance(item, dict) and item.get("role") == "assistant":
+                content = str(item.get("content") or "").strip()
+                if not content:
+                    continue
+                cues = (
+                    "هل توافق", "هل تريد أن أحوّل", "هل تريد أن أحول",
+                    "أقترح أن أرسل", "أقترح أن أحول", "أقترح أن أحوّل",
+                    "اكتب لي", "يرجى تزويدي", "زودني ب",
+                    "رقم الاشتراك", "العنوان الجديد", "موعد الانتقال",
+                )
+                if any(c in content for c in cues):
+                    return content
+                return None
+        return None
+
+    @staticmethod
+    def _is_telecom_price_discrepancy(message: str) -> bool:
+        """Detect TEL-17: member reports an employee quoted a fiber/telecom price different from the website."""
+        norm = normalize_arabic(message or "").lower()
+        if not norm:
+            return False
+        has_telecom = any(w in norm for w in ("فايبر", "انترنت", "نت ", "اورانج", "زين", "امنيه", "خلوي", "fiber", "internet", "orange"))
+        has_price = any(w in norm for w in ("سعر", "اسعار", "تسعير", "عرض", "price", "pricing"))
+        has_diff = any(w in norm for w in ("غير ", "مختلف", "يختلف", "تختلف", "فرق", "مو نفس", "مش نفس", "لا يطابق", "different", "mismatch", "discrepancy"))
+        has_actor = any(w in norm for w in ("موظف", "حكالي", "قالي", "قال لي", "ذكر لي", "موقع", "employee", "representative", "website", "site"))
+        return has_telecom and has_price and has_diff and has_actor
+
+    @staticmethod
+    def _looks_like_slot_values(message: str) -> bool:
+        """True when message supplies structured/multi-line slot values rather than a new KB question."""
+        msg = (message or "").strip()
+        if not msg:
+            return False
+        low = msg.lower()
+        declines = {"لا", "لا شكرا", "لا، شكراً", "إلغاء", "الغاء", "ما بدي", "no", "no thanks", "cancel", "decline"}
+        if low in declines:
+            return False
+        if msg.endswith(("؟", "?")):
+            return False
+        lines = [ln.strip() for ln in msg.splitlines() if ln.strip()]
+        if len(lines) >= 2:
+            return True
+        has_date = bool(re.search(r"\b\d{1,4}[-/]\d{1,2}[-/]\d{1,4}\b", msg))
+        has_id = bool(re.search(r"\b\d{4,12}\b", msg))
+        has_kv = ":" in msg and len(msg) <= 300
+        return (has_date or has_id or has_kv) and len(msg) <= 300
+
+    @staticmethod
+    def _extract_transfer_slots(message: str) -> Dict[str, Any]:
+        """Extract subscription number, date, phone, address, and raw lines from a slot reply."""
+        from src.normalization import extract_phone_number
+
+        lines = [ln.strip() for ln in (message or "").splitlines() if ln.strip()]
+        date_val = ""
+        sub_num = ""
+        phone_val = extract_phone_number(message) or ""
+        address_parts: List[str] = []
+
+        date_re = re.compile(r"\b(\d{1,2}[-/]\d{1,2}[-/]\d{2,4}|\d{4}[-/]\d{1,2}[-/]\d{1,2})\b")
+        id_re = re.compile(r"\b(\d{4,12})\b")
+        consent_words = {"نعم", "أوافق", "موافق", "تمام", "ok", "yes", "sure"}
+
+        for ln in lines:
+            clean_ln = re.sub(r"^(?:رقم الاشتراك|رقم الحساب|العنوان الجديد|العنوان|موعد الانتقال|التاريخ|رقم الهاتف)\s*[:：\-]?\s*", "", ln).strip()
+            if not clean_ln or clean_ln.lower() in consent_words:
+                continue
+            d_m = date_re.search(clean_ln)
+            if d_m and not date_val and len(clean_ln) <= 25:
+                date_val = d_m.group(1)
+                continue
+            if phone_val and phone_val in re.sub(r"\D", "", clean_ln) and len(re.sub(r"[^\d+]", "", clean_ln)) >= 9:
+                continue
+            id_m = id_re.fullmatch(clean_ln)
+            if id_m and not sub_num:
+                sub_num = id_m.group(1)
+                continue
+            # Line might contain inline date or id + text
+            if d_m and not date_val:
+                date_val = d_m.group(1)
+            if not sub_num:
+                inline_id = id_re.search(date_re.sub("", clean_ln))
+                if inline_id and not (phone_val and inline_id.group(1) in phone_val):
+                    sub_num = inline_id.group(1)
+            if any(ch.isalpha() for ch in clean_ln):
+                address_parts.append(clean_ln)
+
+        return {
+            "subscription_number": sub_num,
+            "address": " - ".join(address_parts) if address_parts else "",
+            "date": date_val,
+            "phone": phone_val,
+            "raw": "\n".join(lines),
+        }
 
     # ---- ticket context extraction ------------------------------------------
     @staticmethod
@@ -398,6 +506,7 @@ class AssistantEngine:
     ) -> Dict[str, Any]:
         started = time.perf_counter()
         timings: Dict[str, Any] = {}
+        tracer = RequestTracer.start_trace()
         history = history or []
 
         def finalize_and_return(res: Dict[str, Any]) -> Dict[str, Any]:
@@ -439,6 +548,11 @@ class AssistantEngine:
                 }
             }
             res["timings"] = timings
+            res["trace"] = tracer.finish(
+                action=res.get("action"),
+                cache_hit=res.get("cache_hit", False),
+                language=res.get("language"),
+            )
             return res
 
         def lap(name: str, since: float) -> float:
@@ -508,8 +622,19 @@ class AssistantEngine:
                        catalog_overview=self._catalog_overview(), personal_tools=list(PERSONAL_DATA_TOOLS),
                        directory_vocab=directory.vocabulary(), lang_hint=lang)
         mark = lap("understand", mark)
+        from .understanding import apply_preprocess_confidence_gate
+        u = apply_preprocess_confidence_gate(u, message, min_confidence=PREPROCESS_MIN_CONFIDENCE)
         u.department = self._route(u.department)
         lang = lang or u.language or detect_language(message)
+        tracer.record(
+            "preprocess",
+            duration_ms=timings.get("understand", 0.0),
+            intent=u.intent,
+            language=lang,
+            confidence=getattr(u, "confidence", 1.0),
+            min_confidence=PREPROCESS_MIN_CONFIDENCE,
+            ignored=getattr(u, "preprocess_ignored", False),
+        )
         result: Dict[str, Any] = {
             "answer": "", "action": "answer", "sources": [], "transfer": None, "ticket_id": None,
             "escalated": False, "can_escalate": False, "cache_hit": False, "language": lang,
@@ -573,6 +698,135 @@ class AssistantEngine:
             result.update(answer=t("TRANSFER_DECLINED", lang=lang), action="smalltalk")
             return finalize_and_return(result)
 
+        # 1b. Pending transfer slot-collection (user replied with requested details like ID / address / date).
+        pending_offer = self._peek_offer(session_id)
+        last_asst_offer = self._last_assistant_offered_transfer(history)
+        if u.intent != "transfer_reply" and (pending_offer or last_asst_offer) and self._looks_like_slot_values(message):
+            offer = dict(pending_offer) if pending_offer else None
+            if not offer:
+                prev_user_msgs = [
+                    h.get("content", "")
+                    for h in history
+                    if isinstance(h, dict) and h.get("role") == "user"
+                ]
+                last_real_q = prev_user_msgs[-1] if prev_user_msgs else u.standalone_question
+                inferred_dept = u.department
+                if not inferred_dept and last_asst_offer:
+                    for known_dept in self._departments():
+                        if known_dept in last_asst_offer:
+                            inferred_dept = known_dept
+                            break
+                offer = {
+                    "department": inferred_dept or "الاستعلامات العامة",
+                    "summary": last_real_q or u.case_summary or "طلب تحويل / متابعة",
+                    "priority": u.urgency,
+                    "request_kind": "طلب تحويل",
+                    "question": last_real_q,
+                }
+
+            slots = self._extract_transfer_slots(message)
+            existing_details = dict(offer.get("details") or {})
+            for k_slot in ("subscription_number", "address", "date", "phone"):
+                if slots.get(k_slot):
+                    existing_details[k_slot] = slots[k_slot]
+            offer["details"] = existing_details
+
+            detail_lines: List[str] = []
+            if existing_details.get("subscription_number"):
+                detail_lines.append(f"• رقم الاشتراك: {existing_details['subscription_number']}")
+            if existing_details.get("address"):
+                detail_lines.append(f"• العنوان الجديد: {existing_details['address']}")
+            if existing_details.get("date"):
+                detail_lines.append(f"• موعد الانتقال: {existing_details['date']}")
+            if existing_details.get("phone"):
+                detail_lines.append(f"• رقم الهاتف: {existing_details['phone']}")
+            if not detail_lines and slots.get("raw"):
+                detail_lines.append(f"• التفاصيل المرفقة: {slots['raw']}")
+
+            details_block = "\n".join(detail_lines)
+            base_summary = (offer.get("summary") or "").strip()
+            flat_details = " | ".join(l.lstrip("• ").strip() for l in detail_lines)
+            if flat_details and flat_details not in base_summary:
+                offer["summary"] = f"{base_summary} ({flat_details})" if base_summary else flat_details
+
+            department = offer.get("department") or u.department or "الاستعلامات العامة"
+            has_explicit_consent = any(
+                w in message.lower() for w in ("نعم", "أوافق", "موافق", "تمام", "حوّل", "حول", "أرسل", "yes", "ok", "sure")
+            )
+            if has_explicit_consent:
+                self._take_offer(session_id)
+                ok, ticket_id = self._create_ticket(offer, u, history, session_id, user)
+                if ticket_id is not None:
+                    s_id = str(ticket_id).lstrip("#")
+                    ticket_id = int(s_id) if s_id.isdigit() else s_id
+                ticket_msg = self._ticket_message(ok, ticket_id, department, lang)
+                ack = (
+                    f"تم استلام التفاصيل التالية وإرفاقها مع طلبك:\n{details_block}\n\n{ticket_msg}"
+                    if lang != "en"
+                    else f"Received your details and attached them to your request:\n{details_block}\n\n{ticket_msg}"
+                )
+                result.update(
+                    answer=format_assistant_reply(ack, lang),
+                    action="transfer_now",
+                    transfer=offer,
+                    ticket_id=ticket_id,
+                    escalated=ok,
+                    ticket_created=ok,
+                )
+                return finalize_and_return(result)
+
+            self._remember_offer(session_id, offer)
+            confirm_msg = (
+                f"تم استلام التفاصيل التالية:\n{details_block}\n\n"
+                f"هل أؤكد إرسال الطلب الآن إلى *{department}* بهذه البيانات؟"
+                if lang != "en"
+                else f"I have captured the following details:\n{details_block}\n\n"
+                     f"Shall I submit the request to *{department}* with these details?"
+            )
+            result.update(
+                answer=format_assistant_reply(confirm_msg, lang),
+                action="offer_transfer",
+                transfer=offer,
+                can_escalate=True,
+                quick_replies=[
+                    {"id": "CONFIRM_ESCALATION_YES", "title": "نعم، حوّل طلبي" if lang != "en" else "Yes, submit request"},
+                    {"id": "CONFIRM_ESCALATION_NO", "title": "لا، شكراً" if lang != "en" else "No, thank you"},
+                ],
+            )
+            return finalize_and_return(result)
+
+        # 1c. TEL-17 Price Discrepancy Report (employee quoted a fiber/telecom price different from the website).
+        if self._is_telecom_price_discrepancy(message) and u.intent in ("question", "case", "transfer_request", "unclear"):
+            dept = self._route("الدائرة العقارية والتمويل – موظف خدمة الزملاء") or "الدائرة العقارية والتمويل – موظف خدمة الزملاء"
+            offer = {
+                "department": dept,
+                "summary": f"ملاحظة اختلاف سعر الفايبر/الاتصالات بين الموظف والموقع: {message.strip()}",
+                "priority": u.urgency or "normal",
+                "request_kind": "مقترح",
+                "question": message.strip(),
+            }
+            self._remember_offer(session_id, offer)
+            tel17_reply = (
+                "شكراً لتنبيهي. الأسعار المنشورة قد لا تكون محدثة، ولأورانج تحديداً صفحتان بأسعار مختلفة على الموقع. "
+                "السعر الملزم هو ما يعطيك إياه موظف الشركة في عقدك.\n\n"
+                f"سأرسل ملاحظتك إلى *{dept}* لتوحيد الأسعار على الموقع. أي عرض، وكم السعر الذي قيل لك؟ وهل توافق على الإرسال؟"
+                if lang != "en"
+                else "Thank you for flagging this. Published prices on the site may not be up to date (Orange specifically has two pages showing different prices on the site). "
+                     "The binding price is the one provided by the company representative in your contract.\n\n"
+                     f"I can forward your note to *{dept}* to unify the prices on the site. Which offer and what price were quoted to you, and would you like me to send it?"
+            )
+            result.update(
+                answer=format_assistant_reply(tel17_reply, lang),
+                action="offer_transfer",
+                transfer=offer,
+                can_escalate=True,
+                quick_replies=[
+                    {"id": "CONFIRM_ESCALATION_YES", "title": "نعم، حوّل طلبي" if lang != "en" else "Yes, forward my request"},
+                    {"id": "CONFIRM_ESCALATION_NO", "title": "لا، شكراً" if lang != "en" else "No, thank you"},
+                ],
+            )
+            return finalize_and_return(result)
+
         # 2. The member's own records.
         if u.intent == "personal_data":
             from src.services.jea_user_query_service import get_user_query_service
@@ -600,10 +854,23 @@ class AssistantEngine:
         is_voice = bool((user or {}).get("channel") == "voice" or (session_id and str(session_id).startswith("voice-")))
         pack = self.evidence.gather(u, exclude_flows=exclude_flows, is_voice=is_voice, timings=timings)
         mark = lap("retrieve", mark)
+        tracer.record(
+            "retrieve",
+            duration_ms=timings.get("retrieve", 0.0),
+            evidence_count=len(getattr(pack, "evidence", []) or []),
+            examples_count=len(getattr(pack, "examples", []) or []),
+        )
         comp, verdict, rounds = self._compose_verified(
             u, pack, history, self._member_context(user), self._member_text(message, history),
             is_voice=is_voice, timings=timings)
         lap("compose_verify", mark)
+        tracer.record(
+            "compose_verify",
+            duration_ms=timings.get("compose_verify", 0.0),
+            action=comp.action,
+            verified=verdict.ok,
+            rounds=rounds,
+        )
         result["verification"] = {**verdict_dict(verdict), "rounds": rounds}
 
         if comp.error and not comp.answer:
@@ -676,6 +943,18 @@ class AssistantEngine:
 
         is_voice = bool((user or {}).get("channel") == "voice" or (session_id and str(session_id).startswith("voice-")))
 
+        # For text/WhatsApp/web channels, always run the full verified pipeline (compose + verify + repair + transfer)
+        # and replay the verified answer in chunks so quality never degrades vs non-streaming.
+        if not is_voice:
+            result = self.respond(message, history, session_id, user, lang=lang)
+            yield {"type": "meta", "sources": result.get("sources", []), "cache_hit": result.get("cache_hit", False)}
+            words = result["answer"].split(" ")
+            for i in range(0, len(words), chunk_words):
+                piece = " ".join(words[i:i + chunk_words])
+                yield {"type": "token", "token": piece if i + chunk_words >= len(words) else piece + " "}
+            yield {"type": "done", **result}
+            return
+
         try:
             u = self.understand(message, history, session_id)
             lang = lang or u.language or "ar"
@@ -690,7 +969,11 @@ class AssistantEngine:
                 yield {"type": "done", **cached, "cache_hit": True}
                 return
 
-            if u.intent != "question":
+            is_slot_reply = bool(
+                (self._peek_offer(session_id) or self._last_assistant_offered_transfer(history))
+                and self._looks_like_slot_values(message)
+            )
+            if u.intent != "question" or is_slot_reply or self._is_telecom_price_discrepancy(message):
                 result = self.respond(message, history, session_id, user, lang=lang)
                 yield {"type": "meta", "sources": [], "cache_hit": False}
                 words = result["answer"].split(" ")
@@ -711,7 +994,8 @@ class AssistantEngine:
                 member_context=self._member_context(user),
                 is_voice=is_voice,
             )
-            max_tokens = 300 if is_voice else 1500
+            from src.config import LLM_MAX_TOKENS
+            max_tokens = 300 if is_voice else max(4000, int(LLM_MAX_TOKENS or 4000))
             token_generator = get_llm().chat_stream(messages, fast=is_voice, max_tokens=max_tokens)
             answer_stream = stream_json_answer_field(token_generator)
             answer_tokens = []
@@ -719,8 +1003,11 @@ class AssistantEngine:
                 answer_tokens.append(tok)
                 yield {"type": "token", "token": tok}
 
-            full_answer = "".join(answer_tokens).strip()
+            raw_answer = "".join(answer_tokens).strip()
+            full_answer = format_assistant_reply(raw_answer, lang) if raw_answer else ""
             if full_answer:
+                if full_answer != raw_answer:
+                    yield {"type": "replace", "answer": full_answer}
                 result = {
                     "answer": full_answer,
                     "sources": used_sources,
@@ -739,6 +1026,7 @@ class AssistantEngine:
 
         result = self.respond(message, history, session_id, user, lang=lang)
         yield {"type": "meta", "sources": result.get("sources", []), "cache_hit": result.get("cache_hit", False)}
+        yield {"type": "replace", "answer": result["answer"]}
         words = result["answer"].split(" ")
         for i in range(0, len(words), chunk_words):
             piece = " ".join(words[i:i + chunk_words])

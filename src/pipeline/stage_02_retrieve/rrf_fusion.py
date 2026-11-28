@@ -1,3 +1,4 @@
+import hashlib
 from typing import Any, Dict, List, Optional, Sequence
 
 
@@ -32,6 +33,8 @@ class RRFFusion:
             weights: optional per-branch weights (same length as ranked_lists).
                 ``None`` reproduces classic equal-weight RRF.
         """
+        if top_k <= 0 or not ranked_lists:
+            return []
         if weights is None:
             weights = [1.0] * len(ranked_lists)
 
@@ -43,7 +46,7 @@ class RRFFusion:
             list_name = f"branch_{list_idx}"
             weight = weights[list_idx] if list_idx < len(weights) else 1.0
             for rank, doc in enumerate(rank_list, start=1):
-                doc_id = doc.get("chunk_id") or doc.get("id") or str(hash(doc.get("text", "")[:50]))
+                doc_id = doc.get("chunk_id") or doc.get("id") or hashlib.md5((doc.get("text") or "").encode("utf-8")).hexdigest()
                 if doc_id not in doc_map:
                     doc_map[doc_id] = doc
                     scores[doc_id] = 0.0

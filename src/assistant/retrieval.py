@@ -270,19 +270,31 @@ class EvidenceRetriever:
             vectors = self._embed_all(u.all_queries() + flow_queries)
             if timings is not None:
                 timings["embedding"] = round((time.perf_counter() - t_emb) * 1000.0, 1)
-        per_sub = self.search_official(u, vectors, is_voice=is_voice, timings=timings) if u.needs_search else []
-        catalog = getattr(self.retriever, "catalog", None) if per_sub else None
+        if u.needs_search and u.intent != "personal_data":
+            from concurrent.futures import ThreadPoolExecutor
 
-        # Published website answers take precedence over documents, so their room is kept first.
-        website: List[Flow] = []
-        budget = MAX_CONTEXT_CHARS
-        if u.intent != "personal_data":
             queries = [q for q in flow_queries if q and q.strip()]
             qvecs = [vectors[q.strip()] for q in queries if q.strip() in vectors]
+
+            def _run_flows():
+                t0 = time.perf_counter()
+                res = self.flows.search(
+                    queries,
+                    k=FLOW_EXAMPLES_K,
+                    exclude=exclude_flows,
+                    query_vectors=qvecs if len(qvecs) == len(queries) else None,
+                )
+                return res, round((time.perf_counter() - t0) * 1000.0, 1)
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                fut_flows = pool.submit(_run_flows)
+                per_sub = self.search_official(u, vectors, is_voice=is_voice, timings=timings)
+                flow_hits, flows_ms = fut_flows.result()
+            catalog = getattr(self.retriever, "catalog", None) if per_sub else None
+            website: List[Flow] = []
+            budget = MAX_CONTEXT_CHARS
             web_budget = _WEBSITE_CHARS
-            t_flows = time.perf_counter()
-            for flow, _ in self.flows.search(queries, k=FLOW_EXAMPLES_K, exclude=exclude_flows,
-                                             query_vectors=qvecs if len(qvecs) == len(queries) else None):
+            for flow, _ in flow_hits:
                 pack.examples.append(flow)
                 answer = flow.assistant_text()
                 if flow.citable and flow.kind == "dialogue" and answer and len(answer) <= web_budget:
@@ -290,7 +302,29 @@ class EvidenceRetriever:
                     budget -= len(answer)
                     website.append(flow)
             if timings is not None:
-                timings["flows_search"] = round((time.perf_counter() - t_flows) * 1000.0, 1)
+                timings["flows_search"] = flows_ms
+        else:
+            per_sub = self.search_official(u, vectors, is_voice=is_voice, timings=timings) if u.needs_search else []
+            catalog = getattr(self.retriever, "catalog", None) if per_sub else None
+
+            # Published website answers take precedence over documents, so their room is kept first.
+            website = []
+            budget = MAX_CONTEXT_CHARS
+            if u.intent != "personal_data":
+                queries = [q for q in flow_queries if q and q.strip()]
+                qvecs = [vectors[q.strip()] for q in queries if q.strip() in vectors]
+                web_budget = _WEBSITE_CHARS
+                t_flows = time.perf_counter()
+                for flow, _ in self.flows.search(queries, k=FLOW_EXAMPLES_K, exclude=exclude_flows,
+                                                 query_vectors=qvecs if len(qvecs) == len(queries) else None):
+                    pack.examples.append(flow)
+                    answer = flow.assistant_text()
+                    if flow.citable and flow.kind == "dialogue" and answer and len(answer) <= web_budget:
+                        web_budget -= len(answer)
+                        budget -= len(answer)
+                        website.append(flow)
+                if timings is not None:
+                    timings["flows_search"] = round((time.perf_counter() - t_flows) * 1000.0, 1)
 
         # Round-robin over sub-questions in relevance order, one passage per parent.
         seen_parents = set()

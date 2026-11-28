@@ -23,6 +23,10 @@ import requests
 from src.config import (
     LLM_API_KEY,
     LLM_BASE_URL,
+    LLM_FALLBACK_API_KEY,
+    LLM_FALLBACK_BASE_URL,
+    LLM_FALLBACK_MODEL,
+    LLM_FALLBACK_PROVIDER,
     LLM_FAST_MODEL,
     LLM_MAX_TOKENS,
     LLM_MODEL,
@@ -42,75 +46,126 @@ class LLMError(RuntimeError):
     """The model could not be reached or did not return a usable reply."""
 
 
-def parse_json_reply(text: str) -> Dict[str, Any]:
-    """Parse a JSON object from a model reply (tolerates code fences, stray prose, and truncated JSON)."""
+class LLMTruncatedError(LLMError):
+    """The model output was cut off by max_tokens / length limit."""
+
+
+def _parse_json_reply_meta(text: str) -> tuple[Dict[str, Any], bool]:
+    """Parse a JSON object from a model reply, returning (dict, was_truncated)."""
     cleaned = _FENCE_RE.sub("", _THINK_RE.sub("", text or "")).strip()
     try:
         value = json.loads(cleaned)
+        if not isinstance(value, dict):
+            raise LLMError("The model reply is JSON but not an object.")
+        return value, False
     except json.JSONDecodeError:
         start, end = cleaned.find("{"), cleaned.rfind("}")
         if start >= 0 and end > start:
             try:
                 value = json.loads(cleaned[start:end + 1])
+                if not isinstance(value, dict):
+                    raise LLMError("The model reply is JSON but not an object.")
+                return value, False
             except json.JSONDecodeError:
-                value = None
-        else:
-            value = None
+                pass
 
-        if value is None:
-            # Fallback: Truncated JSON containing "answer": "..."
-            ans_match = re.search(r'"answer"\s*:\s*"((?:[^"\\]|\\.)*)', cleaned)
-            if ans_match:
-                try:
-                    extracted = json.loads(f'"{ans_match.group(1)}"')
-                except Exception:
-                    extracted = ans_match.group(1)
-                return {"action": "answer", "answer": extracted, "claims": [], "transfer": None}
-            raise LLMError("The model reply is not JSON.")
-    if not isinstance(value, dict):
-        raise LLMError("The model reply is JSON but not an object.")
+        # Fallback: Truncated JSON containing "answer": "..."
+        ans_match = re.search(r'"answer"\s*:\s*"((?:[^"\\]|\\.)*)', cleaned)
+        if ans_match:
+            raw_ans = ans_match.group(1)
+            try:
+                extracted = json.loads(f'"{raw_ans}"')
+            except Exception:
+                extracted = raw_ans
+            return {"action": "answer", "answer": extracted, "claims": [], "transfer": None}, True
+        raise LLMError("The model reply is not JSON.")
+
+
+def parse_json_reply(text: str) -> Dict[str, Any]:
+    """Parse a JSON object from a model reply (tolerates code fences, stray prose, and truncated JSON)."""
+    value, _ = _parse_json_reply_meta(text)
     return value
 
 
 def stream_json_answer_field(token_stream: Generator[str, None, None]) -> Generator[str, None, None]:
-    """Yield answer text tokens from a streamed JSON response {"action": "...", "answer": "..."} as they arrive."""
+    """Yield answer text tokens from a streamed JSON response {"action": "...", "answer": "..."} as they arrive.
+
+    Raises LLMTruncatedError if the stream ends inside the JSON "answer" string before its closing quote.
+    """
     buffer = ""
     in_answer = False
+    saw_answer_start = False
+    saw_answer_end = False
+    plain_mode = False
     escape = False
+    unicode_buf: Optional[str] = None
+
+    _SIMPLE_ESCAPES = {
+        "n": "\n",
+        "r": "\r",
+        "t": "\t",
+        "b": "\b",
+        "f": "\f",
+        '"': '"',
+        "\\": "\\",
+        "/": "/",
+    }
+
+    def _consume_chars(chars: str):
+        nonlocal in_answer, saw_answer_end, escape, unicode_buf
+        out: List[str] = []
+        for char in chars:
+            if unicode_buf is not None:
+                unicode_buf += char
+                if len(unicode_buf) == 4:
+                    try:
+                        out.append(chr(int(unicode_buf, 16)))
+                    except ValueError:
+                        out.append("\\u" + unicode_buf)
+                    unicode_buf = None
+                continue
+            if escape:
+                escape = False
+                if char == "u":
+                    unicode_buf = ""
+                else:
+                    out.append(_SIMPLE_ESCAPES.get(char, char))
+                continue
+            if char == "\\":
+                escape = True
+            elif char == '"':
+                in_answer = False
+                saw_answer_end = True
+                break
+            else:
+                out.append(char)
+        return out
+
     for chunk in token_stream:
-        if not in_answer:
+        if not in_answer and not saw_answer_end:
             buffer += chunk
             match = re.search(r'"answer"\s*:\s*"', buffer)
             if match:
                 in_answer = True
+                saw_answer_start = True
                 after = buffer[match.end():]
-                for char in after:
-                    if escape:
-                        yield char
-                        escape = False
-                    elif char == '\\':
-                        escape = True
-                    elif char == '"':
-                        in_answer = False
-                        break
-                    else:
-                        yield char
+                buffer = ""
+                for piece in _consume_chars(after):
+                    yield piece
             elif len(buffer) > 60 and not buffer.lstrip().startswith("{"):
                 in_answer = True
+                plain_mode = True
                 yield buffer
                 buffer = ""
-        else:
-            for char in chunk:
-                if escape:
-                    yield char
-                    escape = False
-                elif char == '\\':
-                    escape = True
-                elif char == '"':
-                    in_answer = False
-                    break
-                else:
-                    yield char
+        elif in_answer:
+            if plain_mode:
+                yield chunk
+            else:
+                for piece in _consume_chars(chunk):
+                    yield piece
+
+    if saw_answer_start and in_answer and not saw_answer_end and not plain_mode:
+        raise LLMTruncatedError("Streamed JSON answer was truncated before closing quote.")
 
 
 class LLMClient:
@@ -123,6 +178,7 @@ class LLMClient:
         timeout: float = LLM_TIMEOUT_SEC,
         retries: int = 2,
         provider: Optional[str] = None,
+        fallbacks: Optional[List[Dict[str, Any]]] = None,
     ):
         if provider:
             self.provider = provider.lower()
@@ -144,6 +200,42 @@ class LLMClient:
         adapter = requests.adapters.HTTPAdapter(pool_connections=10, pool_maxsize=20, max_retries=1)
         self._session.mount("https://", adapter)
         self._session.mount("http://", adapter)
+
+        # Model router / fallback gateway targets
+        if fallbacks is not None:
+            self._fallback_configs = list(fallbacks)
+        elif LLM_FALLBACK_MODEL or LLM_FALLBACK_BASE_URL:
+            self._fallback_configs = [{
+                "base_url": LLM_FALLBACK_BASE_URL or self.base_url,
+                "api_key": LLM_FALLBACK_API_KEY or self.api_key,
+                "model": LLM_FALLBACK_MODEL or self.model,
+                "fast_model": LLM_FALLBACK_MODEL or self.fast_model,
+                "provider": LLM_FALLBACK_PROVIDER or None,
+                "timeout": timeout,
+                "retries": 1,
+            }]
+        else:
+            self._fallback_configs = []
+        self._fallback_clients: Optional[List["LLMClient"]] = None
+
+    def _get_fallback_clients(self) -> List["LLMClient"]:
+        if self._fallback_clients is None:
+            clients: List[LLMClient] = []
+            for cfg in self._fallback_configs:
+                c = LLMClient(
+                    base_url=cfg.get("base_url", ""),
+                    api_key=cfg.get("api_key", ""),
+                    model=cfg.get("model", self.model),
+                    fast_model=cfg.get("fast_model", cfg.get("model", self.model)),
+                    timeout=float(cfg.get("timeout", self.timeout)),
+                    retries=int(cfg.get("retries", 1)),
+                    provider=cfg.get("provider"),
+                    fallbacks=[],  # prevent recursive fallback chains
+                )
+                if c.configured:
+                    clients.append(c)
+            self._fallback_clients = clients
+        return self._fallback_clients
 
     @property
     def configured(self) -> bool:
@@ -211,7 +303,7 @@ class LLMClient:
         url = f"{self.base_url}/v1/messages" if not self.base_url.endswith("/v1/messages") else self.base_url
 
         last_error = ""
-        attempt = 0
+        attempt, grown = 0, 0
         while attempt <= self.retries:
             try:
                 resp = self._post(url, headers=headers, json=payload, timeout=(5.0, self.timeout))
@@ -220,6 +312,13 @@ class LLMClient:
             else:
                 if resp.status_code == 200:
                     data = resp.json()
+                    if (data.get("stop_reason") == "max_tokens" and grown < 2
+                            and payload.get("max_tokens", 0) < _MAX_BUDGET):
+                        payload["max_tokens"] = min(_MAX_BUDGET, int(payload["max_tokens"]) * 4)
+                        grown += 1
+                        logger.info("Anthropic reply cut off by max_tokens; retrying with max_tokens=%s",
+                                    payload["max_tokens"])
+                        continue
                     content_blocks = data.get("content", [])
                     text = "".join(b.get("text", "") for b in content_blocks if b.get("type") == "text")
                     return _THINK_RE.sub("", text).strip()
@@ -242,7 +341,7 @@ class LLMClient:
         logger.warning("Anthropic LLM call failed (%s): %s", model, last_error)
         raise LLMError(last_error or "The Anthropic model call failed.")
 
-    def chat(
+    def _chat_primary(
         self,
         messages: List[Dict[str, str]],
         *,
@@ -317,11 +416,60 @@ class LLMClient:
         logger.warning("LLM call failed (%s): %s", model, last_error)
         raise LLMError(last_error or "The model call failed.")
 
+    def chat(
+        self,
+        messages: List[Dict[str, str]],
+        *,
+        json_mode: bool = False,
+        fast: bool = False,
+        temperature: float = 0.0,
+        max_tokens: int = LLM_MAX_TOKENS,
+    ) -> str:
+        try:
+            return self._chat_primary(
+                messages,
+                json_mode=json_mode,
+                fast=fast,
+                temperature=temperature,
+                max_tokens=max_tokens,
+            )
+        except LLMError as primary_exc:
+            fallbacks = self._get_fallback_clients()
+            if not fallbacks:
+                raise
+            for fb in fallbacks:
+                try:
+                    logger.warning(
+                        "Primary LLM (%s/%s) failed (%s); routing to fallback (%s/%s)",
+                        self.provider, self.model, primary_exc, fb.provider, fb.model,
+                    )
+                    return fb._chat_primary(
+                        messages,
+                        json_mode=json_mode,
+                        fast=fast,
+                        temperature=temperature,
+                        max_tokens=max_tokens,
+                    )
+                except LLMError as fb_exc:
+                    logger.warning("Fallback LLM (%s/%s) also failed: %s", fb.provider, fb.model, fb_exc)
+                    primary_exc = fb_exc
+            raise primary_exc
+
     def chat_json(self, messages: List[Dict[str, str]], **kwargs: Any) -> Dict[str, Any]:
-        """Chat call that must return a JSON object; one corrective retry on bad JSON."""
+        """Chat call that must return a JSON object; retries on truncation or bad JSON."""
         text = self.chat(messages, json_mode=True, **kwargs)
         try:
-            return parse_json_reply(text)
+            parsed, was_truncated = _parse_json_reply_meta(text)
+            if was_truncated:
+                cur_budget = int(kwargs.get("max_tokens") or LLM_MAX_TOKENS or 4000)
+                if cur_budget < _MAX_BUDGET:
+                    bigger = min(_MAX_BUDGET, max(8000, cur_budget * 2))
+                    logger.warning("chat_json received truncated JSON; retrying with max_tokens=%s", bigger)
+                    retry_kwargs = {**kwargs, "max_tokens": bigger}
+                    text2 = self.chat(messages, json_mode=True, **retry_kwargs)
+                    parsed2, _ = _parse_json_reply_meta(text2)
+                    return parsed2
+            return parsed
         except LLMError:
             retry = messages + [
                 {"role": "assistant", "content": text},
@@ -395,6 +543,7 @@ class LLMClient:
                 return
             raise LLMError(f"HTTP {resp.status_code}: {body}")
 
+        stop_reason = None
         for raw_line in resp.iter_lines(decode_unicode=True):
             if not raw_line:
                 continue
@@ -414,8 +563,14 @@ class LLMClient:
                         text = delta.get("text", "")
                         if text:
                             yield text
+                elif evt_type == "message_delta":
+                    delta = event.get("delta", {})
+                    if delta.get("stop_reason"):
+                        stop_reason = delta.get("stop_reason")
                 elif evt_type == "message_stop":
                     break
+        if stop_reason == "max_tokens":
+            raise LLMTruncatedError(f"Anthropic stream cut off at max_tokens={max_tokens}")
 
     def _chat_openai_stream(
         self,
@@ -450,6 +605,7 @@ class LLMClient:
                 return
             raise LLMError(f"HTTP {resp.status_code}: {body}")
 
+        finish_reason = None
         for raw_line in resp.iter_lines(decode_unicode=True):
             if not raw_line:
                 continue
@@ -462,14 +618,18 @@ class LLMClient:
                     event = json.loads(data_str)
                     choices = event.get("choices", [])
                     if choices:
+                        if choices[0].get("finish_reason"):
+                            finish_reason = choices[0].get("finish_reason")
                         delta = choices[0].get("delta", {})
                         content = delta.get("content", "")
                         if content:
                             yield content
                 except Exception:
                     continue
+        if finish_reason == "length":
+            raise LLMTruncatedError(f"OpenAI stream cut off at max_tokens={max_tokens}")
 
-    def chat_stream(
+    def _chat_stream_primary(
         self,
         messages: List[Dict[str, str]],
         *,
@@ -484,6 +644,40 @@ class LLMClient:
             yield from self._chat_anthropic_stream(model, messages, temperature, max_tokens)
         else:
             yield from self._chat_openai_stream(model, messages, temperature, max_tokens)
+
+    def chat_stream(
+        self,
+        messages: List[Dict[str, str]],
+        *,
+        fast: bool = False,
+        temperature: float = 0.0,
+        max_tokens: int = LLM_MAX_TOKENS,
+    ) -> Generator[str, None, None]:
+        yielded = False
+        try:
+            for chunk in self._chat_stream_primary(
+                messages, fast=fast, temperature=temperature, max_tokens=max_tokens
+            ):
+                yielded = True
+                yield chunk
+            return
+        except LLMError as primary_exc:
+            fallbacks = self._get_fallback_clients()
+            if yielded or not fallbacks:
+                raise
+            for fb in fallbacks:
+                try:
+                    logger.warning(
+                        "Primary stream (%s/%s) failed before first token (%s); routing to fallback (%s/%s)",
+                        self.provider, self.model, primary_exc, fb.provider, fb.model,
+                    )
+                    yield from fb._chat_stream_primary(
+                        messages, fast=fast, temperature=temperature, max_tokens=max_tokens
+                    )
+                    return
+                except LLMError as fb_exc:
+                    primary_exc = fb_exc
+            raise primary_exc
 
 
 _shared: Optional[LLMClient] = None
