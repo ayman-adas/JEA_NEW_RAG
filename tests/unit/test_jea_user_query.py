@@ -43,6 +43,18 @@ class TestUserIdentityExtraction:
         num, utype, phone = self.service.extract_identity(None, query, history)
         assert num == "54321"
 
+    def test_rejects_uuid_and_tracking_ids_as_engineer_number(self):
+        # A browser session / visitor UUID must NEVER be parsed as an engineer number
+        ctx = {"user_id": "4bca607f-f6d5-46f3-9135-61240ff2aa08"}
+        num, utype, phone = self.service.extract_identity(ctx, "كم الذمم المالية؟")
+        assert num is None
+
+    def test_prefers_text_number_when_context_contains_uuid(self):
+        ctx = {"user_id": "4bca607f-f6d5-46f3-9135-61240ff2aa08"}
+        query = "أنا مهندس ورقمي 998877 كم رصيدي؟"
+        num, utype, phone = self.service.extract_identity(ctx, query)
+        assert num == "998877"
+
 
 @pytest.mark.unit
 class TestPersonalDataRouting:
@@ -55,6 +67,12 @@ class TestPersonalDataRouting:
         ctx = {"engineer_number": "12345", "user_type": "2"}
         assert self.service.handle_personal_inquiry("ما هي شروط التقاعد؟", ctx, intent=None) is None
         assert self.service.handle_personal_inquiry("x", ctx, intent="weather") is None
+
+    def test_general_pension_fund_question_is_not_handled_as_personal_data(self):
+        ctx = {"engineer_number": "12345", "user_type": "2"}
+        # General query about pension fund and financial situation should return None to let RAG answer it
+        res = self.service.handle_personal_inquiry("اخبرني عن صندوق التقاعد والوضع المالي", ctx, intent="financial")
+        assert res is None
 
     @patch("src.services.jea_user_query_service.JeaUserQueryService.get_experiences", return_value=[])
     @patch("src.services.jea_user_query_service.JeaUserQueryService.format_experiences", return_value="خبرات")

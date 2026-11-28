@@ -88,26 +88,61 @@ class TicketRegistry:
 
         return self.get_ticket(ticket_id) or {"id": ticket_id, "status": "open"}
 
-    def find_open(self, session_id: Optional[str], query: str = "") -> Optional[Dict[str, Any]]:
-        """An already-open ticket for the same session (avoids duplicates)."""
+    def find_open(self, session_id: Optional[str], query: str = "", max_age_seconds: int = 300) -> Optional[Dict[str, Any]]:
+        """An already-open ticket for the same session within max_age_seconds (avoids duplicates)."""
         if not session_id:
             return None
         with self._lock, self._connection() as conn:
             cursor = conn.cursor()
-            if query:
+            if query and len(query.strip()) >= 5:
                 cursor.execute(
                     "SELECT * FROM support_tickets WHERE session_id = ? AND query = ? AND status = 'open' "
+                    "AND datetime(created_at) >= datetime('now', ? || ' seconds') "
                     "ORDER BY id DESC LIMIT 1;",
-                    (session_id, query),
+                    (session_id, query, -max_age_seconds),
                 )
-            else:
+            elif not query:
                 cursor.execute(
                     "SELECT * FROM support_tickets WHERE session_id = ? AND status = 'open' "
+                    "AND datetime(created_at) >= datetime('now', ? || ' seconds') "
                     "ORDER BY id DESC LIMIT 1;",
-                    (session_id,),
+                    (session_id, -max_age_seconds),
                 )
+            else:
+                return None
             row = cursor.fetchone()
             return self._format_row(dict(row)) if row else None
+
+    def find_by_user_or_ref(
+        self,
+        session_id: Optional[str] = None,
+        phone: Optional[str] = None,
+        ref_id: Optional[str] = None,
+        limit: int = 3,
+    ) -> List[Dict[str, Any]]:
+        """Look up tickets by reference_id, phone number, or session_id for follow-up inquiries."""
+        clauses: List[str] = []
+        params: List[Any] = []
+        if ref_id:
+            clean = str(ref_id).lstrip("#").strip()
+            clauses.append("(reference_id = ? OR CAST(id AS TEXT) = ?)")
+            params.extend([clean, clean])
+        if phone:
+            clauses.append("user_phone = ?")
+            params.append(str(phone).strip())
+        if session_id:
+            clauses.append("session_id = ?")
+            params.append(session_id)
+        if not clauses:
+            return []
+        where = " OR ".join(clauses)
+        with self._lock, self._connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                f"SELECT * FROM support_tickets WHERE {where} ORDER BY id DESC LIMIT ?;",
+                (*params, limit),
+            )
+            return [self._format_row(dict(r)) for r in cursor.fetchall()]
 
     def update_phone(self, session_id: Optional[str], ticket_id: Any, phone: str) -> bool:
         """Attaches a valid user phone number to an existing open ticket."""
@@ -144,6 +179,37 @@ class TicketRegistry:
             cursor.execute("SELECT * FROM support_tickets WHERE id = ?;", (ticket_id,))
             row = cursor.fetchone()
             return self._format_row(dict(row)) if row else None
+
+    def find_by_user_or_ref(
+        self,
+        session_id: Optional[str] = None,
+        phone: Optional[str] = None,
+        ref_id: Optional[str] = None,
+        limit: int = 3,
+    ) -> List[Dict[str, Any]]:
+        """Look up tickets by reference_id, phone number, or session_id for follow-up inquiries."""
+        clauses: List[str] = []
+        params: List[Any] = []
+        if ref_id:
+            clean = str(ref_id).lstrip("#").strip()
+            clauses.append("(reference_id = ? OR CAST(id AS TEXT) = ?)")
+            params.extend([clean, clean])
+        if phone:
+            clauses.append("user_phone = ?")
+            params.append(str(phone).strip())
+        if session_id:
+            clauses.append("session_id = ?")
+            params.append(session_id)
+        if not clauses:
+            return []
+        where = " OR ".join(clauses)
+        with self._lock, self._connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                f"SELECT * FROM support_tickets WHERE {where} ORDER BY id DESC LIMIT ?;",
+                (*params, limit),
+            )
+            return [self._format_row(dict(r)) for r in cursor.fetchall()]
 
     def update_status(self, ticket_id: int, status: str) -> bool:
         with self._lock, self._connection() as conn:

@@ -164,6 +164,8 @@ async def end_whatsapp_call(
     x_internal_token: Optional[str] = Header(None, alias="x-internal-token"),
 ):
     """Manually or internally ends a WhatsApp VoIP call."""
+    if not is_valid_internal_token(x_internal_token):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid internal token")
     manager = get_whatsapp_webrtc_manager()
     await manager.end_call(call_id)
     return {"status": "ok", "call_id": call_id, "message": "Call terminated"}

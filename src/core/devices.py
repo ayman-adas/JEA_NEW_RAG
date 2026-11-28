@@ -25,3 +25,15 @@ def pick_device(requested: str) -> str:
     except Exception:  # noqa: BLE001
         pass
     return "cpu"
+
+
+def pick_onnx_provider(device: str) -> str:
+    """Return ``CUDAExecutionProvider`` when ``device == 'cuda'`` and ORT GPU is installed, else ``CPUExecutionProvider``."""
+    if str(device or "").lower() == "cuda":
+        try:
+            import onnxruntime as ort
+            if "CUDAExecutionProvider" in ort.get_available_providers():
+                return "CUDAExecutionProvider"
+        except Exception:  # noqa: BLE001
+            pass
+    return "CPUExecutionProvider"

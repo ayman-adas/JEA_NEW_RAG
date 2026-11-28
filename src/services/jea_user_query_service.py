@@ -102,6 +102,19 @@ class JeaUserQueryService:
 
     # ─── Identity & Intent Resolution ──────────────────────────────────────────
 
+    @staticmethod
+    def is_valid_eng_key(val: Any) -> bool:
+        """Validate if a value is a legitimate JEA engineering number or national ID.
+        Rejects UUIDs, tracking IDs, non-numeric strings, and placeholders."""
+        if val is None:
+            return False
+        s = str(val).strip().lstrip("#")
+        if not s or s.lower() in ("none", "null", "0", "undefined", "guest", "anonymous"):
+            return False
+        # A valid JEA membership number is numeric (1-7 digits) or national ID (10 digits)
+        # Any string containing hyphens, hex letters (like UUIDs), or length > 10 is NOT a membership number
+        return s.isdigit() and (1 <= len(s) <= 10)
+
     def extract_identity(
         self,
         user_context: Optional[Dict[str, Any]] = None,
@@ -110,19 +123,16 @@ class JeaUserQueryService:
     ) -> Tuple[Optional[str], int, Optional[str]]:
         """Extracts (engineer_number, user_type_code, phone) from context or text."""
         ctx = user_context or {}
-        num = (
-            ctx.get("engineer_number")
-            or ctx.get("p_eng_key")
-            or ctx.get("user_id")
-            or ctx.get("national_id")
-            or ctx.get("number")
-        )
-        if num is not None:
-            num = str(num).strip()
-            if num.lower() in ("none", "null", "0", ""):
-                num = None
+        num = None
 
-        # Fallback: Extract from user text if not in context
+        # 1. Search candidate fields in context, but strictly validate numeric engineer / national IDs
+        for key in ("engineer_number", "p_eng_key", "national_id", "number", "user_id"):
+            val = ctx.get(key)
+            if self.is_valid_eng_key(val):
+                num = str(val).strip().lstrip("#")
+                break
+
+        # 2. Fallback: Extract from user text if not in context
         if not num and text:
             # Pattern: رقمي 12345 or رقم المهندس 12345 or #12345
             match = re.search(
@@ -138,7 +148,7 @@ class JeaUserQueryService:
                 if match_digits:
                     num = match_digits.group(1).strip()
 
-        # Fallback: Check history for previous mention of number
+        # 3. Fallback: Check history for previous mention of number
         if not num and history:
             for turn in reversed(history):
                 if isinstance(turn, dict) and turn.get("role") == "user":
@@ -412,6 +422,23 @@ class JeaUserQueryService:
         if intent not in PERSONAL_DATA_TOOLS:
             return None
 
+        # APP-20 ("صرفية مقيم" / "صرفيات المقيم"): not a pension statement; let RAG + offer_transfer handle it
+        if any(w in (query or "") for w in ["صرفية", "صرفيات", "مقيم", "المقيم"]):
+            return None
+
+        # Guardrail: Check if query is a general knowledge question about syndicate funds/financial health
+        q_lower = (query or "").lower()
+        general_indicators = [
+            "اخبرني عن", "أخبرني عن", "حدثني عن", "معلومات عن", "شرح عن", "ما هو وضع",
+            "ما هي أوضاع", "الوضع المالي لصندوق", "صندوق التقاعد والوضع المالي", "الوضع المالي للنقابة"
+        ]
+        personal_indicators = [
+            "رصيدي", "ذممي", "كشفي", "بطاقتي", "خبراتي", "حسابي", "بياناتي", "علي ذمم",
+            "كم علي", "كم ادفع", "رقمي"
+        ]
+        if any(gi in q_lower for gi in general_indicators) and not any(pi in q_lower for pi in personal_indicators):
+            return None
+
         if PERSONAL_DATA_REQUIRE_AUTH:
             # Only the identity the backend authenticated may be used: a number typed
             # in the chat could belong to someone else.
@@ -420,6 +447,19 @@ class JeaUserQueryService:
             eng_key, user_type, phone = self.extract_identity(user_context, query, history)
 
         if not eng_key:
+            # If user asks about their Solidarity Fund balance/payments (APP-18), direct to the dedicated service
+            if any(w in query for w in ["تكافل", "التكافل"]):
+                msg = (
+                    "افتح خدمة *«كشف المبالغ المسددة تاريخياً لصندوق التكافل»* في تطبيق النقابة الموحد "
+                    "لمعرفة رصيدك والمبالغ المسددة تاريخياً في الصندوق. "
+                    "وللعلم، يجب ألا يقل رصيد مساهماتك عن 100 دينار بحسب تعليمات الصندوق."
+                    if lang == "ar" else
+                    "Open the *Historical Solidarity Fund Payments Statement* («كشف المبالغ المسددة تاريخياً لصندوق التكافل») "
+                    "service in the JEA mobile app to view your Solidarity Fund balance and payment history "
+                    "(note: a minimum contribution balance of 100 JD applies)."
+                )
+                return {"answer": msg, "type": "app_service_guidance", "sources": []}
+
             # If user asks about remaining outpatient ceiling (APP-19), provide direct app guidance and limits
             if any(w in query for w in ["سقف", "سقوف", "عيادات", "عيادة", "معالجات"]):
                 msg = (

@@ -39,6 +39,7 @@ services:
       - ANONYMIZED_TELEMETRY=False
     volumes:
       - ./src:/app/src                                  # Live mount source code for instant updates without full rebuild
+      - ./scripts:/app/scripts                          # Live mount maintenance & export scripts
       - ./data:/app/data                                # Persist ChromaDB, registry, logs, and texts
       - ./assets:/app/assets                            # Bad words and moderation dictionaries
       - ./models:/app/models                            # Host directory with pre-downloaded BGE offline models

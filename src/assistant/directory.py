@@ -88,14 +88,23 @@ def _words(text: Any) -> List[str]:
     return out
 
 
+def _word_matches(w: str, h: str, fuzzy: bool) -> bool:
+    return (
+        h.startswith(w)
+        or (len(h) >= 3 and w.startswith(h))
+        or (len(w) >= 4 and (h.startswith("و" + w) or h.startswith("وال" + w)))
+        or (len(h) >= 4 and (w.startswith("و" + h) or w.startswith("وال" + h)))
+        or (fuzzy and _close(w, h))
+    )
+
+
 def _matches(query: str, *fields: Any, fuzzy: bool = False) -> bool:
     """Every meaningful word of ``query`` occurs (as a word prefix, or a close spelling) in the fields."""
     wanted = _words(query)
     if not wanted:
         return True
     have = _words(" ".join(str(f or "") for f in fields))
-    return all(any(h.startswith(w) or (len(h) >= 3 and w.startswith(h)) or (fuzzy and _close(w, h))
-                   for h in have) for w in wanted)
+    return all(any(_word_matches(w, h, fuzzy) for h in have) for w in wanted)
 
 
 def _snap(value: str, options: List[str]) -> str:
@@ -109,19 +118,38 @@ def _snap(value: str, options: List[str]) -> str:
     contained = [o for o in options if _matches(value, o)]
     if contained:
         return min(contained, key=len)
-    scored = [(difflib.SequenceMatcher(None, k, _key(o)).ratio(), o) for o in options]
-    best = max(scored)
-    return best[1] if best[0] >= 0.75 else value
+    try:
+        from rapidfuzz import fuzz, process
+        opt_keys = [_key(o) for o in options]
+        res = process.extractOne(k, opt_keys, scorer=fuzz.ratio, score_cutoff=75.0)
+        if res is not None:
+            return options[res[2]]
+    except ImportError:
+        scored = [(difflib.SequenceMatcher(None, k, _key(o)).ratio(), o) for o in options]
+        best = max(scored)
+        if best[0] >= 0.75:
+            return best[1]
+    return value
+
+
+_vocab_cache: Dict[str, Any] = {"mtimes": None, "vocab": None}
 
 
 def vocabulary() -> Dict[str, List[str]]:
-    """The category names used in the directories (shown to the understanding model)."""
+    """The category names used in the directories (cached by file mtime)."""
+    m1 = MEDICAL_FILE.stat().st_mtime if MEDICAL_FILE.exists() else 0
+    m2 = OFFICES_FILE.stat().st_mtime if OFFICES_FILE.exists() else 0
+    if _vocab_cache["vocab"] is not None and _vocab_cache["mtimes"] == (m1, m2):
+        return _vocab_cache["vocab"]
     medical, offices = _load(MEDICAL_FILE), _load(OFFICES_FILE)
-    return {
+    vocab = {
         "provider_types": sorted({r.get("type_name", "") for r in medical} - {""}),
         "specialties": sorted({r.get("specialty", "") for r in medical} - {"", "عام"}),
         "office_classifications": sorted({r.get("classification", "") for r in offices} - {""}),
     }
+    _vocab_cache["mtimes"] = (m1, m2)
+    _vocab_cache["vocab"] = vocab
+    return vocab
 
 
 # --------------------------------------------------------------------------- #
@@ -176,9 +204,18 @@ def _snap_area(area: str, records, kind: str) -> str:
     if any(_matches(area, p) for p in places):
         return area
     want = " ".join(_words(area))
-    scored = [(difflib.SequenceMatcher(None, want, " ".join(_words(p))).ratio(), p) for p in places]
-    best = max(scored, default=(0, ""))
-    return best[1] if best[0] >= 0.75 else area
+    try:
+        from rapidfuzz import fuzz, process
+        place_keys = [" ".join(_words(p)) for p in places]
+        res = process.extractOne(want, place_keys, scorer=fuzz.ratio, score_cutoff=75.0)
+        if res is not None:
+            return places[res[2]]
+    except ImportError:
+        scored = [(difflib.SequenceMatcher(None, want, " ".join(_words(p))).ratio(), p) for p in places]
+        best = max(scored, default=(0, ""))
+        if best[0] >= 0.75:
+            return best[1]
+    return area
 
 
 def search(req: Dict[str, str]) -> Optional[Dict[str, Any]]:

@@ -217,8 +217,8 @@ class EvidenceRetriever:
         if not unique:
             return {}
         try:
-            # Queries are short (< 50 tokens); max_length=128 speeds up attention matrix on CPU significantly
-            vecs = self.retriever.embed(unique, max_length=128) if hasattr(self.retriever, "embed") else []
+            # Queries are short; max_length=256 avoids truncating multi-clause Arabic queries while staying fast
+            vecs = self.retriever.embed(unique, max_length=256) if hasattr(self.retriever, "embed") else []
         except TypeError:
             vecs = self.retriever.embed(unique)
         except Exception as exc:  # noqa: BLE001
@@ -248,8 +248,22 @@ class EvidenceRetriever:
                     ranked = fused[:top_k]
                 else:
                     t1 = time.perf_counter()
-                    ranked = self.reranker.rerank(self._rerank_query(sq.question, sq.search_queries), fused,
-                                                  top_k=top_k)
+                    rq = self._rerank_query(sq.question, sq.search_queries)
+                    ranked = self.reranker.rerank(rq, fused, top_k=top_k)
+                    # CRAG Relevance Gate: if top rerank score is weak (< 0.35), run one corrective expanded search
+                    best_rel = max((float(c.get("relevance") or 0.0) for c in ranked), default=0.0)
+                    if best_rel < 0.35 and u.standalone_question:
+                        corr_queries = list(dict.fromkeys([u.standalone_question, sq.question] + list(sq.search_queries or [])))
+                        corr_fused = self.retriever.retrieve_multi(
+                            corr_queries, top_k=RETRIEVAL_TOP_K,
+                            include_inactive=u.wants_old_versions,
+                            query_vecs=[vectors.get(q.strip()) for q in corr_queries],
+                        )
+                        if corr_fused:
+                            corr_ranked = self.reranker.rerank(rq, corr_fused, top_k=top_k)
+                            corr_best = max((float(c.get("relevance") or 0.0) for c in corr_ranked), default=0.0)
+                            if corr_best > best_rel:
+                                ranked = corr_ranked
                     rerank_time += (time.perf_counter() - t1) * 1000.0
             except Exception as exc:  # noqa: BLE001
                 logger.warning("Search failed for %r: %s", sq.question, exc)
@@ -340,8 +354,9 @@ class EvidenceRetriever:
                     continue
                 parent = c.get("parent_text") or ""
                 text = _passage(parent, c.get("text") or "")
-                # Cross-document content deduplication (first 18 words signature)
-                sig = " ".join(text.split()[:18])
+                # Cross-document content deduplication (full start+end signature so shared headers aren't dropped)
+                words = text.split()
+                sig = (" ".join(words[:18]), " ".join(words[-18:])) if len(words) > 25 else " ".join(words)
                 if sig and sig in seen_signatures:
                     continue
                 if len(text) > budget:
@@ -360,6 +375,42 @@ class EvidenceRetriever:
                     relevance=float(c.get("relevance") or 0.0), sub_question=si,
                 ))
                 pack.best_relevance = max(pack.best_relevance, float(c.get("relevance") or 0.0))
+
+        # Legal Cross-Reference Fetcher: pull referenced articles ("المادة X") from the same document
+        corpus = getattr(getattr(self.retriever, "bm25", None), "corpus", None)
+        if corpus and pack.evidence and budget > 200:
+            art_ref_re = re.compile(r"المادة\s*\(?\s*(\d{1,3})\s*\)?")
+            added_refs = 0
+            for ev in list(pack.evidence[:2]):
+                if ev.kind != "official" or not ev.source_id:
+                    continue
+                for art_num in dict.fromkeys(art_ref_re.findall(ev.text or "")):
+                    if added_refs >= 2 or budget <= 200:
+                        break
+                    art_def_re = re.compile(rf"(?:^|\n)\s*(?:#+\s*)?\*?\*?المادة\s*\(?\s*{art_num}\s*\)?(?:\s*[:\-–]|$|\*)")
+                    for c in corpus:
+                        if c.get("source_id") != ev.source_id:
+                            continue
+                        key = c.get("parent_id") or c.get("chunk_id")
+                        if key in seen_parents:
+                            continue
+                        c_text = c.get("parent_text") or c.get("text") or ""
+                        if art_def_re.search(c_text) or art_def_re.search(c.get("section", "")):
+                            passage = _passage(c.get("parent_text") or "", c.get("text") or "")
+                            if len(passage) <= budget:
+                                seen_parents.add(key)
+                                budget -= len(passage)
+                                doc = catalog.get(ev.source_id) if catalog else None
+                                pack.evidence.append(Evidence(
+                                    n=len(pack.evidence) + 1, kind="official",
+                                    title=(doc or {}).get("title") or c.get("doc_title") or ev.title,
+                                    text=passage, source_id=ev.source_id, file_name=c.get("file_name", ""),
+                                    chunk_id=c.get("chunk_id", ""), section=c.get("section", ""),
+                                    page=int(c.get("page") or 0), status=c.get("status", "current"),
+                                    year=(doc or {}).get("year"), relevance=ev.relevance, sub_question=ev.sub_question,
+                                ))
+                                added_refs += 1
+                            break
 
         for flow in website:
             pack.evidence.append(Evidence(

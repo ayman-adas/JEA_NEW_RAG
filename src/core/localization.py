@@ -64,7 +64,7 @@ MESSAGES: Dict[str, Dict[str, str]] = {
         "en": "Would you like me to pass your question to {department} so a staff member can follow up?",
     },
     "TRANSFER_DECLINED": {
-        "ar": "تمام، لن أحوّل الطلب. إذا احتجت أي معلومة أخرى عن خدمات النقابة اسألني.",
+        "ar": "حسناً، لن أقوم بتحويل الطلب. يمكنك سؤالي في أي وقت إذا احتجت أي معلومة أخرى عن خدمات النقابة.",
         "en": "Alright, I won't pass it on. Ask me anytime if you need other information about the Association's services.",
     },
     "TICKET_FAILED": {

@@ -11,6 +11,7 @@
 
 # ─── Core vector DB & embeddings ─────────────────────────────────────────────
 chromadb==0.5.5
+posthog<4.0.0
 FlagEmbedding==1.3.2
 sentence-transformers==3.0.1
 torch==2.3.1
@@ -46,7 +47,7 @@ httpx==0.27.2
 # ─── High-Performance Algorithmic Extensions (Round 2 Optimizations) ────────
 pyahocorasick>=2.1.0
 rapidfuzz>=3.9.0
-hnswlib>=0.8.0
+chroma-hnswlib>=0.7.6
 soxr>=0.5.0
 onnxruntime>=1.18.0
 optimum[onnxruntime]>=1.20.0

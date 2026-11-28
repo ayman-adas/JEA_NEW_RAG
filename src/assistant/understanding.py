@@ -16,7 +16,7 @@ INTENTS = (
     "question",          # information about the guild: rules, fees, procedures, benefits, services, contacts
     "case",              # the member's own case/transaction/complaint that staff must handle or decide
     "personal_data",     # the member's own records that a lookup tool can show
-    "transfer_request",  # explicitly asks for a human / staff / ticket
+    "transfer_request",  # ONLY when the member explicitly asks to talk to human staff / open a ticket (e.g. "بدي موظف", "افتح تذكرة", "حوّلني"). NEVER for service requests like "بدي شهادة تصنيف" or "بدي أجدد اشتراكي" (those are "question")
     "transfer_reply",    # answers the assistant's previous offer to pass the case to staff
     "smalltalk",         # greeting, thanks, goodbye, questions about the assistant itself
     "out_of_scope",      # not related to the guild or engineering-profession services
@@ -35,7 +35,7 @@ Read the conversation and the member's new message and return ONLY a JSON object
   "sub_questions": [
     {"question": "one information need, self-contained", "search_queries": ["2-3 short Modern Standard ARABIC search queries using the vocabulary of official guild documents (e.g. 'رسوم الانتساب للمهندسين العرب', 'شروط تسجيل المهندسين الأجانب الوثائق المطلوبة')"]}
   ],
-  "personal_data": one of %(tools)s or "" - only when the member asks you to SHOW them, now, their own records and one of these tools returns exactly those records (balance, dues, card, pension statement, experience, profile). Use "" (and intent "question") when they ask WHERE or HOW to see or get something ("وين بشوف شريحتي؟"), ask for a document or certificate to be issued (tax statement, clearance, salary certificate), or ask about records no tool covers,
+  "personal_data": one of %(tools)s or "" - ONLY when the member explicitly asks to see THEIR OWN personal records (e.g. "كم رصيدي", "كم علي ذمم", "كشف حسابي التقاعدي", "بطاقتي التأمينية", "خبراتي"). NEVER use personal_data for general, educational, or policy questions about the syndicate's funds, pension fund status, actuarial studies, or financial situation (e.g. "أخبرني عن صندوق التقاعد والوضع المالي", "ما هو الوضع المالي للصندوق؟", "معلومات عن صندوق التقاعد") — these are ALWAYS intent "question" with personal_data: "". Also NEVER use personal_data for "صرفية مقيم" / "صرفيات المقيم" (resident disbursements / APP-20) — use intent "case" or "question" with personal_data: "",
   "directory": null, or - ONLY when the main request is to FIND / LIST approved providers or offices (names, places, phone numbers), or to check whether a named doctor, hospital, pharmacy, lab or engineering office is in the approved list - {"kind": "medical" or "office", "provider_type": one of DIRECTORY provider types or "", "specialty": for medical one of DIRECTORY specialties, for offices the engineering specialty in plain Arabic (e.g. "مساحة", "كهرباء"), or "", "classification": for offices one of DIRECTORY office classifications or "", "area": the place the member names (area, street or city), always written in Arabic script since the directory is Arabic (e.g. "Shmeisani" -> "الشميساني"), or "", "name": the doctor / facility / office name or number the member gives, in Arabic script and without titles like "د." / "Dr.", or "", "count_only": true when the member asks HOW MANY ("كم عدد ...") rather than for the list}. Map everyday words to the listed names (e.g. "نسائية" -> "نسائية وتوليد", "دكتور أنف وأذن" -> "انف / أذن / حنجرة", "صيدلية" -> "صيدليات", "دكتور أسنان" -> "طبيب اسنان"). A follow-up like "وفي خلدا؟" keeps the specialty of the previous directory request; never carry over an unrelated earlier request. Use null for questions about coverage, rules, prices or procedures,
   "department": the guild department that handles this request, chosen from the routing list below, or "",
   "urgency": one of %(urgency)s ("immediate" when someone needs care or a decision right now: a patient in hospital / an operation or treatment happening now, an emergency; "high" for late pension payments, double deductions, deaths, other time-sensitive money problems; otherwise "normal"/"medium"),
@@ -57,6 +57,16 @@ Read the conversation and the member's new message and return ONLY a JSON object
 - Query mapping:
   * "متخرج جديد / خريج جديد / انتساب / كيف أسجل بالنقابة" -> Search queries: "شروط تسجيل المهندسين الأردنيين خريجي الجامعات الأردنية", "إجراءات الانتساب للنقابة الوثائق المطلوبة", "رسوم تسجيل المهندسين".
   * "ما هي نقابة المهندسين / دور النقابة / شو يعني هندسة / أقسام النقابة" -> Search queries: "تعريف الهندسة ونقابة المهندسين الأردنيين", "قانون نقابة المهندسين الأردنيين ومجالات ممارسة المهنة", "الشعب الهندسية وتخصصات النقابة".
+  * "تأمين رعاية / تأمين السرطان / علاج السرطان" -> Search queries: "تأمين رعاية لعلاج السرطان الشروط والأسعار", "صندوق التأمين الصحي تأمين رعاية".
+  * "تأمين الأسنان / المنفعة السنية" -> Search queries: "تأمين الأسنان تعليمات المنفعة السنية".
+  * "الشرائح التقاعدية / تقاعد المهندسين الشباب" -> Search queries: "الشرائح التقاعدية المتوفرة صندوق التقاعد المهندسين الشباب".
+  * "الجامعات البريطانية / ثلاث سنوات / معادلة / قرارات القبول" -> Search queries: "قرارات القبول والتسجيل الجامعات البريطانية ثلاث سنوات", "شروط تسجيل خريجي الجامعات الأجنبية".
+  * "لجان الارتباط / فروع خارج الأردن" -> Search queries: "لجان الارتباط خارج الأردن".
+  * "التأهيل والاعتماد المهني / المراتب المهنية" -> Search queries: "التأهيل والاعتماد المهني المراتب المهنية الأربع".
+  * "استحقاق العائلة في الوفاة أو العجز / كم شهر للتقاعد عند الوفاة أو العجز" -> Search queries: "وفاة عضو الصندوق يستحق المستفيدون راتباً تقاعدياً ستين شهراً 60 شهراً", "عجز كلي عدد الأشهر المسددة ستين شهراً التقاعد".
+  * "تأمين صحي أرخص / عمري أقل من 30 / برنامج الشباب / شباب 1" -> Search queries: "البرنامج التأميني شباب 1 للمهندسين الشباب 140 دينار", "التأمين الصحي أمان وشفاء للمهندسين الشباب".
+  * "تكميم المعدة / قص المعدة / السمنة / فترات الانتظار" -> Search queries: "استثناءات التأمين الصحي عمليات السمنة قص المعدة ربط المعدة", "جدول فترات الانتظار للحالات المزمنة التعليمات الخاصة بالأمراض المزمنة".
+  * "رقم الهاتف / الإيميل / البريد الإلكتروني / حسابات التواصل / فيسبوك / انستغرام / واتساب / فروع النقابة" -> ALWAYS intent "question" (NEVER transfer_request or transfer_reply); Search queries: "اتصل بنا معلومات الاتصال حسابات النقابة الرسمية", "فروع النقابة بالمحافظات وأرقام التواصل".
 
 Rules:
 - Split a request with several parts or several subjects (e.g. fees for an Egyptian AND a German engineer) into separate sub_questions (max 4). One clear need = one sub_question.
@@ -64,7 +74,8 @@ Rules:
 - Search queries are ALWAYS in Arabic, even for an English message; never invent facts or numbers in them.
 - Jordanian dialect: "بدي أرخّص X" / "أطلّع رخصة X" means obtaining a licence / permit for X (not "cheapest"). English words written in Arabic letters keep their English meaning (فاير = fire -> الحريق، الإطفاء، الوقاية من الحريق، السلامة العامة؛ فايبر = fibre internet). Write the search queries with the formal Arabic terms.
 - A message that only states a fact about the member (e.g. "أنا خلصت الدبلوم سنة 2026") is a request only when the conversation gives one it answers (then resolve it into that request). Without such a request use intent "unclear", with one sub_question about what a member in that situation can do with the guild.
-- intent "transfer_reply" only when the message just answers the transfer offer ("yes", "ok go ahead", "no thanks"). If it also asks something new, use the intent of the new request and still set transfer_reply.
+- If the member sends a short affirmation ("نعم", "أكيد", "ياريت", "تمام", "yes", "ok", "sure") replying to a follow-up offer or question at the end of the Assistant's previous message (e.g., simplifying into a checklist, showing fees, explaining next steps, explaining certificate attestation): NEVER use "unclear", and NEVER use "transfer_reply"! Resolve it as intent "question" with transfer_reply="none", whose standalone_question and sub_questions ask for what the Assistant offered to explain.
+- intent "transfer_reply" ONLY when the Assistant's previous message explicitly offered to connect with human staff or open a ticket ("هل توافق على التحويل لموظف؟", "هل تريد فتح تذكرة؟"), and the member answers that transfer offer ("نعم حوّل", "لا شكراً"). If the Assistant asked a knowledge question, transfer_reply MUST be "none".
 - Giving the details the assistant asked for in order to send the case (date, numbers, amount, hospital, phone ...) is "accept": intent "transfer_reply", and put those details in case_summary. "decline" only when the member clearly refuses to be transferred ("لا شكراً", "ما بدي"); a "no" that answers a factual question in the same message (e.g. "لا، ولا إشعار" to "did you get a notification?") is not a decline.
 - "department": pick the department whose listed cases (after "الحالات:") match the KIND of case most closely (the kind of case decides, not only the topic or fund it mentions), and copy only its name (the text before " — ") exactly; use "" when none fits.
 - Do not answer the question.
@@ -132,7 +143,9 @@ def format_history(history: Optional[List[Dict[str, str]]], turns: int = HISTORY
         role = "Member" if h.get("role") == "user" else "Assistant"
         text = re.sub(r"\s+", " ", str(h["content"])).strip()
         if len(text) > chars:
-            text = text[:chars] + " …"
+            head = max(1, int(chars * 0.45))
+            tail = max(1, chars - head)
+            text = text[:head] + " … " + text[-tail:]
         lines.append(f"{role}: {text}")
     return "\n".join(lines)
 
@@ -258,18 +271,40 @@ def understand(
     else:
         lang = detect_language(message, None)
 
-    # Fast deterministic short-circuit for WhatsApp interactive buttons / payloads
-    affirmative_payloads = {
+    # Fast deterministic short-circuit for WhatsApp interactive buttons / payloads and explicit confirmations
+    explicit_accept_payloads = {
         "confirm_escalation_yes", "ticket_confirm_yes", "escalate_yes",
         "نعم، حوّل طلبي", "نعم، أريد التحويل", "نعم حول طلبي", "نعم أريد التحويل",
-        "yes, please", "yes please", "yes",
+    }
+    explicit_decline_payloads = {
+        "confirm_escalation_no", "ticket_confirm_no", "escalate_no",
+    }
+    affirmative_payloads = {
+        "نعم", "موافق", "أوافق", "ياريت", "تمام", "أكيد", "اكيد", "بالتأكيد", "تفضل",
+        "yes, please", "yes please", "yes", "sure", "ok", "yep", "please do",
     }
     decline_payloads = {
-        "confirm_escalation_no", "ticket_confirm_no", "escalate_no",
         "لا، شكراً", "لا شكرا", "إلغاء", "الغاء",
         "no, thank you", "no thank you", "no thanks", "no",
     }
-    if clean_msg in affirmative_payloads:
+    explicit_ticket_markers = [
+        "افتح تذكرة", "افتحلي تذكرة", "افتح لي تذكرة", "بدي افتح تذكرة", "بدنا نفتح تذكرة",
+        "اريد فتح تذكرة", "أريد فتح تذكرة", "فتح تذكرة", "اعمل تذكرة", "سوي تذكرة",
+        "open a ticket", "open ticket", "create a ticket", "create ticket",
+        "حوّل طلبي لموظف", "حول طلبي لموظف", "تحويل لموظف", "بدي احكي مع موظف", "بدي موظف",
+    ]
+    has_prior_offer = any(
+        isinstance(h, dict) and h.get("role") == "assistant"
+        and any(q in str(h.get("content", "")) for q in [
+            "هل توافق على التحويل", "هل تود تحويل", "هل تريد تحويل", "هل تريد أن أحول",
+            "تحويل طلبك", "أحول طلبك", "أحول سؤالك", "نفتح تذكرة", "فتح تذكرة",
+            "يرجى تزويدي بالتفاصيل", "transfer your request", "open a ticket",
+        ])
+        for h in (history or [])[-2:]
+    )
+    if clean_msg in explicit_accept_payloads or (
+        has_prior_offer and (clean_msg in affirmative_payloads or any(m in clean_msg for m in explicit_ticket_markers))
+    ):
         eff_reply_lang = "en" if clean_msg.startswith("yes") and not history_has_ar else ("ar" if history_has_ar or not clean_msg.startswith("yes") else lang)
         return Understanding(
             message=message,
@@ -280,7 +315,7 @@ def understand(
             case_summary="",
             from_model=False,
         )
-    if clean_msg in decline_payloads:
+    if clean_msg in explicit_decline_payloads or (has_prior_offer and clean_msg in decline_payloads):
         eff_reply_lang = "en" if clean_msg.startswith("no") and not history_has_ar else ("ar" if history_has_ar or not clean_msg.startswith("no") else lang)
         return Understanding(
             message=message,
@@ -340,6 +375,20 @@ def understand(
                        "count_only": bool(d.get("count_only"))}
     if u.intent == "transfer_reply" and u.transfer_reply == "none":
         u.intent = "question"
+    if u.intent == "personal_data":
+        # Guardrail: Check if message is a general informational inquiry rather than an individual's personal lookup
+        msg_clean = message.lower()
+        general_markers = [
+            "اخبرني عن", "أخبرني عن", "حدثني عن", "معلومات عن", "شرح عن", "ما هو وضع",
+            "ما هي أوضاع", "الوضع المالي لصندوق", "صندوق التقاعد والوضع المالي", "الوضع المالي للنقابة"
+        ]
+        personal_markers = [
+            "رصيدي", "ذممي", "كشفي", "بطاقتي", "خبراتي", "حسابي", "بياناتي", "علي ذمم",
+            "كم علي", "كم ادفع", "رقمي"
+        ]
+        if any(g in msg_clean for g in general_markers) and not any(p in msg_clean for p in personal_markers):
+            u.intent = "question"
+            u.personal_data = ""
     if u.intent == "personal_data" and not u.personal_data:
         u.intent = "case"
     u.confidence = compute_preprocess_confidence(u, message, model_confidence=data.get("confidence"))

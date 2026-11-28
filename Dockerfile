@@ -1,14 +1,16 @@
 FROM python:3.12-slim
 
-# Install system dependencies including curl for health checks
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# Fix Debian repository HTTP 403 Forbidden on restricted networks using HTTPS mirrors
+RUN rm -rf /etc/apt/sources.list.d/* 2>/dev/null || true && \
+    echo "deb https://deb.debian.org/debian bookworm main" > /etc/apt/sources.list && \
+    echo "deb https://deb.debian.org/debian-security bookworm-security main" >> /etc/apt/sources.list && \
+    apt-get update && apt-get install -y --no-install-recommends \
     libgl1 libglib2.0-0 curl ca-certificates && rm -rf /var/lib/apt/lists/*
 
 # Environment settings
 ENV PYTHONUNBUFFERED=1 \
     KMP_DUPLICATE_LIB_OK=TRUE \
-    HF_HOME=/home/appuser/.cache/huggingface \
-    TRANSFORMERS_CACHE=/home/appuser/.cache/huggingface
+    HF_HOME=/home/appuser/.cache/huggingface
 
 # Create non-root user for container security
 RUN groupadd -g 1000 appgroup && \

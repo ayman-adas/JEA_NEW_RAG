@@ -24,14 +24,49 @@ from .composer import Composition, compose
 from .flows import FlowLibrary, get_flow_library
 from .formatter import format_assistant_reply
 from .retrieval import EvidencePack, EvidenceRetriever
-from .understanding import Understanding, detect_language, understand
+from .understanding import SubQuestion, Understanding, detect_language, understand
+_default_understand = understand
+
+_MULTI_INTENT_RE = re.compile(
+    r"(الفرق\s+بين|مقارن|بالإضافة|بالاضافة|وكذلك|وكم\b|وما\s+هي.*وما|؟.*؟|\?.*\?)",
+    re.IGNORECASE,
+)
+_FAST_PATH_BLOCK_RE = re.compile(
+    r"(رصيد|ذمم|كشف|بطاقتي|خبراتي|حسابي|بياناتي|رقمي|مكتبي|تذكرة|تحويل|موظف|"
+    r"دكتور|طبيب|مستشفى|صيدلي|مختبر|أشعة|مركز\s+طبي|مكتب\s+هندسي|شركة\s+هندسية|"
+    r"نعم|لا\b|موافق|أوافق|إلغاء|مرحبا|السلام|أهلا|شكرا|شكراً|يعطيك|صباح|مساء|باي|مع\s+السلامة|"
+    r"من\s+أنت|شو\s+اسمك|مشكلة|شكوى|شكوتي|قدمت|رفعت|متابعة|رد\s+علي|تواصل\s+معي|راتب|تقاعدي|تأميني)",
+    re.IGNORECASE,
+)
+
+_COMPLAINT_FOLLOWUP_RE = re.compile(
+    r"(?:قدمت|رفعت|ارسلت|أرسلت|عندي)\s+(?:شكوى|تذكرة|بلاغ).*(?:ما\s*حد|ما\s*حدا|لم\s+يتم|محدش|لحد\s+الان|لحد\s+الآن|ما\s+رد|بدون\s+رد|تأخر)"
+    r"|(?:متابعة|حالة|مصير|وين\s+وصلت|شو\s+صار\s+(?:ب|في))\s*(?:الشكوى|شكوتي|التذكرة|تذكرتي)"
+    r"|(?:follow\s*up.*(?:complaint|ticket)|status\s+of\s+my\s+(?:complaint|ticket))",
+    re.IGNORECASE,
+)
+_TICKET_REF_RE = re.compile(r"#?(TCK-[A-Z0-9]{6,}|[0-9]{3,8})\b", re.IGNORECASE)
+
+
+def _is_simple_standalone_question(message: str, history: Any, has_pending_offer: bool) -> bool:
+    """O(1) fast-path check: short single-intent informational questions skip the Understand LLM call."""
+    if understand is not _default_understand or history or has_pending_offer:
+        return False
+    msg = (message or "").strip()
+    words = msg.split()
+    if len(words) < 3 or len(words) > 12:
+        return False
+    if _MULTI_INTENT_RE.search(msg) or _FAST_PATH_BLOCK_RE.search(msg):
+        return False
+    return True
 from .verifier import Verdict, check, review, verdict_dict
 
 logger = logging.getLogger("assistant.engine")
 
 _PRIORITY_TO_TICKET = {"normal": "MEDIUM", "medium": "MEDIUM", "high": "HIGH", "immediate": "CRITICAL"}
 _PENDING_TTL_SEC = 3600
-_REPAIR_ROUNDS = 2
+_REPAIR_ROUNDS = 1
+_ARABIC = re.compile(r"[\u0600-\u06FF]")
 
 
 
@@ -93,6 +128,36 @@ class AssistantEngine:
         for d in sorted(known, key=len, reverse=True):
             if normalize_arabic(d) in norm or norm in normalize_arabic(d):
                 return d
+        # Domain keyword fallback before falling back to general enquiries
+        keyword_hints = [
+            (("تأمين صحي", "رعاية", "السرطان", "أسنان", "اسنان", "أمان", "شفاء"), "التأمين الصحي"),
+            (("تقاعد", "شرائح تقاعدية", "رامة"), "التقاعد"),
+            (("تكافل",), "التكافل"),
+            (("قبول", "تسجيل", "جامعات", "معادلة", "انتساب", "عضوية", "لجان الارتباط"), "الشؤون النقابية"),
+            (("مكتب", "مكاتب", "شركات هندسية", "شهادة تصنيف", "تصنيف"), "المكاتب"),
+            (("تدريب", "تأهيل", "اعتماد مهني", "تشغيل"), "التدريب"),
+            (("تطبيق", "موقع", "دعم فني", "كلمة مرور", "إلكترونية", "الكترونية"), "الدعم الفني"),
+        ]
+        for triggers, target_hint in keyword_hints:
+            if any(normalize_arabic(t) in norm for t in triggers):
+                matched = next((d for d in known if normalize_arabic(target_hint) in normalize_arabic(d)), "")
+                if matched:
+                    return matched
+        # Domain keyword fallback before falling back to general enquiries
+        keyword_hints = [
+            (("تأمين صحي", "رعاية", "السرطان", "أسنان", "اسنان", "أمان", "شفاء"), "التأمين الصحي"),
+            (("تقاعد", "شرائح تقاعدية", "رامة"), "التقاعد"),
+            (("تكافل",), "التكافل"),
+            (("قبول", "تسجيل", "جامعات", "معادلة", "انتساب", "عضوية", "لجان الارتباط"), "الشؤون النقابية"),
+            (("مكتب", "مكاتب", "شركات هندسية", "شهادة تصنيف", "تصنيف"), "المكاتب"),
+            (("تدريب", "تأهيل", "اعتماد مهني", "تشغيل"), "التدريب"),
+            (("تطبيق", "موقع", "دعم فني", "كلمة مرور", "إلكترونية", "الكترونية"), "الدعم الفني"),
+        ]
+        for triggers, target_hint in keyword_hints:
+            if any(normalize_arabic(t) in norm for t in triggers):
+                matched = next((d for d in known if normalize_arabic(target_hint) in normalize_arabic(d)), "")
+                if matched:
+                    return matched
         general = next((d for d in known if "الاستعلامات" in d), "")
         return general or department
 
@@ -343,7 +408,7 @@ class AssistantEngine:
         summary = transfer.get("summary") or u.case_summary or u.standalone_question
         question = transfer.get("question") or u.standalone_question
         if session_id:
-            existing = ticket_registry.find_open(session_id, summary)
+            existing = ticket_registry.find_open(session_id, summary, 180)
             if existing:
                 return True, existing.get("reference_id") or existing.get("id")
 
@@ -583,21 +648,52 @@ class AssistantEngine:
         else:
             timings["cache_lookup"] = round((time.perf_counter() - t_cache) * 1000.0, 1)
 
-        # 0. Check if user is sending their contact phone number for a recently created or open ticket
+        # 0. Check if user is sending their contact phone number for a recently created ticket
         t_norm = time.perf_counter()
         from src.normalization import extract_phone_number
         msg_phone = extract_phone_number(message)
         timings["normalization"] = round((time.perf_counter() - t_norm) * 1000.0, 1)
-        if session_id and msg_phone:
+
+        has_pending_offer = False
+        if session_id:
+            with self._pending_lock:
+                has_pending_offer = session_id in self._pending
+
+        # Validate that the last assistant message actually offered a transfer/ticket.
+        # If the last assistant message was an informational answer (e.g. offering further knowledge details),
+        # any stale pending offer in memory MUST be cleared so normal follow-up answers are not hijacked.
+        if has_pending_offer and history:
+            last_asst_msg = next((str(h.get("content", "")) for h in reversed(history) if isinstance(h, dict) and h.get("role") == "assistant"), "")
+            is_real_transfer_offer = any(marker in last_asst_msg for marker in [
+                "تحويل طلبك", "أحول طلبك", "أحول سؤالك", "نفتح تذكرة", "فتح تذكرة",
+                "هل توافق على التحويل", "هل تود تحويل", "هل تريد تحويل", "هل تريد أن أحول",
+                "تزويدي بالتفاصيل المطلوبة", "لإتمام فتح التذكرة", "open a ticket", "transfer your request"
+            ])
+            if not is_real_transfer_offer:
+                with self._pending_lock:
+                    self._pending.pop(session_id, None)
+                has_pending_offer = False
+
+        # Step 0 ONLY applies as a follow-up to a ticket that was JUST created in this active conversation,
+        # and NEVER when there is a pending transfer offer waiting to be accepted or when the message has case details.
+        if session_id and msg_phone and not has_pending_offer:
             with self._pending_lock:
                 last_ticket = self._last_ticket.get(session_id)
-            from src.cache_db.ticket_registry import ticket_registry
-            open_ticket = ticket_registry.find_open(session_id) if not last_ticket else None
-            existing_ticket_id = (last_ticket[1] if last_ticket and (time.time() - last_ticket[0] < _PENDING_TTL_SEC) else None) or (open_ticket.get("reference_id") or open_ticket.get("id") if open_ticket else None)
-            dept = (last_ticket[2] if last_ticket else None) or (open_ticket.get("department") if open_ticket else "النقابة")
+            # Only consider a ticket created in the last 5 minutes (300 seconds)
+            existing_ticket_id = (last_ticket[1] if last_ticket and (time.time() - last_ticket[0] < 300) else None)
 
-            # If message is providing a phone number following a ticket creation
-            if existing_ticket_id and (len(message.strip()) < 35 or any(k in message for k in ["رقمي", "هاتفي", "موبايلي", "الرقم", "تلفوني", "phone"])):
+            # Pure phone update message: short and contains no complex case or complaint keywords
+            case_keywords = [
+                "مكتب", "عضوية", "عضويتي", "تخرج", "تخرجت", "شكوى", "مشكلة", "راتب", "راتبي",
+                "استفسار", "طلب", "قضية", "لجنة", "صندوق", "تقاعد", "تأمين", "تامين"
+            ]
+            is_pure_contact_update = (
+                len(message.strip()) <= 45
+                and not any(kw in message for kw in case_keywords)
+            )
+
+            if existing_ticket_id and is_pure_contact_update:
+                from src.cache_db.ticket_registry import ticket_registry
                 ticket_registry.update_phone(session_id, existing_ticket_id, msg_phone)
                 from src.services.backend_client import BackendTicketingClient
                 BackendTicketingClient().update_ticket_contact(existing_ticket_id, msg_phone)
@@ -616,6 +712,82 @@ class AssistantEngine:
                     "verification": None,
                     "timings": timings,
                 })
+
+        # 0.5 Handle follow-up inquiries on an existing complaint/ticket (instead of treating as new FAQ)
+        if _COMPLAINT_FOLLOWUP_RE.search(message or "") and not has_pending_offer:
+            from src.cache_db.ticket_registry import ticket_registry
+            from src.services.backend_client import BackendTicketingClient
+            ref_m = _TICKET_REF_RE.search(message or "")
+            ref_id = ref_m.group(1) if ref_m else None
+            user_phone = msg_phone or (user or {}).get("phone") or (user or {}).get("mobile")
+            matches = ticket_registry.find_by_user_or_ref(session_id=session_id, phone=user_phone, ref_id=ref_id)
+            eff_lang = lang or detect_language(message)
+            if matches:
+                t_rec = matches[0]
+                tid = t_rec.get("reference_id") or t_rec.get("id")
+                t_status = t_rec.get("status") or "open"
+                status_ar = {"open": "مفتوحة (قيد المتابعة)", "ACTIVE": "نشطة (قيد المتابعة)", "closed": "مغلقة", "resolved": "تم الحل"}.get(str(t_status), str(t_status))
+                BackendTicketingClient().add_ticket_note(tid, f"تذكير ومتابعة من العضو: {message}")
+                if eff_lang == "en":
+                    reply = (
+                        f"I found your ticket *#{tid}* (Status: {t_status}, Created: {t_rec.get('created_at', '')[:10]}).\n\n"
+                        "I have logged an urgent follow-up reminder note for the assigned staff member to review and contact you shortly."
+                    )
+                else:
+                    reply = (
+                        f"تم العثور على شكواك/طلبك برقم مرجعي *#{tid}*.\n"
+                        f"• *الحالة الحالية:* {status_ar}\n"
+                        f"• *تاريخ التسجيل:* {str(t_rec.get('created_at', ''))[:10]}\n\n"
+                        "قمت بإرسال *ملاحظة تذكير ومتابعة عاجلة* للموظف المختص لمراجعة الطلب والتواصل معك بأقرب وقت."
+                    )
+                return finalize_and_return({
+                    "answer": reply,
+                    "action": "answer",
+                    "sources": [],
+                    "transfer": None,
+                    "ticket_id": tid,
+                    "escalated": True,
+                    "can_escalate": False,
+                    "cache_hit": False,
+                    "language": eff_lang,
+                    "understanding": {"intent": "ticket_followup"},
+                    "verification": None,
+                    "timings": timings,
+                })
+            # No ticket matched yet: ask for reference number or offer to escalate a follow-up reminder
+            offer_data = {
+                "department": "الاستعلامات العامة",
+                "summary": f"متابعة شكوى سابقة لم يتم الرد عليها: {message}",
+                "priority": "high",
+                "request_kind": "متابعة شكوى",
+                "question": message,
+                "details_asked": True,
+            }
+            self._remember_offer(session_id, offer_data)
+            if eff_lang == "en":
+                reply = (
+                    "I couldn't find an open complaint linked to your current session.\n\n"
+                    "Please provide your *ticket reference number* (e.g. #1004) or the *phone number* used when submitting the complaint so I can check its status and send a follow-up reminder to the assigned department."
+                )
+            else:
+                reply = (
+                    "لم أتمكن من العثور على شكوى مفتوحة مرتبطة بجلستك الحالية.\n\n"
+                    "يرجى تزويدي بـ *الرقم المرجعي للتذكرة* (مثال: `#1004`) أو *رقم الهاتف* الذي سجّلت به الشكوى وتفاصيلها باختصار، وسأتحقق من حالتها أو أرفع تذكيراً فورياً للجهة المختصة لمتابعتها."
+                )
+            return finalize_and_return({
+                "answer": reply,
+                "action": "offer_transfer",
+                "sources": [],
+                "transfer": offer_data,
+                "ticket_id": None,
+                "escalated": False,
+                "can_escalate": True,
+                "cache_hit": False,
+                "language": eff_lang,
+                "understanding": {"intent": "ticket_followup"},
+                "verification": None,
+                "timings": timings,
+            })
 
         mark = time.perf_counter()
         u = understand(message, history, departments=self.flows.book.routing(),
@@ -641,8 +813,47 @@ class AssistantEngine:
             "understanding": u.to_dict(), "verification": None, "timings": timings,
         }
 
-        # 1. Consent to a transfer offered in the previous turn.
-        if u.intent == "transfer_reply" and u.transfer_reply == "accept":
+        # 1. Consent to a transfer offered in the previous turn, or follow-up details completing an offer.
+        clean_msg_lower = (message or "").strip().lower()
+        explicit_accept_payload = clean_msg_lower in {
+            "confirm_escalation_yes", "ticket_confirm_yes", "escalate_yes",
+            "نعم، حوّل طلبي", "نعم، أريد التحويل", "نعم حول طلبي", "نعم أريد التحويل",
+        }
+        explicit_decline_payload = clean_msg_lower in {
+            "confirm_escalation_no", "ticket_confirm_no", "escalate_no",
+        }
+        is_decline = (
+            explicit_decline_payload
+            or (
+                has_pending_offer
+                and (
+                    u.transfer_reply == "decline"
+                    or any(clean_msg_lower == d for d in ["لا", "لا شكرا", "لا شكراً", "إلغاء", "الغاء", "no", "no thanks", "no, thank you", "cancel"])
+                )
+            )
+        )
+
+        # A question is strictly an informational inquiry and MUST NEVER be hijacked into ticket acceptance
+        is_question = (u.intent == "question")
+        is_accept = (
+            not is_decline
+            and not is_question
+            and (has_pending_offer or explicit_accept_payload)
+            and (
+                explicit_accept_payload
+                or (u.intent == "transfer_reply" and u.transfer_reply == "accept" and has_pending_offer)
+                or (has_pending_offer and (
+                    clean_msg_lower in {"نعم", "موافق", "أوافق", "ياريت", "تمام", "أكيد", "اكيد", "أجل", "yes", "sure", "ok"}
+                    or any(k in clean_msg_lower for k in ["افتح تذكرة", "افتحلي تذكرة", "حوّل لموظف", "حول لموظف", "اريد موظف", "بدي موظف", "open a ticket", "transfer to staff"])
+                    or (bool(msg_phone) and len(message.strip()) <= 35 and not any(q in message for q in ["بدي", "شو", "كم", "وين", "كيف", "أريد", "اريد", "ما هو", "ما هي", "؟"]))
+                    or u.intent in ("transfer_reply", "transfer_request")
+                    # Case intent with pending offer: member is providing case details to complete the transfer
+                    or (u.intent == "case" and (bool(msg_phone) or bool(u.case_summary)))
+                ))
+            )
+        )
+
+        if is_accept:
             offer = self._take_offer(session_id)
             if not offer and history:
                 prev_user_msgs = [
@@ -660,8 +871,8 @@ class AssistantEngine:
                 }
             elif not offer:
                 offer = {
-                    "department": u.department,
-                    "summary": u.case_summary,
+                    "department": u.department or "الاستعلامات العامة",
+                    "summary": u.case_summary or u.standalone_question,
                     "priority": u.urgency,
                     "request_kind": "استفسار",
                     "question": u.standalone_question,
@@ -671,6 +882,32 @@ class AssistantEngine:
                 "نعم", "ياريت", "أجل", "تمام", "أوافق", "موافق", "yes", "sure", "ok",
                 "العضو يوافق على التحويل", "العضو يوافق على التحويل إلى الاستعلامات العامة",
             }
+
+            # Check if previous assistant message asked for specific case details (e.g. office, membership, phone, dates)
+            last_assistant_msg = next((str(h.get("content", "")) for h in reversed(history or []) if isinstance(h, dict) and h.get("role") == "assistant"), "")
+            detail_asking_markers = [
+                "يرجى تزويدي", "يرجى تزويدنا", "يرجى إرسال", "يرجى موافاتنا",
+                "زوّدني", "زودني", "ما هو رقم", "ما هي سنة", "ما اسم",
+                "أرجو تزويدي", "أرجو إرسال", "ما تاريخ", "كم رقم", "هل أنت مسجل",
+                "سنة تخرجك", "رقم العضوية", "رقم الهاتف"
+            ]
+            last_asked_details = bool(offer.get("details_asked")) or any(m in last_assistant_msg for m in detail_asking_markers) or ("•" in last_assistant_msg and "؟" in last_assistant_msg)
+            is_bare_affirmation = (
+                clean_msg_lower in affirmations
+                or clean_msg_lower in [
+                    "confirm_escalation_yes", "ticket_confirm_yes", "escalate_yes",
+                    "نعم، حوّل طلبي", "نعم، أريد التحويل", "نعم حول طلبي", "نعم أريد التحويل",
+                ]
+                or (len(clean_msg_lower) < 25 and not any(ch.isdigit() for ch in message))
+            )
+
+            # If details were requested and the member merely confirmed without supplying them, ask for the details first
+            if last_asked_details and is_bare_affirmation and not msg_phone and not any(ch.isdigit() for ch in message):
+                self._remember_offer(session_id, offer)
+                ask_details_msg = f"يسعدني تحويل طلبك إلى {offer.get('department', 'القسم المختص')}. لإتمام فتح التذكرة بدقة، يرجى تزويدي بالتفاصيل المطلوبة أعلاه أولاً."
+                result.update(answer=ask_details_msg, action="offer_transfer", transfer=offer, can_escalate=True)
+                return finalize_and_return(result)
+
             if u.case_summary:
                 clean_case = u.case_summary.strip()
                 prev_summary = (offer.get("summary") or "").strip()
@@ -683,6 +920,12 @@ class AssistantEngine:
                         offer["summary"] = f"{prev_summary} - {clean_case}"
                     else:
                         offer["summary"] = clean_case
+            elif message.strip() and message.strip() not in affirmations:
+                prev_summary = (offer.get("summary") or "").strip()
+                offer["summary"] = f"{prev_summary} - {message.strip()}"
+
+            if msg_phone and msg_phone not in offer.get("summary", ""):
+                offer["summary"] = f"{offer.get('summary', '')} (هاتف: {msg_phone})".strip()
 
             ok, ticket_id = self._create_ticket(offer, u, history, session_id, user)
             if ticket_id is not None:
@@ -692,10 +935,40 @@ class AssistantEngine:
             result.update(answer=self._ticket_message(ok, ticket_id, department, lang), action="transfer_now",
                           transfer=offer, ticket_id=ticket_id, escalated=ok, ticket_created=ok)
             return finalize_and_return(result)
-        if u.transfer_reply == "decline":
+
+        history_has_ar = any(_ARABIC.search(str(h.get("content", ""))) for h in (history or []) if isinstance(h, dict))
+        if is_decline or (has_pending_offer and u.intent == "transfer_reply"):
             self._take_offer(session_id)
-        if u.intent == "transfer_reply":
-            result.update(answer=t("TRANSFER_DECLINED", lang=lang), action="smalltalk")
+            decline_lang = "ar" if (lang == "ar" or history_has_ar or not any(clean_msg_lower.startswith(p) for p in ["no", "cancel"])) else (lang or "ar")
+            result.update(answer=t("TRANSFER_DECLINED", lang=decline_lang), action="smalltalk", language=decline_lang)
+            return finalize_and_return(result)
+
+        # 1.5 Explicit user request to open a ticket immediately from turn 1
+        explicit_transfer_words = [
+            "تذكرة", "تذكره", "موظف", "حول", "حوّل", "تحويل", "بشري", "شخص",
+            "ticket", "staff", "human", "agent", "transfer", "representative", "support",
+        ]
+        if u.intent == "transfer_request" and not any(w in clean_msg_lower for w in explicit_transfer_words):
+            # Guard: LLM sometimes misclassifies "بدي شهادة تصنيف" / "بدي أعمل X" as transfer_request
+            u.intent = "question"
+
+        if u.intent == "transfer_request":
+            dept = u.department or "الاستعلامات العامة"
+            transfer = {
+                "department": dept,
+                "summary": u.case_summary or u.standalone_question or message,
+                "priority": _PRIORITY_TO_TICKET.get(u.urgency, "MEDIUM"),
+                "request_kind": "طلب تذكرة",
+                "question": u.standalone_question or message,
+            }
+            ok, ticket_id = self._create_ticket(transfer, u, history, session_id, user)
+            if ticket_id is not None:
+                s_id = str(ticket_id).lstrip("#")
+                ticket_id = int(s_id) if s_id.isdigit() else s_id
+            msg = self._ticket_message(ok, ticket_id, dept, lang)
+            if not msg_phone and not (user or {}).get("phone"):
+                msg += "\n\nيرجى تزويدنا برقم هاتفك ليتواصل معك الموظف المختص."
+            result.update(answer=msg, action="transfer_now", transfer=transfer, ticket_id=ticket_id, escalated=ok, ticket_created=ok)
             return finalize_and_return(result)
 
         # 1b. Pending transfer slot-collection (user replied with requested details like ID / address / date).
@@ -888,10 +1161,15 @@ class AssistantEngine:
                 verdict = Verdict(True, [], [])
 
         answer = comp.answer
-        # If action is transfer_now but the answer asks the user for confirmation or missing details,
-        # treat it as offer_transfer to prevent premature ticket creation before details are supplied.
-        is_asking = any(q in answer for q in ["هل توافق", "هل تود", "هل تريد أن أحول", "هل تزودني", "يرجى تزويدي"]) or (comp.action == "transfer_now" and answer.rstrip().endswith("؟"))
-        if comp.action == "transfer_now" and comp.transfer and is_asking:
+        # Never execute transfer_now on an unconfirmed turn unless the user explicitly requested a ticket/staff
+        # or the case is an immediate emergency. Otherwise downgrade to offer_transfer so consent is asked first.
+        is_urgent_now = (u.urgency == "immediate") or ((comp.transfer or {}).get("priority") == "immediate")
+        if comp.action == "transfer_now" and comp.transfer and u.intent != "transfer_request" and not is_urgent_now:
+            comp.action = "offer_transfer"
+        # If action is transfer_now but the answer asks the user for confirmation,
+        # treat it as offer_transfer to prevent premature ticket creation before user consent.
+        is_asking = any(q in answer for q in ["هل توافق", "هل تود", "هل تريد أن أحول", "هل ترغب بالتحويل"]) or (comp.action == "transfer_now" and answer.rstrip().endswith("؟") and "يرجى" not in answer)
+        if comp.action == "transfer_now" and comp.transfer and is_asking and u.intent != "transfer_request":
             comp.action = "offer_transfer"
 
         if comp.action in ("offer_transfer", "not_found"):
@@ -906,12 +1184,21 @@ class AssistantEngine:
                 answer = f"{answer}\n\n{self._ticket_message(ok, ticket_id, transfer['department'], lang)}"
             result.update(ticket_id=ticket_id, escalated=ok)
         elif comp.transfer and comp.action in ("offer_transfer", "not_found"):
-            self._remember_offer(session_id, {**comp.transfer, "question": u.standalone_question})
-            result["can_escalate"] = True
-            result["quick_replies"] = [
-                {"id": "CONFIRM_ESCALATION_YES", "title": "نعم، حوّل طلبي"},
-                {"id": "CONFIRM_ESCALATION_NO", "title": "لا، شكراً"},
+            # Suppress quick_replies when the assistant is still asking the member for missing details/inputs
+            detail_asking_markers = [
+                "يرجى تزويدي", "يرجى تزويدنا", "يرجى إرسال", "يرجى موافاتنا",
+                "زوّدني", "زودني", "ما هو رقم", "ما هي سنة", "ما اسم",
+                "أرجو تزويدي", "أرجو إرسال", "ما تاريخ", "كم رقم", "هل أنت مسجل",
+                "سنة تخرجك", "رقم العضوية", "رقم الهاتف"
             ]
+            is_asking_details = any(m in answer for m in detail_asking_markers) or ("•" in answer and "؟" in answer)
+            self._remember_offer(session_id, {**comp.transfer, "question": u.standalone_question, "details_asked": is_asking_details})
+            result["can_escalate"] = True
+            if not is_asking_details:
+                result["quick_replies"] = [
+                    {"id": "CONFIRM_ESCALATION_YES", "title": "نعم، حوّل طلبي"},
+                    {"id": "CONFIRM_ESCALATION_NO", "title": "لا، شكراً"},
+                ]
         if comp.action in ("not_found", "offer_transfer") and not pack.evidence:
             self._log_unanswered(u, comp.action)
 
@@ -926,6 +1213,10 @@ class AssistantEngine:
         result["evidence"] = [{"n": ev.n, "kind": ev.kind, "title": ev.title, "relevance": ev.relevance,
                                "status": ev.status, "flow": ev.flow_code} for ev in pack.evidence]
         result["examples"] = [f.code for f in pack.examples]
+
+        if comp.action == "answer" and session_id:
+            with self._pending_lock:
+                self._pending.pop(session_id, None)
 
         if cacheable and comp.action == "answer" and verdict.ok:
             self.cache.put(cache_key, answer, citations, lang=lang)
@@ -956,10 +1247,20 @@ class AssistantEngine:
             return
 
         try:
-            u = self.understand(message, history, session_id)
-            lang = lang or u.language or "ar"
-            cache_key = self.cache.make_key(u.standalone_question or message, user=user)
-            cached = self.cache.get(cache_key) if u.intent == "question" else None
+            from src.services.jea_user_query_service import PERSONAL_DATA_TOOLS
+            u = understand(
+                message, history,
+                departments=self.flows.book.routing(),
+                catalog_overview=self._catalog_overview(),
+                personal_tools=list(PERSONAL_DATA_TOOLS),
+                directory_vocab=directory.vocabulary(),
+                lang_hint=lang,
+            )
+            u.department = self._route(u.department)
+            lang = lang or u.language or detect_language(message)
+            cacheable = not history and not (user or {}).get("engineer_number") and u.intent == "question" and not u.directory
+            cache_key = f"{lang}|{self.flows.book.version}|{' '.join(normalize_arabic(message).split())}"
+            cached = self.cache.get(cache_key, lang=lang) if cacheable else None
             if cached:
                 yield {"type": "meta", "sources": cached.get("sources", []), "cache_hit": True}
                 words = cached["answer"].split(" ")

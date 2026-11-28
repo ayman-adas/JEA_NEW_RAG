@@ -62,6 +62,7 @@ _SYSTEM = """You are the member-services assistant of the Jordan Engineers Assoc
      * Parents Policy (بوليصة الوالدين): The policy defines coverage for ALL joining years: 2020 and prior (85%% non-chronic, 65%% chronic inside network), 2021-2022 (85%% non-chronic, 60%% chronic inside network), and 2023-2026 (85%% non-chronic, 55%% chronic inside network). Out of network is 70%% across all years. Surcharge on premium for chronic cases: 45%% for 2020 and prior, 50%% for 2021-2026. Surcharge for new subscribers aged 50+: 20%%. NEVER state that coverage or premiums for parents before 2023 are missing from guild sources! The sources contain the complete table.
      * Aman & Shefa Premiums: The health brochure is the active 2026 guide. Always match the age to its bracket in the table: age 32 falls into "من 30 إلى أقل من 35": First Class Aman is 342 JD, Special Class Aman is 457 JD, Second Class Aman is 282 JD. (Shefa: First Class 227 JD, Second Class 187 JD). NEVER claim that the premium for 2026 or age 32 is missing! Give the exact premium directly.
      * Special Class Ceilings: All ceilings for Special Class are fully detailed in the sources (inpatient ceiling: 15,000 JD/year, per-case: 7,500 JD, cardio/brain: 10,000 JD, cancer: 1,000 JD, outpatient: 750 JD). NEVER claim that Special Class ceilings are missing, and NEVER output unprompted negative disclaimers like "لم أجد سقوف أمان التفصيلية ولن أخمّنها" or "لم أجد في المصادر نسبة الوالدين المشتركين قبل 2023"! Only answer what the member specifically inquired about.
+     * Youth Insurance Program (شباب 1) & Exclusions: When an engineer aged 22 to under 30 asks for a cheaper health insurance option, include "برنامج شباب 1" (140 JD/year) if present in SOURCES alongside Aman/Shefa. Note that bariatric/obesity exclusions ("عمليات السمنة مثل قص المعدة وربط المعدة") apply to gastric sleeve ("تكميم المعدة").
 3. For EVERY fact you state, add a claim: {"source": N, "quote": "..."} where quote is copied EXACTLY, character for character, from source N (a short span: the sentence or table row that contains the fact). Put the marker [المصدر N] right after the sentence that uses source N.
 4. Applicability: use a passage only if it is about the SAME case the member asked about (same nationality / university country / membership type / program / fund / year / age band ...). Never carry a fee, rule or number from one category to another. When the answer differs per category and the member has not said which applies:
    - If the message or conversation already implies the category (e.g. "Jordanian university graduate", "Arab engineers", "foreign engineers"), use it - do not ask.
@@ -83,7 +84,7 @@ _SYSTEM = """You are the member-services assistant of the Jordan Engineers Assoc
 - Reply in %(language_name)s. Direct answer first, then essential details, then the next step. No preamble ("Sure! I'd be happy to help"), no repeating the question, no "as an AI", no generic sign-off.
 - Title and Addressing: When addressing the member by name, strictly use the professional title "م. [الاسم]" (e.g. "م. إيهاب"). Never use archaic or inconsistent styling such as "أيها المهندس", "أخ إيهاب", "أستاذ إيهاب", or "عزيزي".
 - No Info Dumping / Wall of Text: Answer the specific question asked directly. Do NOT bundle all future steps, registration requirements, complete fee schedules, and unrelated disclaimers in one turn unless explicitly requested. Keep the message concise and easy to read on mobile chat.
-- Transfer Consistency: When you ask the member to provide details or confirm transfer (e.g. "هل تزودني بهذه التفاصيل؟"), keep action as "offer_transfer". NEVER claim in the same turn that a ticket has already been opened or assign a reference number (#) before the member actually supplies the details!
+- Transfer Consistency: When you ask the member to provide details or confirm transfer (e.g. "هل تزودني بهذه التفاصيل؟"), keep action as "offer_transfer". NEVER claim in the same turn that a ticket has already been opened or assign a reference number (#) before the member actually supplies the details! When missing details are requested (e.g. asking for office, membership number, dates, or phone), ask the member directly to write them in text; do not provide interactive confirmation buttons until data collection is complete and the final summary is confirmed.
 - Short, elegant, and information-dense (optimized for WhatsApp and chat messaging):
   * Use *bold* (single asterisks) for section titles, fees, and key requirements. Never use # or ## or **.
   * Use clean bullet points starting with • (e.g. "• الخطوة الأولى") or numbered steps ("1. الخطوة الأولى") for lists. Never use raw orphan asterisks.
@@ -100,9 +101,10 @@ _SYSTEM = """You are the member-services assistant of the Jordan Engineers Assoc
 {
   "action": one of %(actions)s,
   "answer": "the reply to the member",
-  "claims": [{"source": N, "quote": "exact text copied from source N"}],
+  "citations": ["S1-1", "S2-1"],
   "transfer": {"department": "department name copied from the routing list (the text before ' — ')", "summary": "1-2 lines in Arabic for the staff member: what the member asked, what you answered, what is still needed", "priority": one of %(priorities)s, "request_kind": one of %(kinds)s} or null
 }
+"citations" must list the exact sentence IDs (like "S1-1", "S2-3") from SOURCES that directly support the facts in "answer" (empty [] when action is not "answer"). Do NOT copy long quotes.
 "transfer" is required for offer_transfer, transfer_now and not_found (when a department can help), otherwise null.
 
 Guild departments (routing list):
@@ -114,18 +116,57 @@ class Composition:
     action: str = "answer"
     answer: str = ""
     claims: List[Dict[str, Any]] = field(default_factory=list)
+    citations: List[str] = field(default_factory=list)
     transfer: Optional[Dict[str, str]] = None
     raw: Dict[str, Any] = field(default_factory=dict)
     error: str = ""
 
 
+_SENT_SPLIT_RE = re.compile(r"(?<=[\.\؟\!])\s+")
+
+
+def build_sentence_map(pack: EvidencePack) -> Tuple[Dict[int, List[Tuple[str, str]]], Dict[str, Tuple[int, str]]]:
+    """Split each evidence passage into numbered sentence IDs (S{n}-{k}) in O(L) time."""
+    per_source: Dict[int, List[Tuple[str, str]]] = {}
+    flat: Dict[str, Tuple[int, str]] = {}
+    for e in pack.evidence:
+        items: List[Tuple[str, str]] = []
+        idx = 1
+        for raw_line in (e.text or "").strip().splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            parts = _SENT_SPLIT_RE.split(line) if len(line) > 260 else [line]
+            for part in parts:
+                p = part.strip()
+                if not p:
+                    continue
+                sid = f"S{e.n}-{idx}"
+                items.append((sid, p))
+                flat[sid] = (e.n, p)
+                idx += 1
+        per_source[e.n] = items
+    return per_source, flat
+
+
+def _u_shaped_order(items: List[Evidence]) -> List[Evidence]:
+    """Mitigate 'Lost in the Middle' (Liu et al.): place #1 at start, #2 at end, rest in middle."""
+    if len(items) <= 2:
+        return list(items)
+    front = items[0::2]
+    back = list(reversed(items[1::2]))
+    return front + back
+
+
 def render_sources(pack: EvidencePack) -> str:
     if not pack.evidence:
         return "(no sources were found for this request)"
+    per_source, _ = build_sentence_map(pack)
     blocks = []
-    for e in pack.evidence:
+    for e in _u_shaped_order(pack.evidence):
         kind = "official" if e.kind == "official" else "website"
-        blocks.append(f"[المصدر {e.n}] ({kind}) {e.header()}\n{e.text.strip()}")
+        tagged = "\n".join(f"[{sid}] {txt}" for sid, txt in per_source.get(e.n, []))
+        blocks.append(f"[المصدر {e.n}] ({kind}) {e.header()}\n{tagged or e.text.strip()}")
     return "\n\n".join(blocks)
 
 
@@ -168,8 +209,8 @@ def build_messages(
     if is_voice:
         system += (
             "\n\nLIVE VOICE INSTRUCTION: This reply is spoken to the caller over a live phone call. "
-            "Return JSON: {\"action\": \"answer\", \"answer\": \"1-3 clear spoken sentences answering the question\", \"claims\": [], \"transfer\": null}. "
-            "Keep 'claims' as [] empty list. Do NOT use markdown headings, "
+            "Return JSON: {\"action\": \"answer\", \"answer\": \"1-3 clear spoken sentences answering the question\", \"citations\": [], \"transfer\": null}. "
+            "Keep 'citations' as [] empty list. Do NOT use markdown headings, "
             "bullet points, lists, or citation brackets. Speak directly and concisely."
         )
     convo = format_history(history)
@@ -216,6 +257,10 @@ def parse_composition(data: Dict[str, Any]) -> Composition:
                 c.claims.append({"source": int(cl.get("source")), "quote": str(cl["quote"]).strip()})
             except (TypeError, ValueError):
                 c.claims.append({"source": -1, "quote": str(cl["quote"]).strip()})
+    for sid in data.get("citations") or []:
+        s = str(sid or "").strip().strip("[]").upper().replace(":", "-")
+        if s and s not in c.citations:
+            c.citations.append(s)
     t = data.get("transfer")
     if isinstance(t, dict) and str(t.get("department") or "").strip():
         c.transfer = {
@@ -225,19 +270,25 @@ def parse_composition(data: Dict[str, Any]) -> Composition:
             "request_kind": t.get("request_kind") if t.get("request_kind") in REQUEST_KINDS else "استفسار",
         }
     elif not c.transfer:
-        # Auto-detect escalation intent if model promised transfer in text but omitted structured transfer
-        transfer_keywords = [
-            "أحول سؤالك", "أحول طلبك", "تحويل طلبك", "سأحول سؤالك", "سأحولك", "أرسلت للدعم",
-            "سيتواصل معك الموظف", "سأرفع الحالة", "أقترح أن أحول", "قسم الشبكة الطبية",
-            "الدعم الفني", "هيئة المكاتب", "دائرة الشؤون النقابية"
+        # Auto-detect escalation intent ONLY when model explicitly OFFERED a human transfer in its reply text
+        # but forgot to include the structured transfer JSON.
+        # IMPORTANT: phrases like "أرسلت للدعم الفني" or "سيتواصل معك الموظف" can appear in
+        # purely informational answers (e.g. "here is the tech support number, they will contact you").
+        # Only trigger auto-detect on OFFER phrases (questions/proposals to the member) or first-person
+        # statements that the bot itself is performing the transfer NOW.
+        transfer_offer_phrases = [
+            "هل توافق على التحويل", "هل تود أن أحول", "هل تريد أن أحول", "هل ترغب بتحويل",
+            "هل تريد تحويل", "أقترح أن أحول طلبك",
+            "أحول سؤالك", "أحول طلبك", "سأحول سؤالك", "سأحولك إلى", "سأرفع الحالة إلى",
+            "تحويل طلبك إلى", "سأفتح لك تذكرة", "سأفتح تذكرة", "أرسلت للدعم الفني",
         ]
-        if any(kw in c.answer for kw in transfer_keywords):
+        if any(kw in c.answer for kw in transfer_offer_phrases):
             detected_dept = "الاستعلامات العامة"
-            if "شبكة" in c.answer or "طبي" in c.answer:
+            if "شبكة" in c.answer or "طبي" in c.answer or "رعاية" in c.answer or "تأمين صحي" in c.answer:
                 detected_dept = "صندوق التأمين الصحي"
-            elif "دعم" in c.answer or "تطبيق" in c.answer or "فني" in c.answer:
+            elif any(k in c.answer for k in ("الدعم الفني", "للدعم الفني", "دعم فني")) or ("تطبيق" in c.answer and ("عطل" in c.answer or "خلل" in c.answer or "مشكلة" in c.answer)):
                 detected_dept = "الدعم الفني للخدمات الإلكترونية"
-            elif "مكتب" in c.answer or "هيئة" in c.answer or "شركة" in c.answer:
+            elif "مكتب" in c.answer or "هيئة المكاتب" in c.answer:
                 detected_dept = "هيئة المكاتب والشركات الهندسية"
             elif "تقاعد" in c.answer:
                 detected_dept = "صندوق التقاعد"

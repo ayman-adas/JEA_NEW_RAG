@@ -48,14 +48,46 @@ class CrossEncoderReranker:
         if self.model is None:
             from pathlib import Path
             onnx_dir = Path("models/bge-reranker-int8")
-            if onnx_dir.exists() and any(onnx_dir.iterdir()):
+            meta_file = onnx_dir / "model_meta.json"
+            is_valid_multilingual = False
+            if meta_file.exists():
                 try:
+                    import json
+                    meta = json.loads(meta_file.read_text(encoding="utf-8"))
+                    is_valid_multilingual = "v2-m3" in str(meta.get("source_model", ""))
+                except Exception:
+                    is_valid_multilingual = False
+            if onnx_dir.exists() and any(onnx_dir.iterdir()) and not is_valid_multilingual:
+                logger.warning(
+                    "Skipping legacy non-multilingual ONNX reranker at %s; falling back to %s. "
+                    "Delete %s and re-run scripts/export_onnx_int8.py to export BAAI/bge-reranker-v2-m3.",
+                    onnx_dir, self.model_name, onnx_dir,
+                )
+            elif onnx_dir.exists() and any(onnx_dir.iterdir()) and is_valid_multilingual:
+                try:
+                    import torch
+                    if not hasattr(torch, "rms_norm"):
+                        torch.rms_norm = lambda x, *a, **k: x
+                    if not hasattr(torch, "int4"):
+                        torch.int4 = torch.int8
+                    if not hasattr(torch, "uint4"):
+                        torch.uint4 = torch.uint8
                     from optimum.onnxruntime import ORTModelForSequenceClassification
                     from transformers import AutoTokenizer
+                    from src.core.devices import pick_onnx_provider
 
-                    logger.info("Loading ONNX INT8 Reranker from %s", onnx_dir)
+                    provider = pick_onnx_provider(self._device)
+                    logger.info("Loading ONNX INT8 Reranker from %s (provider=%s)", onnx_dir, provider)
                     self._onnx_tokenizer = AutoTokenizer.from_pretrained(str(onnx_dir))
-                    self._onnx_model = ORTModelForSequenceClassification.from_pretrained(str(onnx_dir))
+                    try:
+                        self._onnx_model = ORTModelForSequenceClassification.from_pretrained(str(onnx_dir), provider=provider)
+                    except Exception as gpu_exc:
+                        if provider != "CPUExecutionProvider":
+                            logger.warning("ONNX Reranker %s failed (%s); falling back to CPUExecutionProvider.", provider, gpu_exc)
+                            self._onnx_model = ORTModelForSequenceClassification.from_pretrained(str(onnx_dir), provider="CPUExecutionProvider")
+                            self._device = "cpu"
+                        else:
+                            raise
                     self._is_onnx = True
                     self.model = True
                     return
@@ -126,6 +158,9 @@ class CrossEncoderReranker:
             if getattr(self, "_is_onnx", False):
                 import numpy as np
                 try:
+                    # Length-sorted micro-batches of 4 minimize padding waste in O(L^2) self-attention on CPU
+                    indexed = sorted(enumerate(pairs), key=lambda x: len(x[1][0]) + len(x[1][1]))
+                    scores_map: Dict[int, float] = {}
                     with self._lock:
                         inputs = self._onnx_tokenizer(
                             unique_pairs, padding=True, truncation=True, max_length=max_len, return_tensors="np"

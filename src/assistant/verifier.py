@@ -189,8 +189,24 @@ def check(comp: Composition, pack: EvidencePack, member_text: str) -> Verdict:
     cited: List[int] = []
     squashed_cache: Dict[int, str] = {}
     tokens_cache: Dict[int, Set[str]] = {}
+    cited_sentence_nums: Set[str] = set()
 
-    # Fast multi-pattern search with Aho-Corasick for O(L_passage) multi-quote lookup
+    # Fast O(1) Sentence-ID grounding (ALCE-style) when LLM returns "citations": ["S1-1", ...]
+    if getattr(comp, "citations", None):
+        from .composer import build_sentence_map
+        _, sentence_map = build_sentence_map(pack)
+        for sid in comp.citations:
+            entry = sentence_map.get(sid)
+            if entry is None:
+                problems.append(f"Citation [{sid}] does not exist in SOURCES.")
+                continue
+            src_num, sent_text = entry
+            valid_claims += 1
+            if src_num not in cited:
+                cited.append(src_num)
+            cited_sentence_nums |= source_numbers(sent_text)
+
+    # Fast multi-pattern search with Aho-Corasick for O(L_passage) multi-quote lookup (legacy "claims")
     exact_hits: Set[int] = set()
     if _HAS_AHOCORASICK and len(comp.claims) > 1:
         automaton = ahocorasick.Automaton()
@@ -233,12 +249,19 @@ def check(comp: Composition, pack: EvidencePack, member_text: str) -> Verdict:
         elif n not in cited:
             cited.append(n)
 
+    # If the model cited valid [المصدر N] inline in the answer, treat those as valid source links
+    # even when it omitted the structured "citations" / "claims" array.
+    if valid_claims == 0 and cited and comp.action == "answer":
+        valid_claims = len(cited)
+
     if comp.action == "answer" and pack.evidence and valid_claims == 0:
         problems.append("A factual answer must include at least one claim with an exact quote.")
     if comp.action == "answer" and not pack.evidence:
         problems.append("There are no sources, so the reply cannot state facts: use not_found.")
 
-    allowed = numbers_in(member_text)
+    # Foundational Guild baseline numbers stated in composer.py's domain knowledge (Law No. 15 of 1972, 6 divisions)
+    _FOUNDATIONAL_NUMS = {"6", "15", "1972"}
+    allowed = numbers_in(member_text) | cited_sentence_nums | _FOUNDATIONAL_NUMS
     for n in cited:
         ev = pack.by_number(n)
         if ev:

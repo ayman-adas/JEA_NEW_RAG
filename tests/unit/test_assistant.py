@@ -435,3 +435,335 @@ class TestEngine:
         assert comp.action == "offer_transfer"
         assert comp.transfer is not None
         assert comp.transfer["department"] == "الدعم الفني للخدمات الإلكترونية"
+
+    def test_details_with_phone_creates_new_ticket_even_if_old_ticket_existed(self, monkeypatch):
+        import time
+        offer = Composition(action="offer_transfer", answer="هل توافق على التحويل؟ يرجى تزويدي بالاسم والهاتف",
+                            transfer={"department": "إدارة الشؤون النقابية", "summary": "نزاع رواتب مكتب"})
+        eng, _, tickets, _ = _engine(monkeypatch, _u(), [offer])
+        # Simulate an older ticket existing in session
+        eng._last_ticket["sess_office_dispute"] = (time.time() - 400, 1060, "الاستعلامات العامة")
+        # First turn: bot offers transfer
+        eng.respond("أنا بشتغل بمكتب والراتب 250", session_id="sess_office_dispute")
+        # Second turn: member provides details with phone
+        reply_u = _u(
+            message="مكتب 206532 رقم عضويتي 121215 اتخرجت السنة الماضية شهر 3 تلفوني 0788445632",
+            intent="case",
+            case_summary="مهندس بمكتب 206532 يتقاضى 250 دينار",
+        )
+        monkeypatch.setattr(engine_mod, "understand", lambda *a, **k: reply_u)
+        res = eng.respond("مكتب 206532 رقم عضويتي 121215 اتخرجت السنة الماضية شهر 3 تلفوني 0788445632", session_id="sess_office_dispute")
+        assert res["action"] == "transfer_now"
+        assert res["escalated"] is True
+        assert res["ticket_id"] == 501  # new ticket created!
+        assert len(tickets) == 1
+        assert "0788445632" in tickets[0]["summary"]
+
+    def test_explicit_ticket_request_creates_ticket_immediately(self, monkeypatch):
+        ticket_u = _u(
+            message="عندي مشكلة في التأمين الصحي وبدي افتح تذكرة",
+            intent="transfer_request",
+            department="صندوق التأمين الصحي",
+            case_summary="مشكلة في التأمين الصحي",
+        )
+        eng, _, tickets, _ = _engine(monkeypatch, ticket_u, [])
+        res = eng.respond("عندي مشكلة في التأمين الصحي وبدي افتح تذكرة", session_id="sess_direct_ticket")
+        assert res["action"] == "transfer_now"
+        assert res["escalated"] is True
+        assert res["ticket_id"] == 501
+        assert len(tickets) == 1
+        assert tickets[0]["department"] == "صندوق التأمين الصحي"
+
+    def test_quick_replies_suppressed_when_asking_details(self, monkeypatch):
+        offer = Composition(
+            action="offer_transfer",
+            answer="هل توافق على التحويل؟ وإن وافقت يرجى تزويدي بما يلي:\n• اسم المكتب\n• رقم العضوية",
+            transfer={"department": "إدارة الشؤون النقابية", "summary": "نزاع راتب"},
+        )
+        eng, _, _, _ = _engine(monkeypatch, _u(), [offer])
+        res = eng.respond("عندي نزاع على الراتب", session_id="s_detail")
+        assert res["action"] == "offer_transfer"
+        assert "quick_replies" not in res or res["quick_replies"] is None
+
+    def test_bare_affirmation_when_details_demanded_asks_for_details(self, monkeypatch):
+        offer = Composition(
+            action="offer_transfer",
+            answer="هل توافق على التحويل؟ وإن وافقت يرجى تزويدي بما يلي:\n• اسم المكتب\n• رقم العضوية",
+            transfer={"department": "إدارة الشؤون النقابية", "summary": "نزاع راتب"},
+        )
+        eng, _, tickets, _ = _engine(monkeypatch, _u(), [offer])
+        eng.respond("عندي نزاع على الراتب", session_id="s_detail_2")
+
+        # Member sends bare affirmation without supplying details
+        yes_u = _u(message="نعم، حوّل طلبي", intent="transfer_reply", transfer_reply="accept")
+        monkeypatch.setattr(engine_mod, "understand", lambda *a, **k: yes_u)
+        res = eng.respond("نعم، حوّل طلبي", session_id="s_detail_2")
+        assert res["action"] == "offer_transfer"
+        assert len(tickets) == 0  # No empty ticket created!
+        assert "يرجى تزويدي بالتفاصيل" in res["answer"]
+
+    def test_decline_returns_arabic_message_with_arabic_context(self, monkeypatch):
+        offer = Composition(action="offer_transfer", answer="هل تريد تحويل طلبك؟",
+                            transfer={"department": "الاستعلامات العامة", "summary": "استفسار"})
+        eng, _, _, _ = _engine(monkeypatch, _u(), [offer])
+        eng.respond("سؤال عن النقابة", session_id="s_dec")
+
+        dec_u = _u(message="CONFIRM_ESCALATION_NO", intent="transfer_reply", transfer_reply="decline")
+        monkeypatch.setattr(engine_mod, "understand", lambda *a, **k: dec_u)
+        res = eng.respond("CONFIRM_ESCALATION_NO", session_id="s_dec", history=[{"role": "user", "content": "سؤال عن النقابة"}])
+        assert res["action"] == "smalltalk"
+        assert "حسناً، لن أقوم بتحويل الطلب" in res["answer"]
+        assert "Alright" not in res["answer"]
+
+    def test_sentence_id_citations_verify_and_catch_hallucinated_numbers(self):
+        from src.assistant.composer import render_sources
+        pack = _pack()
+        rendered = render_sources(pack)
+        assert "[S1-1]" in rendered
+        good_comp = parse_composition({
+            "action": "answer",
+            "answer": "الرسوم 136 ديناراً [المصدر 1].",
+            "citations": ["S1-1"],
+        })
+        assert check(good_comp, pack, "كم رسوم الانتساب؟").ok
+        bad_comp = parse_composition({
+            "action": "answer",
+            "answer": "الرسوم 999 ديناراً [المصدر 1].",
+            "citations": ["S1-1"],
+        })
+        assert not check(bad_comp, pack, "كم رسوم الانتساب؟").ok
+
+    def test_complaint_followup_finds_open_ticket_and_adds_note(self, monkeypatch):
+        from src.cache_db import ticket_registry as registry_mod
+        from src.services import backend_client
+
+        notes_sent = []
+        monkeypatch.setattr(
+            registry_mod.ticket_registry,
+            "find_by_user_or_ref",
+            lambda **kw: [{"id": 1004, "reference_id": "1004", "status": "open", "created_at": "2026-11-24 10:00:00"}],
+        )
+        monkeypatch.setattr(
+            backend_client.BackendTicketingClient,
+            "add_ticket_note",
+            lambda self, tid, note: notes_sent.append((tid, note)) or True,
+        )
+        eng, _, _, _ = _engine(monkeypatch, _u(), [GOOD])
+        res = eng.respond("قدمت شكوى ولحد الان ما حد رد علي", session_id="s_followup")
+        assert res["ticket_id"] == "1004"
+        assert res["escalated"] is True
+        assert "1004" in res["answer"]
+        assert len(notes_sent) == 1
+
+    def test_complaint_followup_without_ticket_asks_for_ref(self, monkeypatch):
+        from src.cache_db import ticket_registry as registry_mod
+        monkeypatch.setattr(registry_mod.ticket_registry, "find_by_user_or_ref", lambda **kw: [])
+        eng, _, _, _ = _engine(monkeypatch, _u(), [GOOD])
+        res = eng.respond("قدمت شكوى ولحد الان ما حد رد علي", session_id="s_followup_none")
+        assert res["action"] == "offer_transfer"
+        assert res["can_escalate"] is True
+        assert "الرقم المرجعي" in res["answer"]
+
+    def test_bare_yes_after_kb_followup_question_does_not_escalate(self, monkeypatch):
+        from src.assistant import understanding as u_mod
+
+        kb_history = [
+            {"role": "user", "content": "كيف بنتسب للنقابة؟"},
+            {
+                "role": "assistant",
+                "content": "• يُعرض الطلب على مجلس الشعبة.\n\nهل تريد أن أبيّن لك الوثائق المطلوبة والرسوم لخريجي الجامعات الأردنية؟",
+            },
+        ]
+        # Even without LLM configured, "نعم" without an escalation offer must NOT short-circuit to transfer_reply
+        import src.llm as llm_mod
+        monkeypatch.setattr(llm_mod, "get_llm", lambda: type("L", (), {"configured": False})())
+        u_no_llm = u_mod.understand("نعم", history=kb_history)
+        assert u_no_llm.intent != "transfer_reply"
+        assert u_no_llm.transfer_reply == "none"
+
+        # Even if understand() ever returned transfer_reply without a pending offer, engine must not escalate
+        bad_u = _u(message="نعم", intent="transfer_reply", transfer_reply="accept",
+                   standalone_question="ما هي الوثائق المطلوبة والرسوم لخريجي الجامعات الأردنية؟")
+        eng, _, tickets, _ = _engine(monkeypatch, bad_u, [GOOD])
+        res = eng.respond("نعم", session_id="s_kb_yes", history=kb_history)
+        assert res["action"] == "answer"
+        assert res["escalated"] is False
+        assert len(tickets) == 0
+        assert "تحويل طلبك" not in res["answer"]
+
+    def test_format_history_preserves_trailing_followup_question(self):
+        from src.assistant.understanding import format_history
+
+        long_body = "الوثائق المطلوبة: " + ("تفاصيل كثيرة جدا. " * 60)
+        closing_q = "هل تريد أن أبسّط لك هذه القائمة على شكل نقاط مختصرة (Checklist)؟"
+        formatted = format_history([{"role": "assistant", "content": long_body + closing_q}], chars=400)
+        assert "Checklist" in formatted
+        assert "هل تريد أن أبسّط" in formatted
+
+    def test_informational_mention_of_tech_support_does_not_auto_escalate(self):
+        from src.assistant.composer import parse_composition
+        data = {
+            "action": "answer",
+            "answer": "يمكنك التواصل مع الدعم الفني للخدمات الإلكترونية عبر تطبيق JEA أو الرقم 065000900.",
+            "transfer": None,
+        }
+        comp = parse_composition(data)
+        assert comp.action == "answer"
+        assert comp.transfer is None
+
+    def test_contact_followup_question_does_not_escalate(self, monkeypatch):
+        eng, _, tickets, _ = _engine(monkeypatch, _u(
+            message="ورقم التلفون والإيميل؟",
+            intent="question",
+            standalone_question="ما هو رقم هاتف نقابة المهندسين وبريدها الإلكتروني؟",
+        ), [GOOD])
+        history = [
+            {"role": "user", "content": "شو حساباتكم الرسمية؟"},
+            {"role": "assistant", "content": "حسابات النقابة الرسمية...\n\nهل تريد رقم هاتف النقابة وبريدها الإلكتروني أيضاً؟"},
+        ]
+        res = eng.respond("ورقم التلفون والإيميل؟", session_id="s_contact_q", history=history)
+        assert res["action"] == "answer"
+        assert res["escalated"] is False
+        assert len(tickets) == 0
+
+    def test_route_maps_new_kb_domain_keywords(self, monkeypatch):
+        eng, _, _, _ = _engine(monkeypatch, _u(), [GOOD])
+        monkeypatch.setattr(eng, "_departments", lambda: [
+            "الاستعلامات العامة",
+            "صندوق التأمين الصحي",
+            "صندوق التقاعد",
+            "إدارة الشؤون النقابية",
+        ])
+        assert eng._route("تأمين رعاية") == "صندوق التأمين الصحي"
+        assert eng._route("قسم القبول والتسجيل") == "إدارة الشؤون النقابية"
+        assert eng._route("الشرائح التقاعدية") == "صندوق التقاعد"
+
+    def test_service_request_without_transfer_words_does_not_escalate(self, monkeypatch):
+        # Even if understand() misclassifies "بدي شهادة تصنيف" as transfer_request, engine must NOT open a ticket
+        misclassified_u = _u(
+            message="عندي مكتب هندسي وبدي شهادة تصنيف.",
+            intent="transfer_request",
+            department="صندوق التأمين الصحي",
+        )
+        eng, _, tickets, _ = _engine(monkeypatch, misclassified_u, [GOOD])
+        res = eng.respond("عندي مكتب هندسي وبدي شهادة تصنيف.", session_id="s_office_cert")
+        assert res["action"] == "answer"
+        assert res["escalated"] is False
+        assert len(tickets) == 0
+
+    def test_unconfirmed_composer_transfer_now_downgrades_to_offer(self, monkeypatch):
+        unconfirmed = Composition(
+            action="transfer_now",
+            answer="سأحول طلبك إلى هيئة المكاتب.",
+            transfer={"department": "هيئة المكاتب والشركات الهندسية", "summary": "طلب تصنيف مكتب", "priority": "normal"},
+        )
+        eng, _, tickets, _ = _engine(monkeypatch, _u(intent="case", urgency="normal"), [unconfirmed])
+        res = eng.respond("عندي مكتب هندسي وبدي شهادة تصنيف.", session_id="s_downgrade")
+        assert res["action"] == "offer_transfer"
+        assert res["escalated"] is False
+        assert len(tickets) == 0
+
+    def test_insurance_application_delay_does_not_trigger_ticket_lookup(self, monkeypatch):
+        # CMP-03: "قدمت طلب تأمين لأهلي من شهر وما حدا رد علي" should NOT return "لم أتمكن من العثور على شكوى مفتوحة"
+        eng, _, _, _ = _engine(monkeypatch, _u(
+            message="قدمت طلب تأمين لأهلي من شهر وما حدا رد علي",
+            intent="case",
+            department="صندوق التأمين الصحي",
+        ), [GOOD])
+        res = eng.respond("قدمت طلب تأمين لأهلي من شهر وما حدا رد علي", session_id="s_cmp03")
+        assert "شكوى مفتوحة" not in res["answer"]
+
+    def test_solidarity_balance_guides_to_app18_service(self):
+        # APP-18: Solidarity fund balance query without login must direct to historical solidarity payments service
+        from src.services.jea_user_query_service import get_user_query_service
+        svc = get_user_query_service()
+        out = svc.handle_personal_inquiry(
+            query="كم رصيدي في صندوق التكافل؟",
+            user_context=None,
+            history=None,
+            lang="ar",
+            intent="financial",
+        )
+        assert out is not None
+        assert "كشف المبالغ المسددة تاريخياً لصندوق التكافل" in out["answer"]
+
+    def test_directory_matches_conjunction_variants_in_specialty(self):
+        # HLT-32: "صدرية و حساسية - أطفال" vs "صدرية وحساسية – أطفال"
+        from src.assistant.directory import _matches
+        assert _matches("صدرية و حساسية - أطفال", "صدرية وحساسية – أطفال")
+        assert _matches("أطفال صدرية وحساسية", "صدرية وحساسية – أطفال")
+
+    def test_pick_onnx_provider_uses_cuda_when_available(self, monkeypatch):
+        import types
+        from src.core.devices import pick_onnx_provider
+        fake_ort = types.SimpleNamespace(get_available_providers=lambda: ["CUDAExecutionProvider", "CPUExecutionProvider"])
+        monkeypatch.setitem(__import__("sys").modules, "onnxruntime", fake_ort)
+        assert pick_onnx_provider("cuda") == "CUDAExecutionProvider"
+        assert pick_onnx_provider("cpu") == "CPUExecutionProvider"
+
+    def test_verifier_allows_other_numbers_in_cited_source_and_inline_citations(self):
+        from src.assistant.retrieval import Evidence, EvidencePack
+        from src.assistant.verifier import check
+        pack = EvidencePack(evidence=[
+            Evidence(n=1, kind="official", title="التأمين الصحي", section="أمان",
+                     text="الدرجة الخاصة: 457 دينار.\nالدرجة الأولى: 342 دينار.", source_id="s1")
+        ])
+        # Cites only S1-1 but uses 342 from S1-2 in the same cited source 1
+        c1 = Composition(action="answer", answer="الدرجة الأولى 342 دينار [المصدر 1].", citations=["S1-1"])
+        assert check(c1, pack, "كم قسط الدرجة الأولى؟").ok
+        # Uses inline [المصدر 1] without structured citations/claims
+        c2 = Composition(action="answer", answer="الدرجة الخاصة 457 دينار [المصدر 1].", citations=[])
+        assert check(c2, pack, "كم قسط الدرجة الخاصة؟").ok
+
+    def test_app20_resident_disbursement_not_routed_to_pension_statement(self):
+        from src.services.jea_user_query_service import get_user_query_service
+        svc = get_user_query_service()
+        assert svc.handle_personal_inquiry(
+            query="بدي أطلب صرفية مقيم، وكم آخر مبلغ انحوّل؟",
+            user_context=None, history=None, lang="ar", intent="pension_statement"
+        ) is None
+
+
+# ---------------------------------------------------------------------------
+# flows.py – staff summary table isolation
+# ---------------------------------------------------------------------------
+_FLOWBOOK_CMP = """\
+## 1. الشكاوى والمقترحات
+
+### CMP-01   شكوى طويلة   [تحويل لموظف]
+
+- **العضو:** لدي شكوى.
+- **المساعد الذكي:** سأسجل شكواك.
+- **العضو:** تعويض من التقاعد.
+- **المساعد الذكي:** سجلتها برقم CMP-2026-0001.
+⇢ التحويل إلى: صندوق التقاعد
+ما يُرسَل للموظف: شكوى CMP-2026-0001
+الملخص الذي يصل إلى الموظف (مثال):
+
+| الجهة المعنية | صندوق التقاعد |
+| :--- | :--- |
+| المشكلة في سطر | تأخر صرف تعويض |
+| الأولوية | عالية |
+
+### CMP-02   مقترح   [منشور على الموقع]
+
+- **العضو:** اقتراح لتحسين الخدمة.
+- **المساعد الذكي:** شكراً، سجلت اقتراحك.
+"""
+
+
+def test_parser_strips_staff_summary_tables():
+    """parse_flowbook must NOT include employee-only summary tables in dialogue turns."""
+    book = parse_flowbook(_FLOWBOOK_CMP)
+    cmp01 = next(f for f in book.flows if f.code == "CMP-01")
+    all_text = " ".join(t for _, t in cmp01.turns)
+    # Staff summary content must be absent
+    assert "الملخص الذي يصل إلى الموظف" not in all_text
+    assert "| :--- | :--- |" not in all_text
+    assert "الأولوية" not in all_text
+    # The actual dialogue turns must be present
+    assert len(cmp01.turns) == 4
+    assert cmp01.handoff_to == "صندوق التقاعد"
+    # CMP-02 must be parsed separately and not contaminated
+    cmp02 = next(f for f in book.flows if f.code == "CMP-02")
+    assert len(cmp02.turns) == 2

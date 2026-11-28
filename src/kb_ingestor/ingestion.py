@@ -12,7 +12,9 @@ import hashlib
 import logging
 import re
 import shutil
+import threading
 import unicodedata
+from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -403,9 +405,40 @@ class TextChunker:
 # --------------------------------------------------------------------------- #
 # Embedding & indexing
 # --------------------------------------------------------------------------- #
-def flatten_markdown_table(text: str) -> str:
-    """Render markdown table rows into explicit natural Arabic statements so embedder and BM25 link headers to values."""
-    if not text or "|" not in text:
+def flatten_markdown_table(text: str, context_prefix: str = "") -> str:
+    """Render Markdown or HTML table rows into explicit natural Arabic statements linking headers to values."""
+    if not text:
+        return ""
+    summaries: List[str] = []
+    prefix = f"في {context_prefix}، " if context_prefix else ""
+
+    # 1. HTML tables (produced by PDF/Excel converters or _split_html_table)
+    if "<table" in text.lower() and "<tr" in text.lower():
+        rows = re.findall(r"<tr\b[^>]*>(.*?)</tr\s*>", text, re.IGNORECASE | re.DOTALL)
+        if len(rows) >= 2:
+            def _cells(row_html: str) -> List[str]:
+                raw = re.findall(r"<t[hd]\b[^>]*>(.*?)</t[hd]\s*>", row_html, re.IGNORECASE | re.DOTALL)
+                return [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)).strip() for c in raw]
+            clean_heads = _cells(rows[0])
+            if len(clean_heads) >= 2:
+                for r in rows[1:]:
+                    cells = _cells(r)
+                    if len(cells) < 2:
+                        continue
+                    row_label = cells[0] or "-"
+                    details = [
+                        f"{h}: {v}"
+                        for h, v in zip(clean_heads[1:], cells[1:])
+                        if h and v and v != "-"
+                    ]
+                    if details:
+                        row_head = f"{clean_heads[0]} ({row_label})" if clean_heads[0] else row_label
+                        summaries.append(f"• {prefix}{row_head} — " + "، ".join(details))
+        if summaries:
+            return "\n".join(summaries)
+
+    # 2. Markdown tables
+    if "|" not in text:
         return ""
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     table_lines = [ln for ln in lines if ln.startswith("|") and ln.endswith("|")]
@@ -419,34 +452,43 @@ def flatten_markdown_table(text: str) -> str:
         header_line = table_lines[0]
         row_lines = [r for r, sep in zip(table_lines[1:], is_sep[1:]) if not sep]
 
-    clean_heads = [c.strip() for c in header_line.split("|") if c.strip()]
+    # Preserve empty cells so column alignment never shifts
+    clean_heads = [c.strip() for c in header_line.strip("|").split("|")]
     if len(clean_heads) < 2:
         return ""
 
-    summaries = []
     for r in row_lines:
-        cells = [c.strip() for c in r.split("|") if c.strip()]
+        cells = [c.strip() for c in r.strip("|").split("|")]
         if not cells or len(cells) < 2:
             continue
-        row_label = cells[0]
+        row_label = cells[0] or "-"
         details = []
         for h, v in zip(clean_heads[1:], cells[1:]):
-            if v and v != "-":
+            if h and v and v != "-":
                 details.append(f"{h}: {v}")
         if details:
-            summaries.append(f"• {row_label}: " + "، ".join(details))
+            row_head = f"{clean_heads[0]} ({row_label})" if clean_heads[0] else row_label
+            summaries.append(f"• {prefix}{row_head} — " + "، ".join(details))
     return "\n".join(summaries)
 
 
 def embedding_input(chunk: Dict[str, Any]) -> str:
-    """Title, hierarchical breadcrumbs, section, and flattened table relations are embedded with the text."""
+    """Title, hierarchical breadcrumbs, contextual parent lead-in, and verbalized table rows."""
     crumbs = chunk.get("breadcrumbs", "") or chunk.get("section", "")
     head = " - ".join(p for p in (chunk.get("doc_title", ""), crumbs) if p)
     body = chunk.get("text", "")
-    flat = flatten_markdown_table(body)
-    if flat:
-        return f"{head}\n{body}\n\n{flat}".strip()
-    return f"{head}\n{body}".strip()
+    parent = chunk.get("parent_text", "")
+
+    # Contextual Retrieval (zero-cost): if child is a continuation inside a longer parent, prepend parent lead-in
+    context_lead = ""
+    if parent and body and not parent.lstrip().startswith(body.lstrip()[:60]):
+        first_line = next((ln.strip() for ln in parent.splitlines() if ln.strip() and not ln.strip().startswith("|")), "")
+        if first_line and first_line not in body[:180]:
+            context_lead = f"[سياق: {first_line[:160]}]"
+
+    flat = flatten_markdown_table(body, context_prefix=crumbs or chunk.get("doc_title", ""))
+    parts = [p for p in (head, context_lead, body, flat) if p]
+    return "\n".join(parts).strip()
 
 
 class BGEM3Embedder:
@@ -458,6 +500,8 @@ class BGEM3Embedder:
             if cls._instance is None:
                 instance = super(BGEM3Embedder, cls).__new__(cls)
                 instance.model = None
+                instance._emb_cache = OrderedDict()
+                instance._emb_cache_lock = threading.Lock()
                 instance._load_model()
                 cls._instance = instance
         return cls._instance
@@ -466,12 +510,43 @@ class BGEM3Embedder:
         onnx_dir = Path("models/bge-m3-int8")
         if onnx_dir.exists() and any(onnx_dir.iterdir()):
             try:
+                import torch
+                if not hasattr(torch, "rms_norm"):
+                    torch.rms_norm = lambda x, *a, **k: x
+                if not hasattr(torch, "int4"):
+                    torch.int4 = torch.int8
+                if not hasattr(torch, "uint4"):
+                    torch.uint4 = torch.uint8
                 from optimum.onnxruntime import ORTModelForFeatureExtraction
                 from transformers import AutoTokenizer
+                from src.core.devices import pick_onnx_provider
 
-                logger.info("Loading ONNX INT8 BGE-M3 from %s", onnx_dir)
+                provider = pick_onnx_provider(self.device)
+                logger.info("Loading ONNX INT8 BGE-M3 from %s (provider=%s)", onnx_dir, provider)
                 self._onnx_tokenizer = AutoTokenizer.from_pretrained(str(onnx_dir))
-                self._onnx_model = ORTModelForFeatureExtraction.from_pretrained(str(onnx_dir))
+                # Auto-detect the ONNX file name: prefer model.onnx, fall back to
+                # model_quantized.onnx or any other .onnx file present in the dir.
+                _onnx_candidates = list(onnx_dir.glob("*.onnx"))
+                _preferred = onnx_dir / "model.onnx"
+                if _preferred.exists():
+                    _onnx_file_name = "model.onnx"
+                elif _onnx_candidates:
+                    _onnx_file_name = _onnx_candidates[0].name
+                    logger.info("model.onnx not found; using '%s'", _onnx_file_name)
+                else:
+                    raise FileNotFoundError(f"No .onnx files found in {onnx_dir}")
+                try:
+                    self._onnx_model = ORTModelForFeatureExtraction.from_pretrained(
+                        str(onnx_dir), file_name=_onnx_file_name, provider=provider
+                    )
+                except Exception as gpu_exc:
+                    if provider != "CPUExecutionProvider":
+                        logger.warning("ONNX BGE-M3 %s failed (%s); falling back to CPUExecutionProvider.", provider, gpu_exc)
+                        self._onnx_model = ORTModelForFeatureExtraction.from_pretrained(
+                            str(onnx_dir), file_name=_onnx_file_name, provider="CPUExecutionProvider"
+                        )
+                    else:
+                        raise
                 self._is_onnx = True
                 self.model = True
                 return
@@ -496,29 +571,76 @@ class BGEM3Embedder:
     def is_available(self) -> bool:
         return self.model is not None
 
-    def embed_texts(self, texts: List[str], max_length: int = 1024) -> Tuple[List[List[float]], List[Dict[str, float]]]:
-        if not texts or not self.model:
-            return [], []
+    @staticmethod
+    def _emb_cache_key(text: str, max_length: int) -> Tuple[int, str]:
+        norm = normalize_arabic(text or "").lower()
+        norm = re.sub(r"[\s\?\؟\!\.\,\،\;\:\-_\'\"\(\)\[\]]+", " ", norm).strip()
+        return (max_length, norm)
+
+    def _compute_dense_batch(self, texts: List[str], max_length: int) -> Tuple[List[List[float]], List[Dict[str, float]]]:
         if getattr(self, "_is_onnx", False):
             import numpy as np
-            with self._lock:
-                inputs = self._onnx_tokenizer(
-                    texts, padding=True, truncation=True, max_length=max_length, return_tensors="np"
-                )
-                hidden = self._onnx_model(**inputs).last_hidden_state
-                mask = np.expand_dims(inputs["attention_mask"], -1).astype(np.float32)
-                summed = (hidden * mask).sum(axis=1)
-                counts = np.clip(mask.sum(axis=1), 1e-9, None)
-                vecs = summed / counts
+            batch_size = 8
+            all_vecs: List[List[float]] = []
+            for start in range(0, len(texts), batch_size):
+                batch = texts[start:start + batch_size]
+                with self._lock:
+                    inputs = self._onnx_tokenizer(
+                        batch, padding=True, truncation=True, max_length=max_length, return_tensors="np"
+                    )
+                    hidden = self._onnx_model(**inputs).last_hidden_state
+                # BGE-M3 uses CLS pooling (index 0), matching FlagEmbedding BGEM3FlagModel
+                vecs = hidden[:, 0].astype(np.float32)
                 norms = np.linalg.norm(vecs, axis=1, keepdims=True) + 1e-9
                 vecs = vecs / norms
-            return vecs.tolist(), []
+                all_vecs.extend(vecs.tolist())
+            return all_vecs, []
         with self._lock:
             out = self.model.encode(
                 texts, batch_size=8, max_length=max_length,
                 return_dense=True, return_sparse=False, return_colbert_vecs=False,
             )
         return out["dense_vecs"].tolist(), out.get("lexical_weights", [])
+
+    def embed_texts(self, texts: List[str], max_length: int = 1024) -> Tuple[List[List[float]], List[Dict[str, float]]]:
+        if not texts or not self.model:
+            return [], []
+        # Use 2048-entry normalized LRU cache for query-time calls (skip for large ingestion batches)
+        if len(texts) > 16:
+            return self._compute_dense_batch(texts, max_length)
+
+        from collections import OrderedDict
+        if not hasattr(self, "_emb_cache"):
+            self._emb_cache = OrderedDict()
+            self._emb_cache_lock = threading.Lock()
+
+        results: List[Optional[List[float]]] = [None] * len(texts)
+        missing_indices: List[int] = []
+        missing_texts: List[str] = []
+        keys = [self._emb_cache_key(t, max_length) for t in texts]
+
+        with self._emb_cache_lock:
+            for i, k in enumerate(keys):
+                if k in self._emb_cache:
+                    self._emb_cache.move_to_end(k)
+                    results[i] = self._emb_cache[k]
+                else:
+                    missing_indices.append(i)
+                    missing_texts.append(texts[i])
+
+        if not missing_texts:
+            return [r for r in results if r is not None], []
+
+        new_vecs, sparse = self._compute_dense_batch(missing_texts, max_length)
+        with self._emb_cache_lock:
+            for idx, vec in zip(missing_indices, new_vecs):
+                k = keys[idx]
+                self._emb_cache[k] = vec
+                self._emb_cache.move_to_end(k)
+                if len(self._emb_cache) > 2048:
+                    self._emb_cache.popitem(last=False)
+                results[idx] = vec
+        return [r for r in results if r is not None], sparse if len(missing_texts) == len(texts) else []
 
     def embed_single_text(self, text: str, max_length: int = 128) -> Optional[List[float]]:
         if not text or not text.strip():
@@ -536,6 +658,11 @@ class ChromaIndexer:
 
         self.client = chromadb.PersistentClient(
             path=str(CHROMA_PERSIST_DIR), settings=ChromaSettings(anonymized_telemetry=False))
+        try:
+            import chromadb.telemetry.product.posthog as _chroma_ph
+            _chroma_ph.Posthog.capture = lambda *args, **kwargs: None
+        except Exception:
+            pass
         self.collection = self.client.get_or_create_collection(
             name=CHROMA_COLLECTION_NAME,
             metadata={"hnsw:space": "cosine", "description": "Guild Knowledge Base BGE-M3 Embeddings"},
