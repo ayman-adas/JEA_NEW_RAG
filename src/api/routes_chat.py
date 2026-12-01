@@ -183,6 +183,7 @@ def chat_with_kb(
         ph = extract_phone_number(q) or extract_phone_number(session_id)
         if ph:
             user_dict["phone"] = ph
+    user_dict = session_mgr.remember_user_context(session_id, user_dict)
 
     bot = get_chatbot()
     try:
@@ -293,6 +294,7 @@ def chat_with_kb_stream(
         ph = extract_phone_number(q) or extract_phone_number(session_id)
         if ph:
             user_dict["phone"] = ph
+    user_dict = session_mgr.remember_user_context(session_id, user_dict)
 
     bot = get_chatbot()
 
@@ -329,3 +331,21 @@ def chat_with_kb_stream(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@router.get("/session/{session_id}", dependencies=[Depends(verify_user_key)])
+def get_session_state(session_id: str):
+    """Inspect persisted conversation history and long-term session memory."""
+    mgr = get_session_manager()
+    return {
+        "session_id": session_id,
+        "history": mgr.get_history(session_id),
+        "memory": mgr.get_memory(session_id),
+    }
+
+
+@router.delete("/session/{session_id}", dependencies=[Depends(verify_user_key)])
+def clear_session_state(session_id: str):
+    """Clear conversation history and long-term memory for a session."""
+    get_session_manager().clear(session_id)
+    return {"session_id": session_id, "cleared": True}

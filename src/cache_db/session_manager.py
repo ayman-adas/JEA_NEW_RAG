@@ -2,10 +2,11 @@ import json
 import logging
 import sqlite3
 import threading
+import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from src.config import REGISTRY_DB_PATH, SESSION_MAX_TURNS, SESSION_TTL_HOURS
 
@@ -37,9 +38,12 @@ class SessionManager:
 
     @contextmanager
     def _connection(self) -> Iterator[sqlite3.Connection]:
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(str(self.db_path), timeout=10.0)
         conn.row_factory = sqlite3.Row
         try:
+            conn.execute("PRAGMA journal_mode=WAL;")
+            conn.execute("PRAGMA synchronous=NORMAL;")
             yield conn
         finally:
             conn.close()
@@ -61,15 +65,28 @@ class SessionManager:
                 CREATE INDEX IF NOT EXISTS idx_chat_sessions_lookup
                 ON chat_sessions (session_id, created_at);
             """)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS session_memory (
+                    session_id TEXT PRIMARY KEY,
+                    memory_json TEXT NOT NULL DEFAULT '{}',
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
             conn.commit()
 
-    def get_history(self, session_id: str, limit: int = SESSION_MAX_TURNS) -> List[Dict[str, str]]:
-        """Retrieve recent conversation history formatted as role/content dicts."""
+    def get_history(
+        self,
+        session_id: str,
+        limit: int = SESSION_MAX_TURNS,
+        ttl_hours: int = SESSION_TTL_HOURS,
+    ) -> List[Dict[str, str]]:
+        """Retrieve recent non-expired conversation history formatted as role/content dicts."""
         if not session_id:
             return []
 
         # Each turn is user + assistant, so max items is limit * 2
         fetch_limit = max(1, limit * 2)
+        cutoff = (datetime.utcnow() - timedelta(hours=ttl_hours)).strftime("%Y-%m-%d %H:%M:%S")
 
         with self._lock, self._connection() as conn:
             cursor = conn.cursor()
@@ -77,11 +94,11 @@ class SessionManager:
                 """
                 SELECT role, content
                 FROM chat_sessions
-                WHERE session_id = ?
+                WHERE session_id = ? AND created_at >= ?
                 ORDER BY id DESC
                 LIMIT ?
                 """,
-                (session_id, fetch_limit),
+                (session_id, cutoff, fetch_limit),
             )
             rows = cursor.fetchall()
 
@@ -143,25 +160,157 @@ class SessionManager:
             conn.commit()
 
     def clear(self, session_id: str) -> None:
-        """Clear all messages for a given session."""
+        """Clear all messages and long-term memory for a given session."""
         if not session_id:
             return
         with self._lock, self._connection() as conn:
             cursor = conn.cursor()
             cursor.execute("DELETE FROM chat_sessions WHERE session_id = ?", (session_id,))
+            cursor.execute("DELETE FROM session_memory WHERE session_id = ?", (session_id,))
             conn.commit()
 
     clear_session = clear
 
     def cleanup_old_sessions(self, hours: int = SESSION_TTL_HOURS) -> int:
-        """Purge sessions older than configured TTL."""
+        """Purge sessions and memory older than configured TTL."""
         cutoff = (datetime.utcnow() - timedelta(hours=hours)).strftime("%Y-%m-%d %H:%M:%S")
         with self._lock, self._connection() as conn:
             cursor = conn.cursor()
             cursor.execute("DELETE FROM chat_sessions WHERE created_at < ?", (cutoff,))
             deleted = cursor.rowcount
+            cursor.execute("DELETE FROM session_memory WHERE updated_at < ?", (cutoff,))
             conn.commit()
             return deleted
+
+    # ------------------------------------------------------------------ #
+    # Structured Long-Term Session Memory (persists across turns/restarts)
+    # ------------------------------------------------------------------ #
+    def get_memory(self, session_id: str) -> Dict[str, Any]:
+        if not session_id:
+            return {}
+        with self._lock, self._connection() as conn:
+            row = conn.execute(
+                "SELECT memory_json FROM session_memory WHERE session_id = ?",
+                (session_id,),
+            ).fetchone()
+        if not row:
+            return {}
+        try:
+            data = json.loads(row["memory_json"] or "{}")
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
+
+    def _save_memory(self, session_id: str, data: Dict[str, Any]) -> None:
+        if not session_id:
+            return
+        payload = json.dumps(data, ensure_ascii=False)
+        with self._lock, self._connection() as conn:
+            conn.execute(
+                """
+                INSERT INTO session_memory (session_id, memory_json, updated_at)
+                VALUES (?, ?, CURRENT_TIMESTAMP)
+                ON CONFLICT(session_id) DO UPDATE SET
+                    memory_json = excluded.memory_json,
+                    updated_at = CURRENT_TIMESTAMP
+                """,
+                (session_id, payload),
+            )
+            conn.commit()
+
+    def update_memory(self, session_id: str, patch: Dict[str, Any]) -> Dict[str, Any]:
+        if not session_id or not patch:
+            return self.get_memory(session_id)
+        mem = self.get_memory(session_id)
+        for key, val in patch.items():
+            if key in ("user_profile", "facts") and isinstance(val, dict):
+                cur = dict(mem.get(key) or {})
+                for k2, v2 in val.items():
+                    if v2 is not None and v2 != "":
+                        cur[k2] = v2
+                mem[key] = cur
+            elif val is None:
+                mem.pop(key, None)
+            else:
+                mem[key] = val
+        self._save_memory(session_id, mem)
+        return mem
+
+    def set_pending_offer(self, session_id: str, offer: Optional[Dict[str, Any]]) -> None:
+        if not session_id:
+            return
+        if offer is None:
+            self.update_memory(session_id, {"pending_offer": None})
+        else:
+            self.update_memory(session_id, {"pending_offer": {"ts": time.time(), "offer": offer}})
+
+    def get_pending_offer(
+        self, session_id: str, pop: bool = False, ttl_sec: int = 3600
+    ) -> Optional[Dict[str, Any]]:
+        if not session_id:
+            return None
+        mem = self.get_memory(session_id)
+        entry = mem.get("pending_offer")
+        if not isinstance(entry, dict):
+            return None
+        ts = float(entry.get("ts") or 0.0)
+        offer = entry.get("offer")
+        if pop or (time.time() - ts >= ttl_sec):
+            self.update_memory(session_id, {"pending_offer": None})
+        if time.time() - ts < ttl_sec and isinstance(offer, dict):
+            return offer
+        return None
+
+    def set_last_ticket(self, session_id: str, ticket_id: Any, department: str) -> None:
+        if not session_id or ticket_id is None:
+            return
+        self.update_memory(
+            session_id,
+            {"last_ticket": {"ts": time.time(), "ticket_id": ticket_id, "department": department}},
+        )
+
+    def get_last_ticket(
+        self, session_id: str, ttl_sec: int = 3600
+    ) -> Optional[Tuple[float, Any, str]]:
+        if not session_id:
+            return None
+        mem = self.get_memory(session_id)
+        entry = mem.get("last_ticket")
+        if not isinstance(entry, dict):
+            return None
+        ts = float(entry.get("ts") or 0.0)
+        if time.time() - ts < ttl_sec and entry.get("ticket_id") is not None:
+            return ts, entry.get("ticket_id"), str(entry.get("department") or "")
+        return None
+
+    def remember_user_context(
+        self, session_id: Optional[str], user: Optional[Dict[str, Any]]
+    ) -> Dict[str, Any]:
+        """Merge current request user dict with persisted session user_profile."""
+        cur_user = dict(user or {})
+        if not session_id:
+            return cur_user
+        mem = self.get_memory(session_id)
+        stored = dict(mem.get("user_profile") or {})
+        changed = False
+        for k, v in cur_user.items():
+            if v is not None and v != "" and stored.get(k) != v:
+                stored[k] = v
+                changed = True
+        if changed:
+            self.update_memory(session_id, {"user_profile": stored})
+        merged = {**stored, **cur_user}
+        return merged
+
+    def format_memory_context(self, session_id: Optional[str]) -> str:
+        if not session_id:
+            return ""
+        mem = self.get_memory(session_id)
+        facts = mem.get("facts") or {}
+        bits = [f"{k}: {v}" for k, v in facts.items() if v]
+        if mem.get("summary"):
+            bits.append(f"earlier summary: {mem['summary']}")
+        return "; ".join(bits)
 
 
 def get_session_manager() -> SessionManager:

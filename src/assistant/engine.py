@@ -197,15 +197,25 @@ class AssistantEngine:
             now = time.time()
             self._pending = {k: v for k, v in self._pending.items() if now - v[0] < _PENDING_TTL_SEC}
             self._pending[session_id] = (now, offer)
+        try:
+            from src.cache_db.session_manager import get_session_manager
+            get_session_manager().set_pending_offer(session_id, offer)
+        except Exception:
+            pass
 
     def _take_offer(self, session_id: Optional[str]) -> Optional[Dict[str, Any]]:
         if not session_id:
             return None
         with self._pending_lock:
             item = self._pending.pop(session_id, None)
+        try:
+            from src.cache_db.session_manager import get_session_manager
+            persisted = get_session_manager().get_pending_offer(session_id, pop=True, ttl_sec=_PENDING_TTL_SEC)
+        except Exception:
+            persisted = None
         if item and time.time() - item[0] < _PENDING_TTL_SEC:
             return item[1]
-        return None
+        return persisted
 
     def _peek_offer(self, session_id: Optional[str]) -> Optional[Dict[str, Any]]:
         if not session_id:
@@ -214,7 +224,15 @@ class AssistantEngine:
             item = self._pending.get(session_id)
         if item and time.time() - item[0] < _PENDING_TTL_SEC:
             return item[1]
-        return None
+        try:
+            from src.cache_db.session_manager import get_session_manager
+            persisted = get_session_manager().get_pending_offer(session_id, pop=False, ttl_sec=_PENDING_TTL_SEC)
+            if persisted is not None:
+                with self._pending_lock:
+                    self._pending[session_id] = (time.time(), persisted)
+            return persisted
+        except Exception:
+            return None
 
     @staticmethod
     def _last_assistant_offered_transfer(history: Optional[List[Dict[str, Any]]]) -> Optional[str]:
@@ -479,6 +497,11 @@ class AssistantEngine:
                 now = time.time()
                 self._last_ticket = {k: v for k, v in self._last_ticket.items() if now - v[0] < _PENDING_TTL_SEC}
                 self._last_ticket[session_id] = (now, result.get("ticket_id"), department)
+            try:
+                from src.cache_db.session_manager import get_session_manager
+                get_session_manager().set_last_ticket(session_id, result.get("ticket_id"), department)
+            except Exception:
+                pass
         return ok, result.get("ticket_id")
 
     @staticmethod
@@ -654,10 +677,7 @@ class AssistantEngine:
         msg_phone = extract_phone_number(message)
         timings["normalization"] = round((time.perf_counter() - t_norm) * 1000.0, 1)
 
-        has_pending_offer = False
-        if session_id:
-            with self._pending_lock:
-                has_pending_offer = session_id in self._pending
+        has_pending_offer = bool(self._peek_offer(session_id)) if session_id else False
 
         # Validate that the last assistant message actually offered a transfer/ticket.
         # If the last assistant message was an informational answer (e.g. offering further knowledge details),
@@ -679,6 +699,12 @@ class AssistantEngine:
         if session_id and msg_phone and not has_pending_offer:
             with self._pending_lock:
                 last_ticket = self._last_ticket.get(session_id)
+            if not last_ticket:
+                try:
+                    from src.cache_db.session_manager import get_session_manager
+                    last_ticket = get_session_manager().get_last_ticket(session_id, ttl_sec=300)
+                except Exception:
+                    last_ticket = None
             # Only consider a ticket created in the last 5 minutes (300 seconds)
             existing_ticket_id = (last_ticket[1] if last_ticket and (time.time() - last_ticket[0] < 300) else None)
 
