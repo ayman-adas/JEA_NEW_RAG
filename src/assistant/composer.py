@@ -213,11 +213,24 @@ def build_messages(
             "Keep 'citations' as [] empty list. Do NOT use markdown headings, "
             "bullet points, lists, or citation brackets. Speak directly and concisely."
         )
+    if u.emotion in ("angry", "frustrated"):
+        system += (
+            "\n\nEMOTIONAL CONTEXT (Angry / Frustrated Member): Validate the member's frustration calmly in one brief "
+            "sentence without defensiveness or repeating questions. Never trap an upset member in repeated clarification "
+            "loops: if they stated their problem or complaint, escalate directly with action \"transfer_now\" (priority \"high\"); "
+            "if no specific issue was named yet, ask in one short sentence for the core issue so you can transfer them immediately."
+        )
+    elif u.emotion == "distressed":
+        system += (
+            "\n\nEMOTIONAL CONTEXT (Distressed / Sensitive Situation): Respond with warmth, empathy, and respect, "
+            "asking the bare minimum of questions and escalating promptly when staff follow-up is needed."
+        )
     convo = format_history(history)
     plan = {
         "standalone_question": u.standalone_question,
         "sub_questions": [s.question for s in u.sub_questions],
         "intent": u.intent, "suggested_department": u.department, "urgency": u.urgency,
+        "emotion": getattr(u, "emotion", "neutral"),
     }
     parts = []
     if convo:

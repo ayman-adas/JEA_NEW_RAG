@@ -832,6 +832,7 @@ class AssistantEngine:
             confidence=getattr(u, "confidence", 1.0),
             min_confidence=PREPROCESS_MIN_CONFIDENCE,
             ignored=getattr(u, "preprocess_ignored", False),
+            emotion=getattr(u, "emotion", "neutral"),
         )
         result: Dict[str, Any] = {
             "answer": "", "action": "answer", "sources": [], "transfer": None, "ticket_id": None,
@@ -1121,6 +1122,94 @@ class AssistantEngine:
                 can_escalate=True,
                 quick_replies=[
                     {"id": "CONFIRM_ESCALATION_YES", "title": "نعم، حوّل طلبي" if lang != "en" else "Yes, forward my request"},
+                    {"id": "CONFIRM_ESCALATION_NO", "title": "لا، شكراً" if lang != "en" else "No, thank you"},
+                ],
+            )
+            return finalize_and_return(result)
+
+        # 1d. Emotional Intelligence & GEN-06 ("عضو غاضب"): never trap an angry member in clarify loops.
+        from .understanding import detect_emotion
+
+        cur_emotion = getattr(u, "emotion", "neutral")
+        prev_user_angry = any(
+            isinstance(h, dict) and h.get("role") == "user"
+            and detect_emotion(str(h.get("content") or "")) in ("angry", "frustrated")
+            for h in (history or [])[-2:]
+        )
+        prev_asst_angry_prompt = any(
+            isinstance(h, dict) and h.get("role") == "assistant"
+            and any(cue in str(h.get("content") or "") for cue in (
+                "أحولها لموظف مباشرة", "أخبرني في جملة", "المشكلة الأساسية", "direct transfer", "core issue"
+            ))
+            for h in (history or [])[-2:]
+        )
+        is_angry_followup = bool(
+            (pending_offer and pending_offer.get("emotion") in ("angry", "frustrated"))
+            or (prev_user_angry and prev_asst_angry_prompt)
+        )
+
+        if is_angry_followup and not is_decline:
+            dept = self._route(u.department) or (pending_offer or {}).get("department") or "الاستعلامات العامة"
+            self._take_offer(session_id)
+            offer = {
+                "department": dept,
+                "summary": f"عضو غاضب / متابعة عاجلة: {message.strip()}",
+                "priority": "high",
+                "request_kind": "شكوى",
+                "question": message.strip(),
+            }
+            ok, ticket_id = self._create_ticket(offer, u, history, session_id, user)
+            if ticket_id is not None:
+                s_id = str(ticket_id).lstrip("#")
+                ticket_id = int(s_id) if s_id.isdigit() else s_id
+            ticket_msg = self._ticket_message(ok, ticket_id, dept, lang)
+            reply = (
+                f"فهمت، تريد متابعة مشكلتك مباشرة. أرسلتها الآن إلى *{dept}* بأولوية عالية.\n\n{ticket_msg}"
+                if lang != "en"
+                else f"Understood — I have escalated your issue directly to *{dept}* with high priority.\n\n{ticket_msg}"
+            )
+            result.update(
+                answer=format_assistant_reply(reply, lang),
+                action="transfer_now",
+                transfer=offer,
+                ticket_id=ticket_id,
+                escalated=ok,
+                ticket_created=ok,
+            )
+            return finalize_and_return(result)
+
+        is_general_angry_complaint = (
+            cur_emotion in ("angry", "frustrated")
+            and u.intent in ("unclear", "smalltalk", "out_of_scope", "case", "question")
+            and len(message.strip()) < 140
+            and not re.search(r"\d{3,}", message)
+            and not re.search(r"(?:^|\s)(?:كم|كيف|شروط|رسوم|تامين|تقاعد|انتساب|فايبر)(?:\s|$)", normalize_arabic(message))
+        )
+        if is_general_angry_complaint:
+            dept = self._route(u.department) or "الاستعلامات العامة"
+            offer = {
+                "department": dept,
+                "summary": f"عضو غاضب: {message.strip()}",
+                "priority": "high",
+                "request_kind": "شكوى",
+                "question": message.strip(),
+                "emotion": cur_emotion,
+            }
+            self._remember_offer(session_id, offer)
+            gen06_reply = (
+                "أسمعك، وأعتذر أنك وصلت لهذه المرحلة. لا أريد أن أضيع وقتك بإجابات عامة. "
+                "أخبرني في جملة ما المشكلة الأساسية التي تريدها محلولة، وأحولها لموظف مباشرة."
+                if lang != "en"
+                else "I hear you, and I'm sorry for the frustration. I won't waste your time with generic replies — "
+                     "tell me in one sentence the core issue you need resolved, and I will escalate it to staff right away."
+            )
+            result.update(
+                answer=format_assistant_reply(gen06_reply, lang),
+                action="offer_transfer",
+                transfer=offer,
+                can_escalate=True,
+                quick_replies=[
+                    {"id": "CONFIRM_ESCALATION_YES", "title": "نعم، حوّل طلبي" if lang != "en" else "Yes, escalate now"},
                     {"id": "CONFIRM_ESCALATION_NO", "title": "لا، شكراً" if lang != "en" else "No, thank you"},
                 ],
             )

@@ -23,6 +23,7 @@ INTENTS = (
     "unclear",           # too vague to know what is asked
 )
 URGENCY = ("normal", "medium", "high", "immediate")
+EMOTIONS = ("neutral", "angry", "frustrated", "distressed", "grateful")
 
 _ARABIC = re.compile(r"[\u0600-\u06FF]")
 
@@ -110,6 +111,7 @@ class Understanding:
     from_model: bool = True
     confidence: float = 1.0
     preprocess_ignored: bool = False
+    emotion: str = "neutral"
 
     @property
     def needs_search(self) -> bool:
@@ -131,6 +133,7 @@ class Understanding:
             "wants_old_versions": self.wants_old_versions, "transfer_reply": self.transfer_reply,
             "case_summary": self.case_summary, "directory": self.directory, "from_model": self.from_model,
             "confidence": self.confidence, "preprocess_ignored": self.preprocess_ignored,
+            "emotion": self.emotion,
         }
 
 
@@ -232,11 +235,51 @@ def apply_preprocess_confidence_gate(
     return u
 
 
+def detect_emotion(message: str, history: Optional[List[Dict[str, str]]] = None) -> str:
+    """Detect member emotion/sentiment across Arabic and English messages."""
+    from src.normalization import normalize_arabic
+
+    text = (message or "").strip()
+    if not text:
+        return "neutral"
+    norm = normalize_arabic(text).lower()
+
+    angry_cues = (
+        "كلكم نفس الشي", "ما حدا بشتغل", "ما في حدا بشتغل", "شو هالتعامل", "مش طبيعي",
+        "حسبي الله", "مضيع وقت", "تضييع وقت", "فاشلين", "استهتار", "مهزلة", "زفت",
+        "قرفت", "زهقت", "ملل", "تعبنا منكم", "بكفي", "لا فائدة", "ما بتردوا",
+        "صرلي", "من ثلاث شهور", "من شهر", "useless", "terrible", "worst", "angry",
+        "unacceptable", "waste of time", "nobody works", "pathetic", "horrible",
+    )
+    frustrated_cues = (
+        "تأخير", "تاخير", "معلق", "معطل", "ما زبط", "مو راضي", "كل مرة", "بقولولي بكرا",
+        "مش منطق", "مشكلة متكررة", "لسا ما", "وين وصل", "frustrated", "still waiting",
+    )
+    distressed_cues = (
+        "توفي", "وفاة", "رحمه الله", "الله يرحمه", "انتقل الى رحمة", "انكسرت", "حادث",
+        "طوارئ", "اسعاف", "مستشفى", "عملية جراحية", "عجز كلي", "مرض", "passed away",
+        "died", "emergency", "accident", "hospital",
+    )
+    grateful_cues = (
+        "شكرا", "شكراً", "يسلمو", "يعطيك العافية", "ما قصرت", "ممتاز", "thank you", "thanks",
+    )
+
+    if any(normalize_arabic(c).lower() in norm for c in distressed_cues):
+        return "distressed"
+    if any(normalize_arabic(c).lower() in norm for c in angry_cues) or text.count("!") >= 2:
+        return "angry"
+    if any(normalize_arabic(c).lower() in norm for c in frustrated_cues):
+        return "frustrated"
+    if any(normalize_arabic(c).lower() in norm for c in grateful_cues) and len(text) < 40:
+        return "grateful"
+    return "neutral"
+
+
 def _fallback(message: str, lang: str) -> Understanding:
     u = Understanding(
         message=message, language=lang, intent="question", standalone_question=message,
         sub_questions=[SubQuestion(message, [message])], from_model=False,
-        confidence=0.25, preprocess_ignored=True,
+        confidence=0.25, preprocess_ignored=True, emotion=detect_emotion(message),
     )
     return u
 
@@ -392,4 +435,7 @@ def understand(
     if u.intent == "personal_data" and not u.personal_data:
         u.intent = "case"
     u.confidence = compute_preprocess_confidence(u, message, model_confidence=data.get("confidence"))
+    det_emo = detect_emotion(message, history)
+    llm_emo = str(data.get("emotion") or "").strip().lower()
+    u.emotion = det_emo if det_emo != "neutral" else (llm_emo if llm_emo in EMOTIONS else "neutral")
     return apply_preprocess_confidence_gate(u, message)
