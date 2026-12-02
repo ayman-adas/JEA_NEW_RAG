@@ -1,0 +1,3785 @@
+{
+  "version": "1.0",
+  "description": "Arabic offensive/profanity starter lexicon for lexicon-based text filtering.",
+  "normalization": {
+    "remove_diacritics": true,
+    "remove_tatweel": true,
+    "normalize_alef_variants": true,
+    "normalize_alef_maqsura": true,
+    "collapse_whitespace": true
+  },
+  "severity_scale": {
+    "1": "mild",
+    "2": "offensive",
+    "3": "severe"
+  },
+  "terms": [
+    {
+      "word": "ابن الحرام",
+      "normalized": "ابن الحرام",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "ابن الستين كلب",
+      "normalized": "ابن الستين كلب",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "ابن الشرموطة",
+      "normalized": "ابن الشرموطة",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "ابن الصرماية",
+      "normalized": "ابن الصرماية",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "ابن القحبة",
+      "normalized": "ابن القحبة",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "ابن الكلب",
+      "normalized": "ابن الكلب",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "ابن الكندرة",
+      "normalized": "ابن الكندرة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "ابن الهاملة",
+      "normalized": "ابن الهاملة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "ابن حرام",
+      "normalized": "ابن حرام",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "ابن ستين كلب",
+      "normalized": "ابن ستين كلب",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "ابن شرموطة",
+      "normalized": "ابن شرموطة",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "ابن شوارع",
+      "normalized": "ابن شوارع",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "ابن صرماية",
+      "normalized": "ابن صرماية",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "ابن قحبة",
+      "normalized": "ابن قحبة",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "ابن كلب",
+      "normalized": "ابن كلب",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "ابن كندرة",
+      "normalized": "ابن كندرة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "أثول",
+      "normalized": "اثول",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "أحا",
+      "normalized": "احا",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "احه",
+      "normalized": "احه",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "اخرس خالص",
+      "normalized": "اخرس خالص",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "اخو الشرموطة",
+      "normalized": "اخو الشرموطة",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "اخو الشلن",
+      "normalized": "اخو الشلن",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "اخو القحبة",
+      "normalized": "اخو القحبة",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "اخوات الشرموطة",
+      "normalized": "اخوات الشرموطة",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "ادعس على راسك",
+      "normalized": "ادعس علي راسك",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "ادعس على شرفك",
+      "normalized": "ادعس علي شرفك",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "أزبار",
+      "normalized": "ازبار",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "أغبياء",
+      "normalized": "اغبياء",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "اقذار",
+      "normalized": "اقذار",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "اقلب وجهك",
+      "normalized": "اقلب وجهك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "اقلبي وجهك",
+      "normalized": "اقلبي وجهك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "اكل هوا",
+      "normalized": "اكل هوا",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "الله لا يسامحك",
+      "normalized": "الله لا يسامحك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "الله لا يوفقك",
+      "normalized": "الله لا يوفقك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "الله ياخذك",
+      "normalized": "الله ياخذك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "الله يخزيك",
+      "normalized": "الله يخزيك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "الله يقصف عمرك",
+      "normalized": "الله يقصف عمرك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "الله يلعنك",
+      "normalized": "الله يلعنك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "الله يلعنكم",
+      "normalized": "الله يلعنكم",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "انجاس",
+      "normalized": "انجاس",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "انخرس",
+      "normalized": "انخرس",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+{
+      "word": "انخرسوا",
+      "normalized": "انخرسوا",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "انخرسي",
+      "normalized": "انخرسي",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "انخمد",
+      "normalized": "انخمد",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "انخمدوا",
+      "normalized": "انخمدوا",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+        },
+    {
+      "word": "انخمدي",
+      "normalized": "انخمدي",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "انذال",
+      "normalized": "انذال",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "انطم",
+      "normalized": "انطم",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "انطمر",
+      "normalized": "انطمر",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "انطمروا",
+      "normalized": "انطمروا",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "انطمري",
+      "normalized": "انطمري",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "انقبر",
+      "normalized": "انقبر",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "انقلع",
+      "normalized": "انقلع",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "انقلعوا",
+      "normalized": "انقلعوا",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "انقلعي",
+      "normalized": "انقلعي",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "انكح",
+      "normalized": "انكح",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "أهبل",
+      "normalized": "اهبل",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "اوساخ",
+      "normalized": "اوساخ",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "اير",
+      "normalized": "اير",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "ايور",
+      "normalized": "ايور",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بحط صرمايتي بتمك",
+      "normalized": "بحط صرمايتي بتمك",
+      "category": "insult",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بخنقك",
+      "normalized": "بخنقك",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بدبحك",
+      "normalized": "بدبحك",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بدعس بنص بطنك",
+      "normalized": "بدعس بنص بطنك",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بدعس على راسك",
+      "normalized": "بدعس علي راسك",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بدعس عليك",
+      "normalized": "بدعس عليك",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بدي ادبحك",
+      "normalized": "بدي ادبحك",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بدي ادعس عليك",
+      "normalized": "بدي ادعس عليك",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بدي اذبحك",
+      "normalized": "بدي اذبحك",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بدي اطخك",
+      "normalized": "بدي اطخك",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بدي افعسك",
+      "normalized": "بدي افعسك",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بدي اقتلك",
+      "normalized": "بدي اقتلك",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بدي اكسر راسك",
+      "normalized": "بدي اكسر راسك",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بدي امسح فيك الارض",
+      "normalized": "بدي امسح فيك الارض",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بذبحك",
+      "normalized": "بذبحك",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بز",
+      "normalized": "بز",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بزاز",
+      "normalized": "بزاز",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بزازك",
+      "normalized": "بزازك",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بزازها",
+      "normalized": "بزازها",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بشرب من دمك",
+      "normalized": "بشرب من دمك",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بطخك",
+      "normalized": "بطخك",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بطسك",
+      "normalized": "بطسك",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بطين عيشتك",
+      "normalized": "بطين عيشتك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "بظر",
+      "normalized": "بظر",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بعبص",
+      "normalized": "بعبص",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بعص",
+      "normalized": "بعص",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بعلم عليك",
+      "normalized": "بعلم عليك",
+      "category": "violence_threat",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "بغال",
+      "normalized": "بغال",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "بغل",
+      "normalized": "بغل",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "بغلة",
+      "normalized": "بغلة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "بفرتكك",
+      "normalized": "بفرتكك",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بفضح عرضك",
+      "normalized": "بفضح عرضك",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بفعسك",
+      "normalized": "بفعسك",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بقتلك",
+      "normalized": "بقتلك",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بقر",
+      "normalized": "بقر",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "بقرة",
+      "normalized": "بقرة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "بقطعك",
+      "normalized": "بقطعك",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بقوصك",
+      "normalized": "بقوصك",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بكسر راسك",
+      "normalized": "بكسر راسك",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بكسر سنانك",
+      "normalized": "بكسر سنانك",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بلا ترباية",
+      "normalized": "بلا ترباية",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "بلا حيا",
+      "normalized": "بلا حيا",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "بلا شرف",
+      "normalized": "بلا شرف",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "بلطجي",
+      "normalized": "بلطجي",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "بلطجية",
+      "normalized": "بلطجية",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "بلع لسانك",
+      "normalized": "بلع لسانك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "بلعن حريشك",
+      "normalized": "بلعن حريشك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "بلعن سنسفيلك",
+      "normalized": "بلعن سنسفيلك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "بمسح فيك الارض",
+      "normalized": "بمسح فيك الارض",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بنسفك",
+      "normalized": "بنسفك",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بهايم",
+      "normalized": "بهايم",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "بهيمة",
+      "normalized": "بهيمة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "بوديك ورا الشمس",
+      "normalized": "بوديك ورا الشمس",
+      "category": "violence_threat",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "بيضان",
+      "normalized": "بيضان",
+      "category": "vulgar",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "تافه",
+      "normalized": "تافه",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "تافهة",
+      "normalized": "تافهة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "تاكلك حبة",
+      "normalized": "تاكلك حبة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "تبغيل",
+      "normalized": "تبغيل",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "تتييس",
+      "normalized": "تتييس",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "تجحيش",
+      "normalized": "تجحيش",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "تجليخ",
+      "normalized": "تجليخ",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "تخنيث",
+      "normalized": "تخنيث",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "تربية شوارع",
+      "normalized": "تربية شوارع",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "تزغيب",
+      "normalized": "تزغيب",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "تزنخ",
+      "normalized": "تزنخ",
+      "category": "insult",
+      "severity": 1,
+      "language": "ar"
+    },
+    {
+      "word": "تعريص",
+      "normalized": "تعريص",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "تف عليك",
+      "normalized": "تف عليك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "تفه عليك",
+      "normalized": "تفه عليك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "تفو عليك",
+      "normalized": "تفو عليك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "تفووو",
+      "normalized": "تفووو",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "تمص",
+      "normalized": "تمص",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "تنكة",
+      "normalized": "تنكة",
+      "category": "insult",
+      "severity": 1,
+      "language": "ar"
+    },
+    {
+      "word": "تياسة",
+      "normalized": "تياسة",
+      "category": "dehumanization_animal",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "تيس",
+      "normalized": "تيس",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "تيسة",
+      "normalized": "تيسة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "تيوس",
+      "normalized": "تيوس",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "ثدي",
+      "normalized": "ثدي",
+      "category": "sexual",
+      "severity": 1,
+      "language": "ar"
+    },
+    {
+      "word": "ثقيل دم",
+      "normalized": "ثقيل دم",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "ثقيل طينة",
+      "normalized": "ثقيل طينة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "ثور",
+      "normalized": "ثور",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "ثيران",
+      "normalized": "ثيران",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "جبان",
+      "normalized": "جبان",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "جبانة",
+      "normalized": "جبانة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "جحاش",
+      "normalized": "جحاش",
+      "category": "dehumanization_animal",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "جحش",
+      "normalized": "جحش",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "جحشة",
+      "normalized": "جحشة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "جحوش",
+      "normalized": "جحوش",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "جربان",
+      "normalized": "جربان",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "جربانة",
+      "normalized": "جربانة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "جرذ",
+      "normalized": "جرذ",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "جرذان",
+      "normalized": "جرذان",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "جلخ",
+      "normalized": "جلخ",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "جلف",
+      "normalized": "جلف",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "جلق",
+      "normalized": "جلق",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "جيفة",
+      "normalized": "جيفة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "حرباية",
+      "normalized": "حرباية",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "حقير",
+      "normalized": "حقير",
+      "category": "insult",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "حقيرة",
+      "normalized": "حقيرة",
+      "category": "insult",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "حل عن زبي",
+      "normalized": "حل عن زبي",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "حل عن سمانا",
+      "normalized": "حل عن سمانا",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "حل عن سماي",
+      "normalized": "حل عن سماي",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "حل عن طيزي",
+      "normalized": "حل عن طيزي",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "حل عني",
+      "normalized": "حل عني",
+      "category": "insult",
+      "severity": 1,
+      "language": "ar"
+    },
+    {
+      "word": "حلبتها",
+      "normalized": "حلبتها",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "حلبتو",
+      "normalized": "حلبتو",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "حلمة",
+      "normalized": "حلمة",
+      "category": "sexual",
+      "severity": 1,
+      "language": "ar"
+    },
+    {
+      "word": "حمار",
+      "normalized": "حمار",
+      "category": "dehumanization_animal",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "حمير",
+      "normalized": "حمير",
+      "category": "dehumanization_animal",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "حيوان",
+      "normalized": "حيوان",
+      "category": "dehumanization_animal",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "حيوانات",
+      "normalized": "حيوانات",
+      "category": "dehumanization_animal",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "خايس",
+      "normalized": "خايس",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "خايسة",
+      "normalized": "خايسة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "خرا عليك",
+      "normalized": "خرا عليك",
+      "category": "vulgar",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "خرا عليك وعلى شكلك",
+      "normalized": "خرا عليك وعلي شكلك",
+      "category": "vulgar",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "خسيس",
+      "normalized": "خسيس",
+      "category": "insult",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "خسيسة",
+      "normalized": "خسيسة",
+      "category": "insult",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "خمة",
+      "normalized": "خمة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "خنازير",
+      "normalized": "خنازير",
+      "category": "dehumanization_animal",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "خنزير",
+      "normalized": "خنزير",
+      "category": "dehumanization_animal",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "خنيث",
+      "normalized": "خنيث",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "خول",
+      "normalized": "خول",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "خولات",
+      "normalized": "خولات",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "خيخة",
+      "normalized": "خيخة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "داعرة",
+      "normalized": "داعرة",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "داهية تخوتك",
+      "normalized": "داهية تخوتك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "دعارة",
+      "normalized": "دعارة",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "دفش",
+      "normalized": "دفش",
+      "category": "insult",
+      "severity": 1,
+      "language": "ar"
+    },
+    {
+      "word": "دندل",
+      "normalized": "دندل",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "دياثة",
+      "normalized": "دياثة",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "ديايثة",
+      "normalized": "ديايثة",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "ديوث",
+      "normalized": "ديوث",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "رخاص",
+      "normalized": "رخاص",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "رخيص",
+      "normalized": "رخيص",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "رخيصة",
+      "normalized": "رخيصة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "روح انطمر",
+      "normalized": "روح انطمر",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "روح انقبر",
+      "normalized": "روح انقبر",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "روح انقلع",
+      "normalized": "روح انقلع",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "روحي انطمري",
+      "normalized": "روحي انطمري",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "زب",
+      "normalized": "زب",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "زبالة",
+      "normalized": "زبالة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "زبر",
+      "normalized": "زبر",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "زبك",
+      "normalized": "زبك",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "زبها",
+      "normalized": "زبها",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "زبهم",
+      "normalized": "زبهم",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "زبوب",
+      "normalized": "زبوب",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "زبي",
+      "normalized": "زبي",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "زبين",
+      "normalized": "زبين",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "زقوم ببطنك",
+      "normalized": "زقوم ببطنك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "زناخة",
+      "normalized": "زناخة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "زناطير",
+      "normalized": "زناطير",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "زنخ",
+      "normalized": "زنخ",
+      "category": "insult",
+      "severity": 1,
+      "language": "ar"
+    },
+    {
+      "word": "زنخة",
+      "normalized": "زنخة",
+      "category": "insult",
+      "severity": 1,
+      "language": "ar"
+    },
+    {
+      "word": "زنخين",
+      "normalized": "زنخين",
+      "category": "insult",
+      "severity": 1,
+      "language": "ar"
+    },
+    {
+      "word": "سافل",
+      "normalized": "سافل",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "سافلة",
+      "normalized": "سافلة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "ساقط",
+      "normalized": "ساقط",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "ساقطة",
+      "normalized": "ساقطة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "سب الدين",
+      "normalized": "سب الدين",
+      "category": "blasphemy",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "سب الرب",
+      "normalized": "سب الرب",
+      "category": "blasphemy",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "سبرس",
+      "normalized": "سبرس",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "سحاق",
+      "normalized": "سحاق",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "سحاقية",
+      "normalized": "سحاقية",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "سحلية",
+      "normalized": "سحلية",
+      "category": "insult",
+      "severity": 1,
+      "language": "ar"
+    },
+    {
+      "word": "سخيف",
+      "normalized": "سخيف",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "سخيفة",
+      "normalized": "سخيفة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "سد بوزك",
+      "normalized": "سد بوزك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "سد تمك",
+      "normalized": "سد تمك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "سد حلقك",
+      "normalized": "سد حلقك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "سد نيعك",
+      "normalized": "سد نيعك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "سراسير",
+      "normalized": "سراسير",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "سرسري",
+      "normalized": "سرسري",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "سرسرية",
+      "normalized": "سرسرية",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "سطل",
+      "normalized": "سطل",
+      "category": "insult",
+      "severity": 1,
+      "language": "ar"
+    },
+    {
+      "word": "سطول",
+      "normalized": "سطول",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "سعلوة",
+      "normalized": "سعلوة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "سفالة",
+      "normalized": "سفالة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "سفلة",
+      "normalized": "سفلة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "سفهاء",
+      "normalized": "سفهاء",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "سفيه",
+      "normalized": "سفيه",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "سقايط",
+      "normalized": "سقايط",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "سقط",
+      "normalized": "سقط",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "سقط المتاع",
+      "normalized": "سقط المتاع",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "سقيطة",
+      "normalized": "سقيطة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "سكس",
+      "normalized": "سكس",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "سكسي",
+      "normalized": "سكسي",
+      "category": "sexual",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "سلاتيح",
+      "normalized": "سلاتيح",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "سلتوح",
+      "normalized": "سلتوح",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "سم ببدنك",
+      "normalized": "سم ببدنك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "سم يهريك",
+      "normalized": "سم يهريك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "سواقط",
+      "normalized": "سواقط",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "شاذ",
+      "normalized": "شاذ",
+      "category": "sexual",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "شباشب",
+      "normalized": "شباشب",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "شبشب",
+      "normalized": "شبشب",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "شحاد",
+      "normalized": "شحاد",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "شحادين",
+      "normalized": "شحادين",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "شحاذ",
+      "normalized": "شحاذ",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "شحاذين",
+      "normalized": "شحاذين",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "شحاطات",
+      "normalized": "شحاطات",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "شحاطة",
+      "normalized": "شحاطة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "شرابة خرج",
+      "normalized": "شرابة خرج",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "شراميط",
+      "normalized": "شراميط",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "شرج",
+      "normalized": "شرج",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "شرمطة",
+      "normalized": "شرمطة",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "شرموط",
+      "normalized": "شرموط",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "شرموطة",
+      "normalized": "شرموطة",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "شرموطه",
+      "normalized": "شرموطه",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "شمطاء",
+      "normalized": "شمطاء",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "شواذ",
+      "normalized": "شواذ",
+      "category": "sexual",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "صايع",
+      "normalized": "صايع",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "صايعة",
+      "normalized": "صايعة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "صراصير",
+      "normalized": "صراصير",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "صرامي",
+      "normalized": "صرامي",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "صرصور",
+      "normalized": "صرصور",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "صرماية",
+      "normalized": "صرماية",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "صرمايتي",
+      "normalized": "صرمايتي",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "صيع",
+      "normalized": "صيع",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "ضايع",
+      "normalized": "ضايع",
+      "category": "insult",
+      "severity": 1,
+      "language": "ar"
+    },
+    {
+      "word": "ضايعة",
+      "normalized": "ضايعة",
+      "category": "insult",
+      "severity": 1,
+      "language": "ar"
+    },
+    {
+      "word": "ضباع",
+      "normalized": "ضباع",
+      "category": "dehumanization_animal",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "ضبع",
+      "normalized": "ضبع",
+      "category": "dehumanization_animal",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "ضرب عشرة",
+      "normalized": "ضرب عشرة",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "ضربة بخصرك",
+      "normalized": "ضربة بخصرك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "ضربة بقلبك",
+      "normalized": "ضربة بقلبك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "ضربة تخلعك",
+      "normalized": "ضربة تخلعك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "طبل",
+      "normalized": "طبل",
+      "category": "insult",
+      "severity": 1,
+      "language": "ar"
+    },
+    {
+      "word": "طراطير",
+      "normalized": "طراطير",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "طرطور",
+      "normalized": "طرطور",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "طز",
+      "normalized": "طز",
+      "category": "insult",
+      "severity": 1,
+      "language": "ar"
+    },
+    {
+      "word": "طز بعينك",
+      "normalized": "طز بعينك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "طز بيك",
+      "normalized": "طز بيك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "طز فيك",
+      "normalized": "طز فيك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "طز فيكم",
+      "normalized": "طز فيكم",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "طزين",
+      "normalized": "طزين",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "طشت",
+      "normalized": "طشت",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "طشوت",
+      "normalized": "طشوت",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "طناطل",
+      "normalized": "طناطل",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "طنطل",
+      "normalized": "طنطل",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "طياز",
+      "normalized": "طياز",
+      "category": "vulgar",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "طيازة",
+      "normalized": "طيازة",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "طيازك",
+      "normalized": "طيازك",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "طير من هون",
+      "normalized": "طير من هون",
+      "category": "insult",
+      "severity": 1,
+      "language": "ar"
+    },
+    {
+      "word": "طيز",
+      "normalized": "طيز",
+      "category": "vulgar",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "طيزك",
+      "normalized": "طيزك",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "طيزها",
+      "normalized": "طيزها",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "طيزهم",
+      "normalized": "طيزهم",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "طيزي",
+      "normalized": "طيزي",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "عاهات",
+      "normalized": "عاهات",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "عاهة",
+      "normalized": "عاهة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "عاهرات",
+      "normalized": "عاهرات",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "عاهرة",
+      "normalized": "عاهرة",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "عديم اخلاق",
+      "normalized": "عديم اخلاق",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "عديم ترباية",
+      "normalized": "عديم ترباية",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "عديم حيا",
+      "normalized": "عديم حيا",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "عديم شرف",
+      "normalized": "عديم شرف",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "عديم ناموس",
+      "normalized": "عديم ناموس",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "عراص",
+      "normalized": "عراص",
+      "category": "insult",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "عرة الزلم",
+      "normalized": "عرة الزلم",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "عرة الناس",
+      "normalized": "عرة الناس",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "عرص",
+      "normalized": "عرص",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "عرصات",
+      "normalized": "عرصات",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "عرصة",
+      "normalized": "عرصة",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "عملاء",
+      "normalized": "عملاء",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "عمى بعينك",
+      "normalized": "عمي بعينك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "عمى بقلبك",
+      "normalized": "عمي بقلبك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "عمى يعميك",
+      "normalized": "عمي يعميك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "عميل",
+      "normalized": "عميل",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "عهر",
+      "normalized": "عهر",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "عواهر",
+      "normalized": "عواهر",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "عيل",
+      "normalized": "عيل",
+      "category": "insult",
+      "severity": 1,
+      "language": "ar"
+    },
+    {
+      "word": "غبي",
+      "normalized": "غبي",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "غشيم",
+      "normalized": "غشيم",
+      "category": "insult",
+      "severity": 1,
+      "language": "ar"
+    },
+    {
+      "word": "غليظ",
+      "normalized": "غليظ",
+      "category": "insult",
+      "severity": 1,
+      "language": "ar"
+    },
+    {
+      "word": "غور",
+      "normalized": "غور",
+      "category": "insult",
+      "severity": 1,
+      "language": "ar"
+    },
+    {
+      "word": "فاجر",
+      "normalized": "فاجر",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "فاجرة",
+      "normalized": "فاجرة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "فارقني",
+      "normalized": "فارقني",
+      "category": "insult",
+      "severity": 1,
+      "language": "ar"
+    },
+    {
+      "word": "فاسد",
+      "normalized": "فاسد",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "فاسق",
+      "normalized": "فاسق",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "فاسقة",
+      "normalized": "فاسقة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "فاشل",
+      "normalized": "فاشل",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "فاشلة",
+      "normalized": "فاشلة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "فاقد ترباية",
+      "normalized": "فاقد ترباية",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "فاقد ناموس",
+      "normalized": "فاقد ناموس",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "فال الله ولا فالك",
+      "normalized": "فال الله ولا فالك",
+      "category": "insult",
+      "severity": 1,
+      "language": "ar"
+    },
+    {
+      "word": "فالج يفالجك",
+      "normalized": "فالج يفالجك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "فجور",
+      "normalized": "فجور",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "فرج",
+      "normalized": "فرج",
+      "category": "sexual",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "فشخ",
+      "normalized": "فشخ",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "فشرت",
+      "normalized": "فشرت",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "فشرتوا",
+      "normalized": "فشرتوا",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "فواسق",
+      "normalized": "فواسق",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "قبر يلمك",
+      "normalized": "قبر يلمك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "قبع وجهك",
+      "normalized": "قبع وجهك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "قحاب",
+      "normalized": "قحاب",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "قحبة",
+      "normalized": "قحبة",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "قحبنة",
+      "normalized": "قحبنة",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "قحبه",
+      "normalized": "قحبه",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "قذر",
+      "normalized": "قذر",
+      "category": "insult",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "قذرة",
+      "normalized": "قذرة",
+      "category": "insult",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "قرد",
+      "normalized": "قرد",
+      "category": "dehumanization_animal",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "قرود",
+      "normalized": "قرود",
+      "category": "dehumanization_animal",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "قزم",
+      "normalized": "قزم",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "قضيب",
+      "normalized": "قضيب",
+      "category": "sexual",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "قطع ايدك",
+      "normalized": "قطع ايدك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "قطع يقطعك",
+      "normalized": "قطع يقطعك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "قليل ادب",
+      "normalized": "قليل ادب",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "قليل ترباية",
+      "normalized": "قليل ترباية",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "قليل حيا",
+      "normalized": "قليل حيا",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "قليل شرف",
+      "normalized": "قليل شرف",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "قمامة",
+      "normalized": "قمامة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "قنادر",
+      "normalized": "قنادر",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "قندرة",
+      "normalized": "قندرة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "قواد",
+      "normalized": "قواد",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "قوادة",
+      "normalized": "قوادة",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "قوادين",
+      "normalized": "قوادين",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "قواويد",
+      "normalized": "قواويد",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "كذاب",
+      "normalized": "كذاب",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "كركمة",
+      "normalized": "كركمة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "كس",
+      "normalized": "كس",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "كس ابوك",
+      "normalized": "كس ابوك",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "كس اختك",
+      "normalized": "كس اختك",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "كس امك",
+      "normalized": "كس امك",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "كس اهلك",
+      "normalized": "كس اهلك",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "كس خالتك",
+      "normalized": "كس خالتك",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "كس عرضك",
+      "normalized": "كس عرضك",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "كس عمتك",
+      "normalized": "كس عمتك",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "كسار يكسرك",
+      "normalized": "كسار يكسرك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "كساهلك",
+      "normalized": "كساهلك",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "كسخت",
+      "normalized": "كسخت",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "كسختك",
+      "normalized": "كسختك",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "كسخواتك",
+      "normalized": "كسخواتك",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "كسعرضك",
+      "normalized": "كسعرضك",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "كسك",
+      "normalized": "كسك",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "كسم",
+      "normalized": "كسم",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "كسمك",
+      "normalized": "كسمك",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "كسمكم",
+      "normalized": "كسمكم",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "كسمين",
+      "normalized": "كسمين",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "كسها",
+      "normalized": "كسها",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "كسهم",
+      "normalized": "كسهم",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "كل خرى",
+      "normalized": "كل خري",
+      "category": "vulgar",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "كل هوا",
+      "normalized": "كل هوا",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "كلاب",
+      "normalized": "كلاب",
+      "category": "dehumanization_animal",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "كلب",
+      "normalized": "كلب",
+      "category": "dehumanization_animal",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "كلبة",
+      "normalized": "كلبة",
+      "category": "dehumanization_animal",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "كنادر",
+      "normalized": "كنادر",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "كندرة",
+      "normalized": "كندرة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "كول خرا",
+      "normalized": "كول خرا",
+      "category": "vulgar",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "لؤم",
+      "normalized": "لؤم",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "لئيم",
+      "normalized": "لئيم",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "لحس",
+      "normalized": "لحس",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "لزقة",
+      "normalized": "لزقة",
+      "category": "insult",
+      "severity": 1,
+      "language": "ar"
+    },
+    {
+      "word": "لعق",
+      "normalized": "لعق",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "لواط",
+      "normalized": "لواط",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "لوح",
+      "normalized": "لوح",
+      "category": "insult",
+      "severity": 1,
+      "language": "ar"
+    },
+    {
+      "word": "لوطي",
+      "normalized": "لوطي",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "مأبون",
+      "normalized": "مابون",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "مأجور",
+      "normalized": "ماجور",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "مأفون",
+      "normalized": "مافون",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "مبعوص",
+      "normalized": "مبعوص",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "مبعوصة",
+      "normalized": "مبعوصة",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "مبوعص",
+      "normalized": "مبوعص",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "متخلف",
+      "normalized": "متخلف",
+      "category": "insult",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "متناك",
+      "normalized": "متناك",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "متناكة",
+      "normalized": "متناكة",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "مجربن",
+      "normalized": "مجربن",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "مجنون",
+      "normalized": "مجنون",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "مخبل",
+      "normalized": "مخبل",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "مخنث",
+      "normalized": "مخنث",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "مخوت",
+      "normalized": "مخوت",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "مخيس",
+      "normalized": "مخيس",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "مرتزق",
+      "normalized": "مرتزق",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "مساطيل",
+      "normalized": "مساطيل",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "مسطول",
+      "normalized": "مسطول",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "مسعور",
+      "normalized": "مسعور",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "مشرمط",
+      "normalized": "مشرمط",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "مص",
+      "normalized": "مص",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "مصلحجي",
+      "normalized": "مصلحجي",
+      "category": "insult",
+      "severity": 1,
+      "language": "ar"
+    },
+    {
+      "word": "مصلحجية",
+      "normalized": "مصلحجية",
+      "category": "insult",
+      "severity": 1,
+      "language": "ar"
+    },
+    {
+      "word": "مصمصة",
+      "normalized": "مصمصة",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "مطلقة",
+      "normalized": "مطلقة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "مطيز",
+      "normalized": "مطيز",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "معاتيه",
+      "normalized": "معاتيه",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "معاقة",
+      "normalized": "معاقة",
+      "category": "insult",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "معتوه",
+      "normalized": "معتوه",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "معتوهة",
+      "normalized": "معتوهة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "معفن",
+      "normalized": "معفن",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "معفنة",
+      "normalized": "معفنة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "معفنين",
+      "normalized": "معفنين",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "معفوس",
+      "normalized": "معفوس",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "مغفل",
+      "normalized": "مغفل",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "مفسوخ",
+      "normalized": "مفسوخ",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "مفلقسة",
+      "normalized": "مفلقسة",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "مقحبنة",
+      "normalized": "مقحبنة",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "مقمل",
+      "normalized": "مقمل",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "مقملين",
+      "normalized": "مقملين",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "مقود",
+      "normalized": "مقود",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "مكسكس",
+      "normalized": "مكسكس",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "ملاعين",
+      "normalized": "ملاعين",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "ملعون",
+      "normalized": "ملعون",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "ملعونة",
+      "normalized": "ملعونة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "ملوط",
+      "normalized": "ملوط",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "ممحون",
+      "normalized": "ممحون",
+      "category": "sexual",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "ممسحة زفر",
+      "normalized": "ممسحة زفر",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "ممصمص",
+      "normalized": "ممصمص",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "ممعوس",
+      "normalized": "ممعوس",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "منافق",
+      "normalized": "منافق",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "منايك",
+      "normalized": "منايك",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "منحط",
+      "normalized": "منحط",
+      "category": "insult",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "منيحة",
+      "normalized": "منيحة",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "منيوك",
+      "normalized": "منيوك",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "منيوكة",
+      "normalized": "منيوكة",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "مهبول",
+      "normalized": "مهبول",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "نجس",
+      "normalized": "نجس",
+      "category": "insult",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "نجسة",
+      "normalized": "نجسة",
+      "category": "insult",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "نذل",
+      "normalized": "نذل",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "نصاب",
+      "normalized": "نصاب",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "نطع",
+      "normalized": "نطع",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "نياكة",
+      "normalized": "نياكة",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "نيك",
+      "normalized": "نيك",
+      "category": "sexual",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "هامل",
+      "normalized": "هامل",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "هاملة",
+      "normalized": "هاملة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "هبايل",
+      "normalized": "هبايل",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "هبلة",
+      "normalized": "هبلة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "هبيجة",
+      "normalized": "هبيجة",
+      "category": "insult",
+      "severity": 1,
+      "language": "ar"
+    },
+    {
+      "word": "هبيد",
+      "normalized": "هبيد",
+      "category": "insult",
+      "severity": 1,
+      "language": "ar"
+    },
+    {
+      "word": "هبيدة",
+      "normalized": "هبيدة",
+      "category": "insult",
+      "severity": 1,
+      "language": "ar"
+    },
+    {
+      "word": "هبيلة",
+      "normalized": "هبيلة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "هطف",
+      "normalized": "هطف",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "همج",
+      "normalized": "همج",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "همجي",
+      "normalized": "همجي",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "هملنة",
+      "normalized": "هملنة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "هوامل",
+      "normalized": "هوامل",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "هيملة",
+      "normalized": "هيملة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "واطي",
+      "normalized": "واطي",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "واوي",
+      "normalized": "واوي",
+      "category": "dehumanization_animal",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "واوية",
+      "normalized": "واوية",
+      "category": "dehumanization_animal",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "وسخ",
+      "normalized": "وسخ",
+      "category": "insult",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "وسخة",
+      "normalized": "وسخة",
+      "category": "insult",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "وضيع",
+      "normalized": "وضيع",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "وقاحة",
+      "normalized": "وقاحة",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "وقح",
+      "normalized": "وقح",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "ولاد حرام",
+      "normalized": "ولاد حرام",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "ولاد شرموطة",
+      "normalized": "ولاد شرموطة",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "ولاد قحبة",
+      "normalized": "ولاد قحبة",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "ولاد كلب",
+      "normalized": "ولاد كلب",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "يخرب بيتك",
+      "normalized": "يخرب بيتك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "يخرب بيتكم",
+      "normalized": "يخرب بيتكم",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "يخرب ديارك",
+      "normalized": "يخرب ديارك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "يخرب عقلك",
+      "normalized": "يخرب عقلك",
+      "category": "insult",
+      "severity": 1,
+      "language": "ar"
+    },
+    {
+      "word": "يخوتك",
+      "normalized": "يخوتك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "يلعن ابو",
+      "normalized": "يلعن ابو",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "يلعن ابو شكلك",
+      "normalized": "يلعن ابو شكلك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "يلعن ابوك",
+      "normalized": "يلعن ابوك",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "يلعن ابوك لابو",
+      "normalized": "يلعن ابوك لابو",
+      "category": "insult",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "يلعن اختك",
+      "normalized": "يلعن اختك",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "يلعن اصلك",
+      "normalized": "يلعن اصلك",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "يلعن الاصل",
+      "normalized": "يلعن الاصل",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "يلعن الانبياء",
+      "normalized": "يلعن الانبياء",
+      "category": "blasphemy",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "يلعن البطن اللي حملك",
+      "normalized": "يلعن البطن اللي حملك",
+      "category": "insult",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "يلعن الدين",
+      "normalized": "يلعن الدين",
+      "category": "blasphemy",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "يلعن الرب",
+      "normalized": "يلعن الرب",
+      "category": "blasphemy",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "يلعن الشرف",
+      "normalized": "يلعن الشرف",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "يلعن الصليب",
+      "normalized": "يلعن الصليب",
+      "category": "blasphemy",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "يلعن الله",
+      "normalized": "يلعن الله",
+      "category": "blasphemy",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "يلعن اللي جابك",
+      "normalized": "يلعن اللي جابك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "يلعن اللي نفضك",
+      "normalized": "يلعن اللي نفضك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "يلعن امك",
+      "normalized": "يلعن امك",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "يلعن حريمك",
+      "normalized": "يلعن حريمك",
+      "category": "insult",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "يلعن دينك",
+      "normalized": "يلعن دينك",
+      "category": "blasphemy",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "يلعن ربك",
+      "normalized": "يلعن ربك",
+      "category": "blasphemy",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "يلعن سابع جد",
+      "normalized": "يلعن سابع جد",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "يلعن سماك",
+      "normalized": "يلعن سماك",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "يلعن سنسفيلك",
+      "normalized": "يلعن سنسفيلك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "يلعن شرفك",
+      "normalized": "يلعن شرفك",
+      "category": "profanity",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "يلعن شكلك",
+      "normalized": "يلعن شكلك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    },
+    {
+      "word": "يلعن محمد",
+      "normalized": "يلعن محمد",
+      "category": "blasphemy",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "يلعن ملتك",
+      "normalized": "يلعن ملتك",
+      "category": "blasphemy",
+      "severity": 3,
+      "language": "ar"
+    },
+    {
+      "word": "يلعن وجهك",
+      "normalized": "يلعن وجهك",
+      "category": "insult",
+      "severity": 2,
+      "language": "ar"
+    }
+  ],
+  "source_note": "Starter lexicon compiled from publicly documented Arabic offensive-language resources; expand and review before production use."
+}

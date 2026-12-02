@@ -1,0 +1,9 @@
+{
+  "file": "فوائد العضوية.pdf",
+  "pages": 6,
+  "model": "claude-sonnet-5-5",
+  "second_pass": true,
+  "pages_to_review": [],
+  "tokens_in": 39594,
+  "tokens_out": 5874
+}

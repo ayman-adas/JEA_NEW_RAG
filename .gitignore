@@ -1,0 +1,49 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+
+# C extensions
+*.so
+
+# Virtual Environments
+venv/
+env/
+.venv/
+
+# Local Storage, Vector DB & Model Weights
+data/storage/
+data/output_dir/
+data/chunking_logs/
+data/crawler/
+data/new_uploads/
+data/logs/
+models/
+araT5/models/
+araT5/tuning/trial_checkpoints/
+araT5/tuning/best_model/
+araT5/tuning/logs/
+*.log
+*.pkl
+*.db
+semantic_cache.json
+
+# IDE & OS generated files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+.env
+
+query.json
+response.json
+scratch/
+file.md
+Data.csv
+
+# Evaluation outputs (generated locally; the harness itself is committed)
+eval_report.json
+eval_fusion_only.json
+*.tmp
