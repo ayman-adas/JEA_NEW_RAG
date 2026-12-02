@@ -13,6 +13,7 @@ from src.config import MAX_API_TOP_K
 from src.core.localization import resolve_language, t
 from src.core.message_moderation import message_moderator
 from src.core.rag_engine import KnowledgeRetriever, RAGChatbot
+from src.core.request_queue import QueueFullError, QueueTimeoutError, get_chat_queue
 
 logger = logging.getLogger("api.routes_chat")
 router = APIRouter()
@@ -24,6 +25,22 @@ def get_chatbot() -> RAGChatbot:
     if chatbot is None:
         chatbot = RAGChatbot()
     return chatbot
+
+
+def _recover_after_crash() -> None:
+    """Reset potentially poisoned engine/LLM singletons after an unhandled error."""
+    global chatbot
+    try:
+        from src.core.rag_engine import ChatEngineHolder
+        ChatEngineHolder.reset()
+    except Exception:
+        pass
+    try:
+        from src.llm.client import reset_llm_client
+        reset_llm_client()
+    except Exception:
+        pass
+    chatbot = None
 
 
 class UserContext(BaseModel):
@@ -143,9 +160,16 @@ def chat_with_kb(
     hist_dicts = [{"role": h.role, "content": h.content} for h in (hist_raw or [])]
     if hist_dicts:
         if session_id:
-            session_mgr.sync_history(session_id, hist_dicts)
+            try:
+                session_mgr.sync_history(session_id, hist_dicts)
+            except Exception as exc:
+                logger.warning("sync_history failed (continuing): %s", exc)
     elif session_id:
-        hist_dicts = session_mgr.get_history(session_id)
+        try:
+            hist_dicts = session_mgr.get_history(session_id)
+        except Exception as exc:
+            logger.warning("get_history failed (continuing): %s", exc)
+            hist_dicts = []
 
     accept_lang = request.headers.get("accept-language")
     user_lang = getattr(req.user, "lang", None) or getattr(req.user, "language", None) if (req and req.user) else None
@@ -183,20 +207,38 @@ def chat_with_kb(
         ph = extract_phone_number(q) or extract_phone_number(session_id)
         if ph:
             user_dict["phone"] = ph
-    user_dict = session_mgr.remember_user_context(session_id, user_dict)
+    try:
+        user_dict = session_mgr.remember_user_context(session_id, user_dict)
+    except Exception as exc:
+        logger.warning("remember_user_context failed (continuing): %s", exc)
 
     bot = get_chatbot()
+    queue = get_chat_queue()
     try:
-        response = bot.answer_question(
-            query=q,
-            history=hist_dicts,
-            top_k=k,
-            session_id=session_id,
-            user=user_dict,
-            lang=eff_lang,
+        with queue.slot():
+            response = bot.answer_question(
+                query=q,
+                history=hist_dicts,
+                top_k=k,
+                session_id=session_id,
+                user=user_dict,
+                lang=eff_lang,
+            )
+    except QueueFullError:
+        raise HTTPException(
+            status_code=429,
+            detail="الخادم مشغول حالياً بعدد كبير من الطلبات، يرجى المحاولة بعد لحظات." if eff_lang == "ar" else "Server busy, please retry shortly.",
+            headers={"Retry-After": "3"},
+        )
+    except QueueTimeoutError:
+        raise HTTPException(
+            status_code=503,
+            detail="انتهت مهلة الانتظار في قائمة الطلبات، يرجى إعادة المحاولة." if eff_lang == "ar" else "Request queue timeout, please retry.",
+            headers={"Retry-After": "5"},
         )
     except Exception as exc:
         logger.error("Unhandled error in chat turn: %s", exc, exc_info=True)
+        _recover_after_crash()
         fallback_msg = (
             "عذراً، حدث خطأ مؤقت أثناء معالجة استفسارك. يرجى إعادة المحاولة أو التواصل مع الدعم الفني."
             if eff_lang == "ar" else
@@ -216,9 +258,12 @@ def chat_with_kb(
         }
 
     ans = response.get("answer", "")
-    if session_id and q and ans:
-        session_mgr.add_message(session_id, "user", q)
-        session_mgr.add_message(session_id, "assistant", ans)
+    if session_id and q and ans and not response.get("error") and response.get("action") != "error":
+        try:
+            session_mgr.add_message(session_id, "user", q)
+            session_mgr.add_message(session_id, "assistant", ans)
+        except Exception as exc:
+            logger.warning("Failed saving chat turn to session: %s", exc)
 
     return response
 
@@ -256,9 +301,16 @@ def chat_with_kb_stream(
     session_mgr = get_session_manager()
     if hist_dicts:
         if session_id:
-            session_mgr.sync_history(session_id, hist_dicts)
+            try:
+                session_mgr.sync_history(session_id, hist_dicts)
+            except Exception as exc:
+                logger.warning("sync_history failed (continuing): %s", exc)
     elif session_id:
-        hist_dicts = session_mgr.get_history(session_id)
+        try:
+            hist_dicts = session_mgr.get_history(session_id)
+        except Exception as exc:
+            logger.warning("get_history failed (continuing): %s", exc)
+            hist_dicts = []
 
     accept_lang = request.headers.get("accept-language")
     user_lang = getattr(req.user, "lang", None) or getattr(req.user, "language", None) if (req and req.user) else None
@@ -294,37 +346,70 @@ def chat_with_kb_stream(
         ph = extract_phone_number(q) or extract_phone_number(session_id)
         if ph:
             user_dict["phone"] = ph
-    user_dict = session_mgr.remember_user_context(session_id, user_dict)
+    try:
+        user_dict = session_mgr.remember_user_context(session_id, user_dict)
+    except Exception as exc:
+        logger.warning("remember_user_context failed (continuing): %s", exc)
 
     bot = get_chatbot()
+    queue = get_chat_queue()
+    try:
+        queue.acquire()
+    except QueueFullError:
+        raise HTTPException(
+            status_code=429,
+            detail="الخادم مشغول حالياً، يرجى المحاولة بعد لحظات." if eff_lang == "ar" else "Server busy, please retry shortly.",
+            headers={"Retry-After": "3"},
+        )
+    except QueueTimeoutError:
+        raise HTTPException(
+            status_code=503,
+            detail="انتهت مهلة الانتظار في قائمة الطلبات، يرجى إعادة المحاولة." if eff_lang == "ar" else "Request queue timeout, please retry.",
+            headers={"Retry-After": "5"},
+        )
 
     def stream_with_session_tracking():
         accumulated_tokens = []
         final_answer = None
-        for chunk in bot.answer_question_stream(
-            query=q,
-            history=hist_dicts,
-            top_k=k,
-            session_id=session_id,
-            user=user_dict,
-            lang=eff_lang,
-        ):
-            if chunk.startswith("data: "):
-                try:
-                    payload = json.loads(chunk[6:].strip())
-                    ev_type = payload.get("type")
-                    if ev_type == "token":
-                        accumulated_tokens.append(payload.get("token", ""))
-                    elif ev_type in ("done", "replace") and payload.get("answer"):
-                        final_answer = payload.get("answer")
-                except Exception:
-                    pass
-            yield chunk
+        try:
+            for chunk in bot.answer_question_stream(
+                query=q,
+                history=hist_dicts,
+                top_k=k,
+                session_id=session_id,
+                user=user_dict,
+                lang=eff_lang,
+            ):
+                if chunk.startswith("data: "):
+                    try:
+                        payload = json.loads(chunk[6:].strip())
+                        ev_type = payload.get("type")
+                        if ev_type == "token":
+                            accumulated_tokens.append(payload.get("token", ""))
+                        elif ev_type in ("done", "replace") and payload.get("answer"):
+                            final_answer = payload.get("answer")
+                    except Exception:
+                        pass
+                yield chunk
 
-        answer_to_save = final_answer or "".join(accumulated_tokens)
-        if session_id and q and answer_to_save:
-            session_mgr.add_message(session_id, "user", q)
-            session_mgr.add_message(session_id, "assistant", answer_to_save)
+            answer_to_save = final_answer or "".join(accumulated_tokens)
+            if session_id and q and answer_to_save:
+                try:
+                    session_mgr.add_message(session_id, "user", q)
+                    session_mgr.add_message(session_id, "assistant", answer_to_save)
+                except Exception as exc:
+                    logger.warning("Failed saving streamed turn to session: %s", exc)
+        except Exception as exc:
+            logger.error("Unhandled error in chat stream: %s", exc, exc_info=True)
+            _recover_after_crash()
+            fallback_msg = (
+                "عذراً، حدث خطأ مؤقت أثناء معالجة استفسارك. يرجى إعادة المحاولة."
+                if eff_lang == "ar" else
+                "Sorry, a temporary error occurred while processing your request. Please try again."
+            )
+            yield f"data: {json.dumps({'type': 'done', 'answer': fallback_msg, 'action': 'answer', 'sources': [], 'language': eff_lang, 'error': str(exc)}, ensure_ascii=False)}\n\n"
+        finally:
+            queue.release()
 
     return StreamingResponse(
         stream_with_session_tracking(),
@@ -349,3 +434,9 @@ def clear_session_state(session_id: str):
     """Clear conversation history and long-term memory for a session."""
     get_session_manager().clear(session_id)
     return {"session_id": session_id, "cleared": True}
+
+
+@router.get("/queue/status", dependencies=[Depends(verify_user_key)])
+def queue_status():
+    """Return live request queue & concurrency metrics."""
+    return get_chat_queue().stats()

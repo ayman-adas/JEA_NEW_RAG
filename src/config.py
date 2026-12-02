@@ -167,6 +167,9 @@ RRF_SPARSE_WEIGHT = float(os.getenv("RRF_SPARSE_WEIGHT", "0.8"))
 RETRIEVAL_TOP_K = int(os.getenv("RETRIEVAL_TOP_K", "30"))   # fused candidates per question sent to the reranker
 RERANK_TOP_K = int(os.getenv("RERANK_TOP_K", "6"))           # passages kept per (sub-)question
 MAX_API_TOP_K = int(os.getenv("MAX_API_TOP_K", "50"))
+MAX_CONCURRENT_CHAT = int(os.getenv("MAX_CONCURRENT_CHAT", "4"))
+MAX_QUEUE_SIZE = int(os.getenv("MAX_QUEUE_SIZE", "64"))
+QUEUE_WAIT_TIMEOUT_SEC = float(os.getenv("QUEUE_WAIT_TIMEOUT_SEC", "45"))
 # Cross-encoder relevance floor in [0, 1]. Kept low on purpose: the answer model
 # decides whether the passages really answer the question, and every claim it
 # makes is checked against them.

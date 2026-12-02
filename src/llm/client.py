@@ -195,11 +195,8 @@ class LLMClient:
         self.retries = retries
         # Some models reject a temperature; remember that per model instead of failing every call.
         self._no_temperature: set = set()
-        # Persistent HTTP connection pooling for sub-second API round-trips
-        self._session = requests.Session()
-        adapter = requests.adapters.HTTPAdapter(pool_connections=10, pool_maxsize=20, max_retries=1)
-        self._session.mount("https://", adapter)
-        self._session.mount("http://", adapter)
+        # Thread-local persistent HTTP connection pooling (safe under concurrent requests)
+        self._thread_local = threading.local()
 
         # Model router / fallback gateway targets
         if fallbacks is not None:
@@ -245,9 +242,32 @@ class LLMClient:
             return False
         return bool(self.api_key) or "api.openai.com" not in self.base_url
 
+    def _get_session(self) -> requests.Session:
+        sess = getattr(self._thread_local, "session", None)
+        if sess is None:
+            sess = requests.Session()
+            adapter = requests.adapters.HTTPAdapter(pool_connections=10, pool_maxsize=20, max_retries=1)
+            sess.mount("https://", adapter)
+            sess.mount("http://", adapter)
+            self._thread_local.session = sess
+        return sess
+
+    def _reset_thread_session(self) -> None:
+        sess = getattr(self._thread_local, "session", None)
+        if sess is not None:
+            try:
+                sess.close()
+            except Exception:
+                pass
+            self._thread_local.session = None
+
     def _post(self, *args, **kwargs):
-        if getattr(self, "_session", None) is not None and getattr(requests.post, "__code__", None) == requests.api.post.__code__:
-            return self._session.post(*args, **kwargs)
+        if getattr(self, "_thread_local", None) is not None and getattr(requests.post, "__code__", None) == requests.api.post.__code__:
+            try:
+                return self._get_session().post(*args, **kwargs)
+            except requests.RequestException:
+                self._reset_thread_session()
+                raise
         return requests.post(*args, **kwargs)
 
     def _chat_anthropic(
