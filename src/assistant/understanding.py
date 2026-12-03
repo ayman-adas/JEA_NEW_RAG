@@ -112,6 +112,11 @@ class Understanding:
     confidence: float = 1.0
     preprocess_ignored: bool = False
     emotion: str = "neutral"
+    route: str = "C"
+    question_type: str = "summary"
+    retrieval_k: int = 0
+    rerank_k: int = 0
+    max_wordings: int = 0
 
     @property
     def needs_search(self) -> bool:
@@ -133,7 +138,7 @@ class Understanding:
             "wants_old_versions": self.wants_old_versions, "transfer_reply": self.transfer_reply,
             "case_summary": self.case_summary, "directory": self.directory, "from_model": self.from_model,
             "confidence": self.confidence, "preprocess_ignored": self.preprocess_ignored,
-            "emotion": self.emotion,
+            "emotion": self.emotion, "route": self.route, "question_type": self.question_type,
         }
 
 

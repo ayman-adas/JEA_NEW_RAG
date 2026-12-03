@@ -1,0 +1,192 @@
+{
+  "meta": {
+    "description": "Complex 20-question evaluation set covering comparisons and multi-topic JEA queries (Adaptive RAG Phase 2).",
+    "version": "1.0.0",
+    "categories": {
+      "cmp-*": "side-by-side comparison questions across two JEA programs/benefits/funds",
+      "multi-*": "multi-part questions combining two distinct member needs"
+    }
+  },
+  "queries": [
+    {
+      "id": "cmp-hajj-umrah",
+      "query": "قارن بين منفعة الحج ومنفعة العمرة من حيث الشروط والسقف",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "expected_route": "D",
+      "gold_sources": ["منفعة_الحج", "منفعة_العمرة"]
+    },
+    {
+      "id": "cmp-aman-shefa",
+      "query": "ما الفرق بين برنامج التأمين الصحي أمان وبرنامج شفاء؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "expected_route": "D",
+      "gold_sources": ["النشرة_الارشادية"]
+    },
+    {
+      "id": "cmp-special-first-class",
+      "query": "قارن بين الدرجة الخاصة والدرجة الأولى في التأمين الصحي من حيث التغطية والسقف",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "expected_route": "D",
+      "gold_sources": ["النشرة_الارشادية"]
+    },
+    {
+      "id": "cmp-jordanian-arab-reg",
+      "query": "ما الفرق بين شروط تسجيل المهندس الأردني والمهندس العربي في النقابة؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "expected_route": "D",
+      "gold_sources": ["شروط-تسجيل-الاردنيين", "شروط_تسجيل"]
+    },
+    {
+      "id": "cmp-pension-takaful",
+      "query": "قارن بين صندوق التقاعد وصندوق التكافل الاجتماعي من حيث الاشتراك والمنافع",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "expected_route": "D",
+      "gold_sources": ["نظام_التقاعد_2023", "نظام_صندوق_التكافل_الاجتماعي_للعام_2020-0"]
+    },
+    {
+      "id": "cmp-in-out-network",
+      "query": "ما الفرق في نسبة التغطية داخل الشبكة الطبية وخارج الشبكة في التأمين الصحي؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "expected_route": "D",
+      "gold_sources": ["النشرة_الارشادية"]
+    },
+    {
+      "id": "cmp-normal-chronic",
+      "query": "قارن بين تغطية الحالات العادية والأمراض المزمنة داخل المستشفى",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "expected_route": "D",
+      "gold_sources": ["النشرة_الارشادية", "التعليمات_الخاصة_بالأمراض_المزمنة"]
+    },
+    {
+      "id": "cmp-shabab1-aman",
+      "query": "قارن بين برنامج شباب 1 وبرنامج أمان للمهندس بعمر أقل من 30 سنة",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "expected_route": "D",
+      "gold_sources": ["النشرة_الارشادية"]
+    },
+    {
+      "id": "cmp-dental-cancer",
+      "query": "ما الفرق بين تأمين الأسنان وتأمين رعاية لعلاج السرطان؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "expected_route": "D",
+      "gold_sources": ["النشرة_الارشادية"]
+    },
+    {
+      "id": "cmp-parents-member-policy",
+      "query": "قارن بين بوليصة الوالدين وتأمين المهندس الأساسي في نسب التغطية",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "expected_route": "D",
+      "gold_sources": ["النشرة_الارشادية"]
+    },
+    {
+      "id": "multi-reg-and-fees",
+      "query": "ما هي شروط الانتساب للنقابة لخريج جامعة أردنية وكم رسوم التسجيل؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "expected_route": "D",
+      "gold_sources": ["شروط-تسجيل-الاردنيين"]
+    },
+    {
+      "id": "multi-pension-death-disability",
+      "query": "ما هي شروط استحقاق راتب التقاعد في حالة الوفاة وكذلك في حالة العجز الكلي؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "expected_route": "D",
+      "gold_sources": ["نظام_التقاعد_2023"]
+    },
+    {
+      "id": "multi-training-and-accreditation",
+      "query": "كيف أسجل في الصندوق الهندسي للتدريب بالإضافة إلى شروط التأهيل والاعتماد المهني؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "expected_route": "D",
+      "gold_sources": ["نظام_الصندوق_الهندسي_للتدريب", "نظام_التأهيل_والاعتماد_المهني_للمهندسين"]
+    },
+    {
+      "id": "multi-education-and-treatment",
+      "query": "ما هي شروط منفعة التعليم والتدريب وكم سقف منفعة العلاج؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "expected_route": "D",
+      "gold_sources": ["منفعة_التعليم_والتدريب", "منفعة_العلاج"]
+    },
+    {
+      "id": "multi-office-license-and-supervision",
+      "query": "ما شروط ترخيص مكتب هندسي وما هي إجراءات الرقابة والتفتيش على أعمال الإعمار؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "expected_route": "D",
+      "gold_sources": ["نظام_المكاتب_والشركات_الهندسية-1", "نظام-إجراءات-الرقابة-والتفتيش-على-أعمال-الاعمار-لسنة-2020"]
+    },
+    {
+      "id": "multi-social-insurance-and-takaful",
+      "query": "ما هي منافع صندوق التأمين الاجتماعي بالإضافة إلى شروط الاشتراك في صندوق التكافل؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "expected_route": "D",
+      "gold_sources": ["نظام_صندوق_التأمين_الاجتماعي_لأعضاء_نقابة_المهندسين", "نظام_صندوق_التكافل_الاجتماعي_للعام_2020-0"]
+    },
+    {
+      "id": "multi-divisions-and-membership-card",
+      "query": "ما هي الشعب الهندسية الستة في النقابة وكيف أصدر شهادة عضوية وهوية نقابية؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "expected_route": "D",
+      "gold_sources": ["تعريف_الهندسة_ونقابة_المهندسين_الأردنيين"]
+    },
+    {
+      "id": "multi-travel-and-clothing",
+      "query": "كم سقف منفعة السياحة والسفر؟ وكم سقف منفعة الألبسة؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "expected_route": "D",
+      "gold_sources": ["منفعة_السياحة_والسفر", "منفعة_الالبسه"]
+    },
+    {
+      "id": "cmp-en-aman-shefa",
+      "query": "Compare the Aman and Shefa health insurance plans for JEA members",
+      "expected_language": "en",
+      "expected": "answer",
+      "answerable": true,
+      "expected_route": "D",
+      "gold_sources": ["النشرة_الارشادية"]
+    },
+    {
+      "id": "multi-en-reg-pension",
+      "query": "What are the JEA registration requirements for a new graduate and what about pension fund brackets?",
+      "expected_language": "en",
+      "expected": "answer",
+      "answerable": true,
+      "expected_route": "D",
+      "gold_sources": ["شروط-تسجيل-الاردنيين", "نظام_التقاعد_2023"]
+    }
+  ]
+}

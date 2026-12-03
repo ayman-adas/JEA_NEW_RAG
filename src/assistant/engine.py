@@ -20,6 +20,7 @@ from src.monitoring.tracing import RequestTracer
 from src.normalization import normalize_arabic
 
 from . import directory
+from .complexity_router import route_question
 from .composer import Composition, compose
 from .flows import FlowLibrary, get_flow_library
 from .formatter import format_assistant_reply
@@ -815,13 +816,85 @@ class AssistantEngine:
                 "timings": timings,
             })
 
+        # Complexity Router (Adaptive RAG Phase 1): fast rule-based route A/B/C/D decision
+        t_route = time.perf_counter()
+        is_voice_early = bool((user or {}).get("channel") == "voice" or (session_id and str(session_id).startswith("voice-")))
+        route_decision = route_question(
+            message,
+            has_history=bool(history),
+            has_pending_offer=has_pending_offer,
+            lang=cache_lang,
+        )
+        timings["complexity_route"] = round((time.perf_counter() - t_route) * 1000.0, 2)
+        if route_decision.skip_search and understand is _default_understand and not is_voice_early:
+            if route_decision.direct_action == "out_of_scope":
+                try:
+                    from src.cache_db.feedback_store import get_feedback_store
+                    get_feedback_store().enqueue_review(
+                        message, "out_of_scope", answer=route_decision.direct_reply,
+                        route="A", confidence=0.0, session_id=session_id or "",
+                    )
+                except Exception:
+                    pass
+            return finalize_and_return({
+                "answer": format_assistant_reply(route_decision.direct_reply, cache_lang),
+                "action": route_decision.direct_action or "smalltalk",
+                "sources": [],
+                "transfer": None,
+                "ticket_id": None,
+                "escalated": False,
+                "can_escalate": False,
+                "cache_hit": False,
+                "language": cache_lang,
+                "understanding": {
+                    "intent": route_decision.direct_action or "smalltalk",
+                    "route": route_decision.route,
+                    "question_type": route_decision.question_type,
+                    "from_model": False,
+                },
+                "verification": None,
+                "timings": timings,
+            })
+
+        # Learned dialect dictionary lookup (Adaptive RAG Phase 3) for first-turn Arabic queries
+        effective_message = message
+        dialect_hit = False
+        if not history and understand is _default_understand and _ARABIC.search(message or ""):
+            try:
+                from src.cache_db.feedback_store import get_feedback_store
+                cached_msa = get_feedback_store().lookup_dialect(message, approved_only=True)
+                if cached_msa:
+                    effective_message = cached_msa
+                    dialect_hit = True
+            except Exception:
+                pass
+
         mark = time.perf_counter()
-        u = understand(message, history, departments=self.flows.book.routing(),
-                       catalog_overview=self._catalog_overview(), personal_tools=list(PERSONAL_DATA_TOOLS),
-                       directory_vocab=directory.vocabulary(), lang_hint=lang)
+        if dialect_hit and _is_simple_standalone_question(effective_message, history, has_pending_offer):
+            # Learned dialect dictionary hit on a simple standalone question: zero Understand LLM call
+            u = Understanding(
+                message=message,
+                language=cache_lang,
+                intent="question",
+                standalone_question=effective_message,
+                sub_questions=[SubQuestion(question=effective_message, search_queries=[effective_message])],
+                from_model=False,
+                confidence=1.0,
+            )
+        else:
+            u = understand(effective_message, history, departments=self.flows.book.routing(),
+                           catalog_overview=self._catalog_overview(), personal_tools=list(PERSONAL_DATA_TOOLS),
+                           directory_vocab=directory.vocabulary(), lang_hint=lang)
+            if dialect_hit:
+                u.message = message
         mark = lap("understand", mark)
         from .understanding import apply_preprocess_confidence_gate
         u = apply_preprocess_confidence_gate(u, message, min_confidence=PREPROCESS_MIN_CONFIDENCE)
+        u.route = route_decision.route
+        u.question_type = route_decision.question_type
+        u.retrieval_k = route_decision.retrieval_k
+        u.rerank_k = route_decision.rerank_k
+        u.max_wordings = route_decision.max_wordings
         u.department = self._route(u.department)
         lang = lang or u.language or detect_language(message)
         tracer.record(
@@ -829,6 +902,9 @@ class AssistantEngine:
             duration_ms=timings.get("understand", 0.0),
             intent=u.intent,
             language=lang,
+            route=u.route,
+            question_type=u.question_type,
+            dialect_hit=dialect_hit,
             confidence=getattr(u, "confidence", 1.0),
             min_confidence=PREPROCESS_MIN_CONFIDENCE,
             ignored=getattr(u, "preprocess_ignored", False),
@@ -1316,6 +1392,32 @@ class AssistantEngine:
                 ]
         if comp.action in ("not_found", "offer_transfer") and not pack.evidence:
             self._log_unanswered(u, comp.action)
+        if comp.action in ("not_found", "out_of_scope"):
+            try:
+                from src.cache_db.feedback_store import get_feedback_store
+                get_feedback_store().enqueue_review(
+                    message, comp.action, answer=answer,
+                    route=getattr(u, "route", "C"),
+                    confidence=float(getattr(pack, "best_relevance", 0.0) or 0.0),
+                    session_id=session_id or "",
+                )
+            except Exception:
+                pass
+        elif (
+            comp.action == "answer"
+            and verdict.ok
+            and u.from_model
+            and not history
+            and not dialect_hit
+            and _ARABIC.search(message or "")
+            and len((message or "").strip()) <= 200
+        ):
+            try:
+                if u.standalone_question and u.standalone_question.strip() != message.strip():
+                    from src.cache_db.feedback_store import get_feedback_store
+                    get_feedback_store().record_dialect_rewrite(message, u.standalone_question, approved=False)
+            except Exception:
+                pass
 
         from src.pipeline.stage_04_answer.citations import build_citations
 

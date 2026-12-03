@@ -440,3 +440,34 @@ def clear_session_state(session_id: str):
 def queue_status():
     """Return live request queue & concurrency metrics."""
     return get_chat_queue().stats()
+
+
+class FeedbackRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    question: str
+    rating: int  # +1 helpful, -1 unhelpful
+    answer: Optional[str] = ""
+    comment: Optional[str] = ""
+    session_id: Optional[str] = ""
+    route: Optional[str] = ""
+    action: Optional[str] = ""
+    confidence: Optional[float] = 0.0
+
+
+@router.post("/chat/feedback", dependencies=[Depends(verify_user_key)])
+def submit_chat_feedback(req: FeedbackRequest):
+    """Record member rating (+1 helpful / -1 unhelpful); low ratings enter the admin review queue."""
+    if not (req.question or "").strip():
+        raise HTTPException(status_code=400, detail="question is required")
+    from src.cache_db.feedback_store import get_feedback_store
+
+    return get_feedback_store().add_feedback(
+        question=req.question,
+        rating=req.rating,
+        answer=req.answer or "",
+        comment=req.comment or "",
+        session_id=req.session_id or "",
+        route=req.route or "",
+        action=req.action or "",
+        confidence=float(req.confidence or 0.0),
+    )

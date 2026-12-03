@@ -213,6 +213,11 @@ def build_messages(
             "Keep 'citations' as [] empty list. Do NOT use markdown headings, "
             "bullet points, lists, or citation brackets. Speak directly and concisely."
         )
+    else:
+        from .complexity_router import template_instruction
+        qtype = getattr(u, "question_type", "summary") or "summary"
+        route = getattr(u, "route", "C") or "C"
+        system += f"\n\n{template_instruction(qtype, route)}"
     if u.emotion in ("angry", "frustrated"):
         system += (
             "\n\nEMOTIONAL CONTEXT (Angry / Frustrated Member): Validate the member's frustration calmly in one brief "

@@ -228,18 +228,31 @@ class EvidenceRetriever:
 
     def search_official(self, u: Understanding, vectors: Optional[Dict[str, Any]] = None,
                         is_voice: bool = False, timings: Optional[Dict[str, Any]] = None) -> List[List[Dict[str, Any]]]:
-        """Ranked passages per sub-question."""
+        """Ranked passages per sub-question with adaptive depth from Complexity Router."""
         vectors = vectors or {}
         per_sub: List[List[Dict[str, Any]]] = []
-        top_k = 3 if is_voice else RERANK_TOP_K
+        retrieval_k = int(getattr(u, "retrieval_k", 0) or 0) or RETRIEVAL_TOP_K
+        if is_voice:
+            top_k = 3
+        else:
+            top_k = int(getattr(u, "rerank_k", 0) or 0) or RERANK_TOP_K
+        max_wordings = int(getattr(u, "max_wordings", 0) or 0)
         search_time = 0.0
         rerank_time = 0.0
         for sq in u.sub_questions:
             domain_extra = expand_health_insurance_queries(f"{sq.question} {' '.join(sq.search_queries)} {u.standalone_question}")
-            queries = [q for q in domain_extra] + [sq.question] + [q for q in sq.search_queries if q != sq.question and q not in domain_extra]
+            base_wordings = [sq.question] + [q for q in sq.search_queries if q != sq.question and q not in domain_extra]
+            if max_wordings > 0:
+                if max_wordings == 1 and sq.question and not _ARABIC.search(sq.question):
+                    # Preserve an Arabic search wording for English queries since the KB is Arabic
+                    arabic_first = next((q for q in sq.search_queries if _ARABIC.search(q or "")), None)
+                    base_wordings = [arabic_first] if arabic_first else base_wordings[:1]
+                else:
+                    base_wordings = base_wordings[:max_wordings]
+            queries = [q for q in domain_extra] + base_wordings
             try:
                 t0 = time.perf_counter()
-                fused = self.retriever.retrieve_multi(queries, top_k=RETRIEVAL_TOP_K,
+                fused = self.retriever.retrieve_multi(queries, top_k=retrieval_k,
                                                       include_inactive=u.wants_old_versions,
                                                       query_vecs=[vectors.get(q.strip()) for q in queries])
                 search_time += (time.perf_counter() - t0) * 1000.0
@@ -255,7 +268,7 @@ class EvidenceRetriever:
                     if best_rel < 0.35 and u.standalone_question:
                         corr_queries = list(dict.fromkeys([u.standalone_question, sq.question] + list(sq.search_queries or [])))
                         corr_fused = self.retriever.retrieve_multi(
-                            corr_queries, top_k=RETRIEVAL_TOP_K,
+                            corr_queries, top_k=max(retrieval_k, RETRIEVAL_TOP_K),
                             include_inactive=u.wants_old_versions,
                             query_vecs=[vectors.get(q.strip()) for q in corr_queries],
                         )

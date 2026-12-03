@@ -229,3 +229,89 @@ async def run_all_cron_tasks(background_tasks: BackgroundTasks):
     return {"status": "queued", "tasks": list(scheduler.tasks.keys())}
 
 
+# ─── Adaptive RAG Learning Loop (Review Queue & Dialect Dictionary) ──────────
+
+class ResolveReviewRequest(BaseModel):
+    status: str = "resolved"
+    admin_notes: str = ""
+
+
+class DialectEntryRequest(BaseModel):
+    original_phrase: str
+    msa_rewrite: str
+    approved: bool = True
+
+
+class ApproveDialectRequest(BaseModel):
+    approved: bool = True
+
+
+@router.get("/learning/stats", dependencies=[Depends(verify_admin_key)])
+async def get_learning_stats():
+    """Summary counts for user feedback, learned dialect dictionary, and review queue."""
+    from src.cache_db.feedback_store import get_feedback_store
+    return get_feedback_store().get_stats()
+
+
+@router.get("/review-queue", dependencies=[Depends(verify_admin_key)])
+async def list_review_queue(status: str = "pending", limit: int = 100):
+    """List declined (not_found / out_of_scope) and low-rated questions awaiting admin review."""
+    from src.cache_db.feedback_store import get_feedback_store
+    safe_limit = max(1, min(int(limit), 500))
+    items = get_feedback_store().list_review_queue(status=status, limit=safe_limit)
+    return {"items": items, "count": len(items), "status": status}
+
+
+@router.post("/review-queue/{item_id}/resolve", dependencies=[Depends(verify_admin_key)])
+async def resolve_review_item(item_id: int, req: ResolveReviewRequest):
+    """Mark a review queue item as resolved or dismissed."""
+    if req.status not in ("pending", "resolved", "dismissed"):
+        raise HTTPException(status_code=400, detail="status must be one of: pending, resolved, dismissed")
+    from src.cache_db.feedback_store import get_feedback_store
+    ok = get_feedback_store().resolve_review_item(item_id, status=req.status, admin_notes=req.admin_notes)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Review item not found")
+    return {"status": "success", "item_id": item_id, "new_status": req.status}
+
+
+@router.get("/dialect-dictionary", dependencies=[Depends(verify_admin_key)])
+async def list_dialect_dictionary(approved_only: bool = False, limit: int = 200):
+    """List learned and admin-approved dialect -> MSA rewrites."""
+    from src.cache_db.feedback_store import get_feedback_store
+    safe_limit = max(1, min(int(limit), 500))
+    entries = get_feedback_store().list_dialect_entries(approved_only=approved_only, limit=safe_limit)
+    return {"entries": entries, "count": len(entries)}
+
+
+@router.post("/dialect-dictionary", dependencies=[Depends(verify_admin_key)])
+async def upsert_dialect_entry(req: DialectEntryRequest):
+    """Add or update a dialect -> MSA rewrite pair."""
+    from src.cache_db.feedback_store import get_feedback_store
+    entry = get_feedback_store().record_dialect_rewrite(
+        req.original_phrase, req.msa_rewrite, approved=req.approved
+    )
+    if not entry:
+        raise HTTPException(status_code=400, detail="original_phrase and distinct msa_rewrite are required")
+    return {"status": "success", "entry": entry}
+
+
+@router.post("/dialect-dictionary/{entry_id}/approve", dependencies=[Depends(verify_admin_key)])
+async def approve_dialect_entry(entry_id: int, req: ApproveDialectRequest):
+    """Approve or unapprove a learned dialect rewrite for live lookup."""
+    from src.cache_db.feedback_store import get_feedback_store
+    ok = get_feedback_store().approve_dialect_entry(entry_id, approved=req.approved)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Dialect entry not found")
+    return {"status": "success", "entry_id": entry_id, "approved": req.approved}
+
+
+@router.delete("/dialect-dictionary/{entry_id}", dependencies=[Depends(verify_admin_key)])
+async def delete_dialect_entry(entry_id: int):
+    """Delete a dialect dictionary entry."""
+    from src.cache_db.feedback_store import get_feedback_store
+    ok = get_feedback_store().delete_dialect_entry(entry_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Dialect entry not found")
+    return {"status": "success", "entry_id": entry_id}
+
+

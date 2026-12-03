@@ -557,6 +557,8 @@ class TestEngine:
 
     def test_complaint_followup_without_ticket_asks_for_ref(self, monkeypatch):
         from src.cache_db import ticket_registry as registry_mod
+        from src.cache_db.session_manager import get_session_manager
+        get_session_manager().clear("s_followup_none")
         monkeypatch.setattr(registry_mod.ticket_registry, "find_by_user_or_ref", lambda **kw: [])
         eng, _, _, _ = _engine(monkeypatch, _u(), [GOOD])
         res = eng.respond("قدمت شكوى ولحد الان ما حد رد علي", session_id="s_followup_none")
