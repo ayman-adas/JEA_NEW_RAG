@@ -118,6 +118,63 @@ def test_whatsapp_member_context_includes_phone_and_handles_current_phone_phrase
     assert "العنوان الجديد" not in res["answer"]
 
 
+def test_confirmed_transfer_followup_creates_ticket_and_is_never_downgraded(monkeypatch):
+    """Reproduces the exact screenshot bug: user already consented, gave membership # and then phone -> MUST open ticket."""
+    from src.assistant import engine as engine_mod
+
+    engine = _make_engine()
+    history = [
+        {
+            "role": "assistant",
+            "content": "م. أيمن، شكراً لموافقتك. سأحوّل سؤالك إلى موظف صندوق التقاعد... يرجى كتابة رقم عضويتك ورقم هاتفك.",
+        },
+        {"role": "user", "content": "100006\nورقم تلفوني الحالي"},
+        {
+            "role": "assistant",
+            "content": "م. أيمن، استلمت رقم عضويتك 100006. لم يصلني رقم هاتفك... ما رقم هاتفك؟",
+        },
+    ]
+    fake_u = Understanding(
+        message="0777602924",
+        language="ar",
+        intent="question",
+        standalone_question="رقم الهاتف 0777602924 ورقم العضوية 100006",
+    )
+    fake_comp = {
+        "action": "transfer_now",
+        "answer": "م. أيمن، شكراً لك. أحوّل سؤالك الآن إلى موظف صندوق التقاعد مع الملخص الكامل.",
+        "citations": [],
+        "transfer": {
+            "department": "صندوق التقاعد",
+            "summary": "رقم العضوية 100006، الهاتف 0777602924",
+            "priority": "normal",
+            "request_kind": "استفسار",
+        },
+    }
+    monkeypatch.setattr(engine_mod, "understand", lambda *a, **k: fake_u)
+    monkeypatch.setattr(
+        engine_mod,
+        "compose",
+        lambda *a, **k: engine_mod.parse_composition(fake_comp)
+        if hasattr(engine_mod, "parse_composition")
+        else __import__("src.assistant.composer", fromlist=["parse_composition"]).parse_composition(fake_comp),
+    )
+    engine.evidence.gather.return_value = __import__("src.assistant.retrieval", fromlist=["EvidencePack"]).EvidencePack()
+    with patch.object(engine, "_create_ticket", return_value=(True, 8899)) as mock_create:
+        res = engine.respond(
+            "0777602924",
+            history=history,
+            session_id="wa-ticket-bug",
+            use_cache=False,
+        )
+    assert res["action"] == "transfer_now"
+    assert res["escalated"] is True
+    assert res["ticket_created"] is True
+    assert res["ticket_id"] == 8899
+    assert "8899" in res["answer"]
+    mock_create.assert_called_once()
+
+
 def test_multiline_transfer_slots_with_explicit_consent_creates_ticket():
     engine = _make_engine()
     session_id = "wa-transfer-2"

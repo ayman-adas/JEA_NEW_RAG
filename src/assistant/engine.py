@@ -252,7 +252,10 @@ class AssistantEngine:
                 cues = (
                     "هل توافق", "هل تريد أن أحوّل", "هل تريد أن أحول",
                     "أقترح أن أرسل", "أقترح أن أحول", "أقترح أن أحوّل",
+                    "شكراً لموافقتك", "سأحوّل سؤالك", "سأحول سؤالك", "سأحول طلبك",
+                    "ما الذي سأرسله للموظف", "الملخص الذي سأرسله",
                     "اكتب لي", "يرجى كتابة", "يرجى تزويدي", "زودني ب",
+                    "استلمت رقم", "لم يصلني رقم هاتفك", "ما رقم هاتفك",
                     "رقم العضوية", "رقم عضويتك", "رقم هاتفك",
                     "رقم الاشتراك", "العنوان الجديد", "موعد الانتقال",
                 )
@@ -728,8 +731,11 @@ class AssistantEngine:
         if has_pending_offer and history:
             last_asst_msg = next((str(h.get("content", "")) for h in reversed(history) if isinstance(h, dict) and h.get("role") == "assistant"), "")
             is_real_transfer_offer = any(marker in last_asst_msg for marker in [
-                "تحويل طلبك", "أحول طلبك", "أحول سؤالك", "نفتح تذكرة", "فتح تذكرة",
+                "تحويل طلبك", "أحول طلبك", "أحول سؤالك", "سأحوّل سؤالك", "سأحول سؤالك",
+                "سأحول طلبك", "سأحوّل طلبك", "نفتح تذكرة", "فتح تذكرة",
                 "هل توافق على التحويل", "هل تود تحويل", "هل تريد تحويل", "هل تريد أن أحول",
+                "شكراً لموافقتك", "ما الذي سأرسله للموظف", "الملخص الذي سأرسله",
+                "يرجى كتابة رقم", "استلمت رقم", "لم يصلني رقم هاتفك", "ما رقم هاتفك",
                 "تزويدي بالتفاصيل المطلوبة", "لإتمام فتح التذكرة", "open a ticket", "transfer your request"
             ])
             if not is_real_transfer_offer:
@@ -1216,7 +1222,13 @@ class AssistantEngine:
             has_explicit_consent = any(
                 w in message.lower() for w in ("نعم", "أوافق", "موافق", "تمام", "حوّل", "حول", "أرسل", "yes", "ok", "sure")
             )
-            if has_explicit_consent:
+            already_consented = bool(offer.get("consented")) or any(
+                w in last_asst_text for w in (
+                    "شكراً لموافقتك", "شكرا لموافقتك", "سأحوّل سؤالك", "سأحول سؤالك",
+                    "سأحول طلبك", "سأرسل طلبك", "ما الذي سأرسله للموظف", "استلمت رقم",
+                )
+            )
+            if has_explicit_consent or (already_consented and bool(existing_details.get("phone"))):
                 self._take_offer(session_id)
                 ok, ticket_id = self._create_ticket(offer, u, history, session_id, user)
                 if ticket_id is not None:
@@ -1439,15 +1451,59 @@ class AssistantEngine:
                 verdict = Verdict(True, [], [])
 
         answer = comp.answer
-        # Never execute transfer_now on an unconfirmed turn unless the user explicitly requested a ticket/staff
-        # or the case is an immediate emergency. Otherwise downgrade to offer_transfer so consent is asked first.
+        prior_transfer_prompt = bool(
+            has_pending_offer
+            or self._last_assistant_offered_transfer(history)
+            or any(
+                isinstance(h, dict) and h.get("role") == "assistant"
+                and any(m in str(h.get("content") or "") for m in (
+                    "شكراً لموافقتك", "سأحوّل سؤالك", "سأحول طلبك", "ما الذي سأرسله للموظف",
+                    "الملخص الذي سأرسله", "يرجى كتابة رقم", "لم يصلني رقم هاتفك", "ما رقم هاتفك", "هل توافق",
+                ))
+                for h in (history or [])[-4:]
+            )
+        )
+        reply_commits_transfer = any(m in answer for m in (
+            "أحوّل سؤالك الآن", "أحول سؤالك الآن", "أحوّل طلبك الآن", "أحول طلبك الآن",
+            "ما أرسلته للموظف", "تم إرسال", "تم تسجيل طلبك", "أرسلت سؤالك", "أرسلت طلبك",
+        ))
         is_urgent_now = (u.urgency == "immediate") or ((comp.transfer or {}).get("priority") == "immediate")
-        if comp.action == "transfer_now" and comp.transfer and u.intent != "transfer_request" and not is_urgent_now:
-            comp.action = "offer_transfer"
         # If action is transfer_now but the answer asks the user for confirmation,
         # treat it as offer_transfer to prevent premature ticket creation before user consent.
-        is_asking = any(q in answer for q in ["هل توافق", "هل تود", "هل تريد أن أحول", "هل ترغب بالتحويل"]) or (comp.action == "transfer_now" and answer.rstrip().endswith("؟") and "يرجى" not in answer)
+        is_asking = any(q in answer for q in ["هل توافق", "هل تود", "هل تريد أن أحول", "هل ترغب بالتحويل", "ما رقم هاتفك"]) or (comp.action == "transfer_now" and answer.rstrip().endswith("؟") and "يرجى" not in answer)
         if comp.action == "transfer_now" and comp.transfer and is_asking and u.intent != "transfer_request":
+            comp.action = "offer_transfer"
+
+        # Promote to transfer_now if the assistant explicitly stated it is sending the case right now
+        # after the user already responded to a prior transfer / detail-collection prompt.
+        if (
+            prior_transfer_prompt
+            and not is_asking
+            and reply_commits_transfer
+            and comp.action in ("answer", "offer_transfer")
+        ):
+            if not comp.transfer:
+                inferred_dept = u.department or "الاستعلامات العامة"
+                for known_dept in self._departments():
+                    if known_dept in answer:
+                        inferred_dept = known_dept
+                        break
+                comp.transfer = {
+                    "department": inferred_dept,
+                    "summary": u.case_summary or u.standalone_question or message,
+                    "priority": u.urgency or "normal",
+                    "request_kind": "استفسار",
+                }
+            comp.action = "transfer_now"
+
+        # Never execute transfer_now on an unconfirmed turn unless the user explicitly requested a ticket/staff,
+        # the case is urgent, or this is a confirmed continuation of an earlier transfer prompt.
+        user_authorized_transfer = (
+            u.intent in ("transfer_request", "transfer_reply")
+            or is_urgent_now
+            or (prior_transfer_prompt and not is_asking and (bool(msg_phone) or bool(re.search(r"\d", message or "")) or reply_commits_transfer))
+        )
+        if comp.action == "transfer_now" and comp.transfer and not user_authorized_transfer:
             comp.action = "offer_transfer"
 
         if comp.action in ("offer_transfer", "not_found"):
@@ -1458,9 +1514,12 @@ class AssistantEngine:
         if comp.action == "transfer_now" and comp.transfer:
             transfer = {**comp.transfer, "question": u.standalone_question}
             ok, ticket_id = self._create_ticket(transfer, u, history, session_id, user)
+            if ticket_id is not None:
+                s_id = str(ticket_id).lstrip("#")
+                ticket_id = int(s_id) if s_id.isdigit() else s_id
             if "برقم مرجعي" not in answer:
                 answer = f"{answer}\n\n{self._ticket_message(ok, ticket_id, transfer['department'], lang)}"
-            result.update(ticket_id=ticket_id, escalated=ok)
+            result.update(ticket_id=ticket_id, escalated=ok, ticket_created=ok)
         elif comp.transfer and comp.action in ("offer_transfer", "not_found"):
             # Suppress quick_replies when the assistant is still asking the member for missing details/inputs
             detail_asking_markers = [
