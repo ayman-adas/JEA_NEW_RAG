@@ -207,6 +207,13 @@ class EvidenceRetriever:
     def _rerank_query(question: str, queries: List[str]) -> str:
         # The documents are Arabic; an English question scores far too low against them.
         if _ARABIC.search(question or ""):
+            from . import lexicon
+            if lexicon.ENABLED:
+                lex = lexicon.restate(question)
+                if lexicon.RERANK_WITH_TERMS and lex.get("expanded"):
+                    return str(lex["expanded"])
+                if lex.get("standard"):
+                    return str(lex["standard"])
             return question
         arabic = next((q for q in queries if _ARABIC.search(q)), "")
         return f"{arabic} ({question})" if arabic else question
@@ -239,16 +246,30 @@ class EvidenceRetriever:
         max_wordings = int(getattr(u, "max_wordings", 0) or 0)
         search_time = 0.0
         rerank_time = 0.0
+        from . import lexicon
         for sq in u.sub_questions:
             domain_extra = expand_health_insurance_queries(f"{sq.question} {' '.join(sq.search_queries)} {u.standalone_question}")
-            base_wordings = [sq.question] + [q for q in sq.search_queries if q != sq.question and q not in domain_extra]
+            lex_extra: List[str] = []
+            if lexicon.ENABLED and _ARABIC.search(sq.question or ""):
+                lex = lexicon.restate(sq.question)
+                for cand in (str(lex.get("standard") or "").strip(), str(lex.get("expanded") or "").strip()):
+                    if cand and cand != sq.question and cand not in domain_extra and cand not in lex_extra:
+                        lex_extra.append(cand)
+            base_wordings = [sq.question] + [
+                q for q in sq.search_queries
+                if q != sq.question and q not in domain_extra and q not in lex_extra
+            ] + lex_extra
             if max_wordings > 0:
                 if max_wordings == 1 and sq.question and not _ARABIC.search(sq.question):
                     # Preserve an Arabic search wording for English queries since the KB is Arabic
                     arabic_first = next((q for q in sq.search_queries if _ARABIC.search(q or "")), None)
                     base_wordings = [arabic_first] if arabic_first else base_wordings[:1]
                 else:
+                    # Keep standardized + lexicon-expanded form if dialect was rewritten, even on Route B
                     base_wordings = base_wordings[:max_wordings]
+                    for lx in lex_extra[:1]:
+                        if lx not in base_wordings:
+                            base_wordings.append(lx)
             queries = [q for q in domain_extra] + base_wordings
             try:
                 t0 = time.perf_counter()

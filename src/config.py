@@ -49,6 +49,7 @@ KB_VERSION_PATH = STORAGE_DIR / "kb_version.txt"
 DOC_CATALOG_PATH = STORAGE_DIR / "doc_catalog.json"
 FLOW_VECTORS_PATH = STORAGE_DIR / "flow_vectors.pkl"
 UNANSWERED_LOG_PATH = LOGS_DIR / "unanswered.jsonl"
+AUDIT_LOG_PATH = Path(os.getenv("AUDIT_LOG_PATH", str(LOGS_DIR / "audit.jsonl")))
 STORAGE_DIR.mkdir(parents=True, exist_ok=True)
 CHROMA_PERSIST_DIR.mkdir(parents=True, exist_ok=True)
 CHROMA_COLLECTION_NAME = "guild_knowledge_base"
@@ -241,11 +242,16 @@ CRON_EXTERNAL_SYNC_INTERVAL_SEC = int(os.getenv("CRON_EXTERNAL_SYNC_INTERVAL_SEC
 
 # ─── JEA Internal API (Engineering Offices, Medical Network, Calendar) ─────────
 JEA_API_BASE_URL = (os.getenv("JEA_API_BASE_URL") or os.getenv("API_JEA_INTERNAL_BASE_URL") or "http://188.247.92.205:2233").rstrip("/")
-JEA_API_TOKEN = os.getenv("JEA_API_TOKEN") or os.getenv("API_JEA_INTERNAL_TOKEN") or "F2D544A52558B6BAC62C313FCCE48"
+JEA_API_TOKEN = os.getenv("JEA_API_TOKEN") or os.getenv("API_JEA_INTERNAL_TOKEN") or ""
 JEA_CLIENT_SECURITY = os.getenv("JEA_CLIENT_SECURITY") or os.getenv("API_JEA_CLIENT_SECURITY") or "audio/L24"
 # Personal data is fetched only for the identity authenticated by the backend (the
 # ``user`` object of the chat request), never for a number typed in the chat.
 PERSONAL_DATA_REQUIRE_AUTH = _flag("PERSONAL_DATA_REQUIRE_AUTH", "true")
+# Over HTTP, only trusted callers (x-internal-token / ADMIN_API_KEY) may supply member identity
+# fields (engineer_number, national_id, p_eng_key, user_id) unless explicitly overridden.
+PERSONAL_DATA_STRICT_HTTP_AUTH = _flag("PERSONAL_DATA_STRICT_HTTP_AUTH", "true")
+# Per-IP sliding-window rate limit for chat/search endpoints (0 disables)
+CHAT_RATE_LIMIT_PER_MIN = int(os.getenv("CHAT_RATE_LIMIT_PER_MIN", "60"))
 
 # ─── JEA Official Contact Information & Portal Links (Configurable via .env) ──
 JEA_PORTAL_URL = os.getenv("JEA_PORTAL_URL", "https://www.jeagate.org")

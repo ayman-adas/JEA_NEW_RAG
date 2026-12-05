@@ -122,23 +122,40 @@ class TicketRegistry:
         phone: Optional[str] = None,
         ref_id: Optional[str] = None,
         limit: int = 3,
+        require_owner: bool = True,
     ) -> List[Dict[str, Any]]:
-        """Look up tickets by reference_id, phone number, or session_id for follow-up inquiries."""
-        clauses: List[str] = []
-        params: List[Any] = []
+        """Look up tickets owned by the caller (by session_id / verified phone), optionally narrowed by ref_id.
+
+        When ``require_owner=True`` (default), a ``ref_id`` alone NEVER returns another user's ticket
+        unless the ticket also matches ``session_id`` or ``phone`` (anti-IDOR protection).
+        """
+        owner_clauses: List[str] = []
+        owner_params: List[Any] = []
+        if phone:
+            owner_clauses.append("user_phone = ?")
+            owner_params.append(str(phone).strip())
+        if session_id:
+            owner_clauses.append("session_id = ?")
+            owner_params.append(session_id)
+
         if ref_id:
             clean = str(ref_id).lstrip("#").strip()
-            clauses.append("(reference_id = ? OR CAST(id AS TEXT) = ?)")
-            params.extend([clean, clean])
-        if phone:
-            clauses.append("user_phone = ?")
-            params.append(str(phone).strip())
-        if session_id:
-            clauses.append("session_id = ?")
-            params.append(session_id)
-        if not clauses:
-            return []
-        where = " OR ".join(clauses)
+            ref_clause = "(reference_id = ? OR CAST(id AS TEXT) = ?)"
+            if require_owner:
+                if not owner_clauses:
+                    return []
+                where = f"{ref_clause} AND ({' OR '.join(owner_clauses)})"
+                params: List[Any] = [clean, clean, *owner_params]
+            else:
+                all_clauses = [ref_clause, *owner_clauses]
+                where = " OR ".join(all_clauses)
+                params = [clean, clean, *owner_params]
+        else:
+            if not owner_clauses:
+                return []
+            where = " OR ".join(owner_clauses)
+            params = list(owner_params)
+
         with self._lock, self._connection() as conn:
             cursor = conn.cursor()
             cursor.execute(
@@ -148,17 +165,24 @@ class TicketRegistry:
             return [self._format_row(dict(r)) for r in cursor.fetchall()]
 
     def update_phone(self, session_id: Optional[str], ticket_id: Any, phone: str) -> bool:
-        """Attaches a valid user phone number to an existing open ticket."""
+        """Attaches a valid user phone number to an existing open ticket owned by this session."""
         if not phone:
             return False
         with self._lock, self._connection() as conn:
             cursor = conn.cursor()
-            # Clean content if it had the placeholder note
-            cursor.execute(
-                "UPDATE support_tickets SET user_phone = ?, updated_at = CURRENT_TIMESTAMP "
-                "WHERE (id = ? OR reference_id = ?) OR (session_id = ? AND status = 'open');",
-                (phone, str(ticket_id), str(ticket_id), session_id),
-            )
+            if session_id:
+                cursor.execute(
+                    "UPDATE support_tickets SET user_phone = ?, updated_at = CURRENT_TIMESTAMP "
+                    "WHERE ((id = ? OR reference_id = ?) AND (session_id = ? OR session_id IS NULL OR session_id = '')) "
+                    "OR (session_id = ? AND status = 'open');",
+                    (phone, str(ticket_id), str(ticket_id), session_id, session_id),
+                )
+            else:
+                cursor.execute(
+                    "UPDATE support_tickets SET user_phone = ?, updated_at = CURRENT_TIMESTAMP "
+                    "WHERE (id = ? OR reference_id = ?);",
+                    (phone, str(ticket_id), str(ticket_id)),
+                )
             conn.commit()
             return cursor.rowcount > 0
 
@@ -182,37 +206,6 @@ class TicketRegistry:
             cursor.execute("SELECT * FROM support_tickets WHERE id = ?;", (ticket_id,))
             row = cursor.fetchone()
             return self._format_row(dict(row)) if row else None
-
-    def find_by_user_or_ref(
-        self,
-        session_id: Optional[str] = None,
-        phone: Optional[str] = None,
-        ref_id: Optional[str] = None,
-        limit: int = 3,
-    ) -> List[Dict[str, Any]]:
-        """Look up tickets by reference_id, phone number, or session_id for follow-up inquiries."""
-        clauses: List[str] = []
-        params: List[Any] = []
-        if ref_id:
-            clean = str(ref_id).lstrip("#").strip()
-            clauses.append("(reference_id = ? OR CAST(id AS TEXT) = ?)")
-            params.extend([clean, clean])
-        if phone:
-            clauses.append("user_phone = ?")
-            params.append(str(phone).strip())
-        if session_id:
-            clauses.append("session_id = ?")
-            params.append(session_id)
-        if not clauses:
-            return []
-        where = " OR ".join(clauses)
-        with self._lock, self._connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute(
-                f"SELECT * FROM support_tickets WHERE {where} ORDER BY id DESC LIMIT ?;",
-                (*params, limit),
-            )
-            return [self._format_row(dict(r)) for r in cursor.fetchall()]
 
     def update_status(self, ticket_id: int, status: str) -> bool:
         with self._lock, self._connection() as conn:

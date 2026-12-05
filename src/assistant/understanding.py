@@ -187,8 +187,8 @@ def compute_preprocess_confidence(
     if not (message or "").strip():
         return 0.0
     if not u.from_model:
-        # Deterministic button/payload short-circuit has high confidence; fallback has low confidence
-        return 1.0 if u.intent == "transfer_reply" else 0.25
+        # Fallback on LLM outage sets preprocess_ignored=True -> 0.25; deterministic fast-paths keep 1.0
+        return 0.25 if u.preprocess_ignored else 1.0
 
     if model_confidence is not None:
         try:
@@ -198,8 +198,6 @@ def compute_preprocess_confidence(
     else:
         score = 0.85
 
-    if u.intent == "unclear":
-        score = min(score, 0.35)
     if not (u.standalone_question or "").strip():
         score -= 0.25
     if u.intent in ("question", "case") and not u.sub_questions:
@@ -213,10 +211,146 @@ def compute_preprocess_confidence(
     return round(max(0.0, min(1.0, score)), 3)
 
 
+# ── Deterministic follow-up, ordinal list-item, multi-question & lexicon helpers ──
+_FOLLOWUP_MAX_WORDS = 5
+_PRIOR_TURN_MAX_CHARS = 400
+_MAX_SPLIT_QUESTIONS = 3
+_SPLIT_MIN_WORDS = 2
+
+
+def _build_referents_and_ordinals():
+    from src.normalization import normalize_arabic
+    refs = frozenset(normalize_arabic(w) for w in (
+        "لها", "له", "فيها", "فيه", "منها", "منه", "عنها", "عنه", "بها", "به", "عليها", "عليه",
+        "هذه", "هاي", "هذا", "هاد", "هادي", "نفسها", "نفسه", "ذلك", "تلك",
+    ))
+    ords = {
+        **{normalize_arabic(w): 0 for w in ("الاولى", "الأولى", "الاول", "الأول", "first")},
+        **{normalize_arabic(w): 1 for w in ("الثانية", "الثاني", "second")},
+        **{normalize_arabic(w): 2 for w in ("الثالثة", "الثالث", "third")},
+        **{normalize_arabic(w): 3 for w in ("الرابعة", "الرابع", "fourth")},
+        **{normalize_arabic(w): -1 for w in ("الاخيرة", "الأخيرة", "الاخير", "الأخير", "last")},
+    }
+    return refs, ords
+
+
+_ITEM_LINE_RE = re.compile(r"^\s*(?:[-•*]|\d+[.)])\s+(.+)$")
+_CITE_CLEAN_RE = re.compile(r"\[\s*(?:المصدر|Source)[^\]]*\]|\*+")
+
+
+def resolve_list_item(query: str, history: Optional[List[Dict[str, str]]]) -> str:
+    """Resolve ordinal references ('الثانية شو شروطها؟', 'والأخيرة؟') to the item in the last assistant reply."""
+    if not query or not history:
+        return ""
+    from src.normalization import normalize_arabic
+    _, ordinals = _build_referents_and_ordinals()
+    index = None
+    for w in query.split():
+        key = normalize_arabic(w.strip("؟?،,.!"))
+        for form in (key, key[1:] if key.startswith("و") else key):
+            if form in ordinals:
+                index = ordinals[form]
+                break
+        if index is not None:
+            break
+    if index is None:
+        return ""
+    last_asst = next(
+        (str(h.get("content", "")) for h in reversed(history)
+         if isinstance(h, dict) and h.get("role") == "assistant" and h.get("content")),
+        "",
+    )
+    items = []
+    for line in last_asst.splitlines():
+        m = _ITEM_LINE_RE.match(line)
+        if m:
+            items.append(_CITE_CLEAN_RE.sub("", m.group(1)).strip())
+    if not items:
+        return ""
+    try:
+        return items[index][:200]
+    except IndexError:
+        return ""
+
+
+def condense_followup(query: str, history: Optional[List[Dict[str, str]]] = None) -> str:
+    """Rule-based follow-up completion (ordinals + back-referents + short topicless follow-ups)."""
+    q = (query or "").strip()
+    if not history or not q:
+        return q
+    prior_turns = [
+        str(h.get("content", "")).strip()
+        for h in history
+        if isinstance(h, dict) and h.get("role") == "user" and str(h.get("content", "")).strip()
+    ]
+    if not prior_turns:
+        return q
+    words = q.split()
+    if len(words) > _FOLLOWUP_MAX_WORDS:
+        return q
+    item = resolve_list_item(q, history)
+    if item:
+        return f"{item} {q}"
+    from src.normalization import normalize_arabic
+    from . import lexicon
+    referents, _ = _build_referents_and_ordinals()
+    points_back = any(normalize_arabic(w.strip("؟?،,.!")) in referents for w in words)
+    has_specific_topic = bool(lexicon.document_terms(q))
+    if not points_back and has_specific_topic:
+        return q
+    prior = prior_turns[-1][:_PRIOR_TURN_MAX_CHARS]
+    return q if prior == q else f"{prior} {q}"
+
+
+def split_multi_questions(text: str) -> List[str]:
+    """Split a message containing multiple '?/؟'-delimited questions into separate parts (max 3)."""
+    parts = [p.strip() for p in re.split(r"(?<=[؟?])\s+", (text or "").strip()) if p.strip()]
+    parts = [p for p in parts if len(p.split()) >= _SPLIT_MIN_WORDS]
+    return parts[:_MAX_SPLIT_QUESTIONS] if len(parts) >= 2 else []
+
+
+def build_deterministic_subquestions(
+    message: str,
+    history: Optional[List[Dict[str, str]]] = None,
+) -> List[SubQuestion]:
+    """Build lexicon-enriched SubQuestions without an LLM call (used for fallbacks & gated queries)."""
+    raw = (message or "").strip()
+    if not raw:
+        return []
+    from . import lexicon
+    standalone = condense_followup(raw, history)
+    parts = split_multi_questions(raw)
+    targets = parts if parts else [standalone]
+    out: List[SubQuestion] = []
+    for t_q in targets:
+        lex = lexicon.restate(t_q)
+        std = str(lex["standard"] or t_q).strip()
+        exp = str(lex["expanded"] or "").strip()
+        queries: List[str] = []
+        for cand in (std, exp, t_q):
+            if cand and cand not in queries:
+                queries.append(cand)
+        out.append(SubQuestion(question=std or t_q, search_queries=queries[:3]))
+    return out
+
+
+def _enrich_subquestions_with_lexicon(sub_questions: List[SubQuestion]) -> None:
+    """Append standardized dialect restatement and official JEA document terms to each SubQuestion."""
+    from . import lexicon
+    if not lexicon.ENABLED:
+        return
+    for sq in sub_questions:
+        lex = lexicon.restate(sq.question)
+        for extra in (str(lex["standard"] or "").strip(), str(lex["expanded"] or "").strip()):
+            if extra and extra != sq.question and extra not in sq.search_queries:
+                sq.search_queries.append(extra)
+
+
 def apply_preprocess_confidence_gate(
     u: Understanding,
     message: str,
     min_confidence: Optional[float] = None,
+    history: Optional[List[Dict[str, str]]] = None,
 ) -> Understanding:
     """Ignore speculative pre-process routing/rewrites when confidence < threshold."""
     threshold = PREPROCESS_MIN_CONFIDENCE if min_confidence is None else float(min_confidence)
@@ -225,7 +359,7 @@ def apply_preprocess_confidence_gate(
         return u
 
     logger.info(
-        "Pre-process confidence %.3f < %.3f; ignoring pre-process routing and falling back to raw query",
+        "Pre-process confidence %.3f < %.3f; ignoring speculative routing and using deterministic preprocess",
         u.confidence, threshold,
     )
     u.preprocess_ignored = True
@@ -233,10 +367,14 @@ def apply_preprocess_confidence_gate(
     u.personal_data = ""
     u.department = ""
     u.transfer_reply = "none"
-    if u.intent != "smalltalk":
+    if u.intent not in ("smalltalk", "out_of_scope", "unclear"):
         u.intent = "question"
-    u.standalone_question = message
-    u.sub_questions = [SubQuestion(message, [message])] if (message or "").strip() else []
+    u.standalone_question = condense_followup(message, history) if history else message
+    u.sub_questions = (
+        build_deterministic_subquestions(message, history)
+        if u.intent not in ("smalltalk", "out_of_scope") and (message or "").strip()
+        else []
+    )
     return u
 
 
@@ -280,11 +418,13 @@ def detect_emotion(message: str, history: Optional[List[Dict[str, str]]] = None)
     return "neutral"
 
 
-def _fallback(message: str, lang: str) -> Understanding:
+def _fallback(message: str, lang: str, history: Optional[List[Dict[str, str]]] = None) -> Understanding:
+    standalone = condense_followup(message, history) if history else message
+    subs = build_deterministic_subquestions(message, history) if (message or "").strip() else []
     u = Understanding(
-        message=message, language=lang, intent="question", standalone_question=message,
-        sub_questions=[SubQuestion(message, [message])], from_model=False,
-        confidence=0.25, preprocess_ignored=True, emotion=detect_emotion(message),
+        message=message, language=lang, intent="question", standalone_question=standalone,
+        sub_questions=subs or ([SubQuestion(message, [message])] if (message or "").strip() else []),
+        from_model=False, confidence=0.25, preprocess_ignored=True, emotion=detect_emotion(message),
     )
     return u
 
@@ -377,7 +517,7 @@ def understand(
 
     llm = get_llm()
     if not llm.configured:
-        return _fallback(message, lang)
+        return _fallback(message, lang, history=history)
 
     tools = list(personal_tools or [])
     system = _SYSTEM % {
@@ -391,13 +531,15 @@ def understand(
                                for k, v in (directory_vocab or {}).items() if v),
     }
     convo = format_history(history)
-    user = (f"Conversation so far:\n{convo}\n\n" if convo else "") + f"New member message:\n{message}"
+    resolved_item = resolve_list_item(message, history)
+    hint_block = f"\nResolved ordinal reference from previous list: {resolved_item}" if resolved_item else ""
+    user = (f"Conversation so far:\n{convo}\n\n" if convo else "") + f"New member message:\n{message}{hint_block}"
     try:
         data = llm.chat_json([{"role": "system", "content": system}, {"role": "user", "content": user}],
                              fast=True, max_tokens=2500)
     except LLMError as exc:
-        logger.warning("Understanding failed, using the raw message: %s", exc)
-        return _fallback(message, lang)
+        logger.warning("Understanding failed, using deterministic preprocess: %s", exc)
+        return _fallback(message, lang, history=history)
 
     u = Understanding(message=message)
     u.language = data.get("language") if data.get("language") in ("ar", "en") else lang
@@ -409,7 +551,9 @@ def understand(
         queries = [str(q).strip() for q in (sq.get("search_queries") or []) if str(q).strip()][:3]
         u.sub_questions.append(SubQuestion(str(sq["question"]).strip(), queries))
     if not u.sub_questions and u.intent in ("question", "case", "transfer_request", "personal_data", "unclear"):
-        u.sub_questions = [SubQuestion(u.standalone_question, [])]
+        u.sub_questions = build_deterministic_subquestions(u.standalone_question, None)
+    else:
+        _enrich_subquestions_with_lexicon(u.sub_questions)
     u.personal_data = data.get("personal_data") if data.get("personal_data") in tools else ""
     u.department = str(data.get("department") or "").strip()
     u.urgency = data.get("urgency") if data.get("urgency") in URGENCY else "normal"
@@ -443,4 +587,4 @@ def understand(
     det_emo = detect_emotion(message, history)
     llm_emo = str(data.get("emotion") or "").strip().lower()
     u.emotion = det_emo if det_emo != "neutral" else (llm_emo if llm_emo in EMOTIONS else "neutral")
-    return apply_preprocess_confidence_gate(u, message)
+    return apply_preprocess_confidence_gate(u, message, history=history)

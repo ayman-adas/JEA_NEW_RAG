@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 import sqlite3
 import threading
 import time
@@ -11,6 +12,22 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple
 from src.config import REGISTRY_DB_PATH, SESSION_MAX_TURNS, SESSION_TTL_HOURS
 
 logger = logging.getLogger("session_manager")
+
+# GEN-08 / Guild privacy rule: never persist full payment card numbers (13-19 digits) or PIN/passwords
+_CARD_NUMBER_RE = re.compile(r"\b(?:\d[ -]*?){13,19}\b")
+_SECRET_VALUE_RE = re.compile(
+    r"((?:الرقم\s+السري|كلمة\s+المرور|كلمه\s+المرور|الباسوورد|باسورد|password|pin|cvv)\s*[:=\-]?\s*)\S+",
+    re.IGNORECASE,
+)
+
+
+def scrub_stored_message(text: str) -> str:
+    """Redact full payment card numbers and PINs/passwords before storing in SQLite (GEN-08)."""
+    if not text:
+        return ""
+    out = _CARD_NUMBER_RE.sub("[REDACTED_CARD]", str(text))
+    out = _SECRET_VALUE_RE.sub(r"\1[REDACTED_SECRET]", out)
+    return out
 
 
 class SessionManager:
@@ -116,7 +133,7 @@ class SessionManager:
         if not session_id or not content or not str(content).strip():
             return
 
-        clean_content = str(content).strip()
+        clean_content = scrub_stored_message(str(content).strip())
         meta_json = json.dumps(metadata or {}, ensure_ascii=False)
 
         with self._lock, self._connection() as conn:
@@ -144,7 +161,7 @@ class SessionManager:
                 if not isinstance(turn, dict):
                     continue
                 role = turn.get("role", "user")
-                content = str(turn.get("content", "")).strip()
+                content = scrub_stored_message(str(turn.get("content", "")).strip())
                 if not content:
                     continue
 
@@ -283,22 +300,81 @@ class SessionManager:
             return ts, entry.get("ticket_id"), str(entry.get("department") or "")
         return None
 
+    @staticmethod
+    def extract_owner_id(user: Optional[Dict[str, Any]]) -> str:
+        """Extract canonical authenticated owner identifier from a user context dict."""
+        if not isinstance(user, dict):
+            return ""
+        for key in ("engineer_number", "p_eng_key", "national_id", "user_id"):
+            val = user.get(key)
+            if val is not None:
+                s = str(val).strip().lstrip("#")
+                if s and s.lower() not in ("none", "null", "0", "undefined", "guest", "anonymous"):
+                    return s
+        return ""
+
+    def get_owner(self, session_id: Optional[str]) -> str:
+        if not session_id:
+            return ""
+        mem = self.get_memory(session_id)
+        owner = str(mem.get("owner_id") or "").strip()
+        if owner:
+            return owner
+        return self.extract_owner_id(mem.get("user_profile"))
+
+    def assert_session_access(
+        self,
+        session_id: Optional[str],
+        caller_owner_id: str = "",
+        *,
+        is_internal: bool = False,
+    ) -> bool:
+        """Anti-IDOR guard: verify the caller is allowed to access/modify ``session_id``.
+
+        - If the session has no bound owner_id, access is allowed (backward-compatible anonymous sessions).
+        - If the session IS bound to an owner_id:
+          * A caller with a DIFFERENT non-empty owner_id is ALWAYS denied.
+          * A non-internal caller with NO owner_id is denied.
+          * The matching owner (or trusted internal backend without conflicting owner) is allowed.
+        """
+        if not session_id:
+            return True
+        bound_owner = self.get_owner(session_id)
+        if not bound_owner:
+            return True
+        caller = (caller_owner_id or "").strip().lstrip("#")
+        if caller:
+            return caller == bound_owner
+        return bool(is_internal)
+
     def remember_user_context(
         self, session_id: Optional[str], user: Optional[Dict[str, Any]]
     ) -> Dict[str, Any]:
-        """Merge current request user dict with persisted session user_profile."""
+        """Merge current request user dict with persisted session user_profile (with owner binding)."""
         cur_user = dict(user or {})
         if not session_id:
             return cur_user
         mem = self.get_memory(session_id)
+        bound_owner = str(mem.get("owner_id") or "").strip() or self.extract_owner_id(mem.get("user_profile"))
+        caller_owner = self.extract_owner_id(cur_user)
+        if bound_owner and caller_owner and caller_owner != bound_owner:
+            raise PermissionError("Session belongs to a different user identity")
+
         stored = dict(mem.get("user_profile") or {})
         changed = False
+        patch: Dict[str, Any] = {}
+        if caller_owner and not bound_owner:
+            patch["owner_id"] = caller_owner
+            changed = True
         for k, v in cur_user.items():
+            if str(k).startswith("_"):
+                continue
             if v is not None and v != "" and stored.get(k) != v:
                 stored[k] = v
                 changed = True
         if changed:
-            self.update_memory(session_id, {"user_profile": stored})
+            patch["user_profile"] = stored
+            self.update_memory(session_id, patch)
         merged = {**stored, **cur_user}
         return merged
 

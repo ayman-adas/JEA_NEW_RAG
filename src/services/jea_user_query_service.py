@@ -483,6 +483,14 @@ class JeaUserQueryService:
             }
             sname = app_service_names.get(intent, f"«{service}»")
             if PERSONAL_DATA_REQUIRE_AUTH:
+                from src.monitoring.audit_logger import audit_log
+                audit_log(
+                    "personal_data.unauthenticated_denied",
+                    category="personal_data",
+                    severity="warning",
+                    outcome="denied",
+                    details={"tool": intent},
+                )
                 msg = (
                     f"يمكنك الاطلاع على تفاصيل {service} مباشرة من خدمة *{sname}* في تطبيق النقابة الموحد أو البوابة الإلكترونية. "
                     f"ولعرض بياناتك الشخصية هنا داخل المحادثة، يجب تسجيل الدخول بحسابك أولاً للتحقق من الهوية."
@@ -524,8 +532,18 @@ class JeaUserQueryService:
             else:
                 return None
 
+            from src.assistant.formatter import sanitize_sensitive_data
+            from src.monitoring.audit_logger import audit_log
+            audit_log(
+                "personal_data.lookup",
+                category="personal_data",
+                severity="info",
+                outcome="allowed",
+                actor=eng_key,
+                details={"tool": intent, "engineer_number": eng_key, "user_type": user_type},
+            )
             return {
-                "answer": answer,
+                "answer": sanitize_sensitive_data(answer, lang=lang),
                 "type": intent,
                 "sources": [
                     {

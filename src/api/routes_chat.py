@@ -1,13 +1,17 @@
+import collections
 import json
 import logging
-from typing import Any, Dict, List, Optional
+import os
+import threading
+import time
+from typing import Any, Deque, Dict, List, Optional
 
 logger = logging.getLogger("api.routes_chat")
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict
 
-from src.api.dependencies import verify_user_key
+from src.api.dependencies import INTERNAL_TOKEN, is_trusted_backend_caller, verify_user_key
 from src.cache_db.session_manager import get_session_manager
 from src.config import MAX_API_TOP_K
 from src.core.localization import resolve_language, t
@@ -18,6 +22,94 @@ from src.core.request_queue import QueueFullError, QueueTimeoutError, get_chat_q
 logger = logging.getLogger("api.routes_chat")
 router = APIRouter()
 chatbot = RAGChatbot()
+
+# ── Per-client sliding-window rate limiter ───────────────────────────────────
+_RATE_LIMIT_PER_MIN = int(os.getenv("CHAT_RATE_LIMIT_PER_MIN", "60") or "60")
+_rate_buckets: Dict[str, Deque[float]] = {}
+_rate_lock = threading.Lock()
+_IDENTITY_FIELDS = ("engineer_number", "p_eng_key", "national_id", "user_id", "p_srctyp")
+MAX_HISTORY_TURNS = 20
+MAX_HISTORY_CHARS = 2000
+
+
+def clean_history(raw: Optional[List[Any]]) -> List[Dict[str, str]]:
+    """Bound client-supplied history: allow only user/assistant roles, cap length & turn count."""
+    if not raw:
+        return []
+    out: List[Dict[str, str]] = []
+    for item in raw:
+        role = getattr(item, "role", None) if not isinstance(item, dict) else item.get("role")
+        content = getattr(item, "content", None) if not isinstance(item, dict) else item.get("content")
+        role_s = str(role or "").strip().lower()
+        if role_s not in ("user", "assistant"):
+            continue
+        text_s = str(content or "").strip()
+        if not text_s:
+            continue
+        out.append({"role": role_s, "content": text_s[:MAX_HISTORY_CHARS]})
+    return out[-MAX_HISTORY_TURNS:]
+
+
+def _check_rate_limit(request: Request, auth_caller: Any = "") -> None:
+    """Enforce per-client sliding-window rate limit (skipped for trusted internal backend)."""
+    if is_trusted_backend_caller(auth_caller):
+        return
+    limit = int(os.getenv("CHAT_RATE_LIMIT_PER_MIN", str(_RATE_LIMIT_PER_MIN)) or "60")
+    if limit <= 0:
+        return
+    client_host = (request.client.host if request and request.client else "") or "unknown"
+    now = time.monotonic()
+    cutoff = now - 60.0
+    with _rate_lock:
+        bucket = _rate_buckets.setdefault(client_host, collections.deque())
+        while bucket and bucket[0] < cutoff:
+            bucket.popleft()
+        if len(bucket) >= limit:
+            from src.monitoring.audit_logger import audit_log
+            audit_log(
+                "security.rate_limit_exceeded",
+                category="security",
+                severity="warning",
+                outcome="blocked",
+                ip=client_host,
+                details={"limit_per_min": limit},
+            )
+            raise HTTPException(
+                status_code=429,
+                detail="تم تجاوز الحد المسموح من الطلبات، يرجى المحاولة بعد دقيقة.",
+                headers={"Retry-After": "60"},
+            )
+        bucket.append(now)
+        if len(_rate_buckets) > 10_000:
+            for k in [k for k, v in _rate_buckets.items() if not v or v[-1] < cutoff]:
+                del _rate_buckets[k]
+
+
+def _sanitize_user_context(req_user: Optional["UserContext"], auth_caller: Any) -> Dict[str, Any]:
+    """Build user_dict and strip spoofable identity fields unless caller is trusted backend/admin."""
+    user_dict: Dict[str, Any] = req_user.model_dump(exclude_none=True) if req_user else {}
+    effective_internal = os.getenv("INTERNAL_BYPASS_TOKEN", INTERNAL_TOKEN).strip()
+    is_trusted = is_trusted_backend_caller(auth_caller)
+    if effective_internal and not is_trusted:
+        stripped = [k for k in _IDENTITY_FIELDS if k in user_dict]
+        if stripped:
+            logger.warning(
+                "Blocked untrusted identity assertion on /chat (stripped fields: %s). "
+                "Personal identity requires x-internal-token.",
+                stripped,
+            )
+            from src.monitoring.audit_logger import audit_log
+            audit_log(
+                "security.identity_spoof_blocked",
+                category="security",
+                severity="warning",
+                outcome="blocked",
+                actor="user-key",
+                details={"stripped_fields": stripped},
+            )
+            for k in stripped:
+                user_dict.pop(k, None)
+    return user_dict
 
 
 def get_chatbot() -> RAGChatbot:
@@ -104,7 +196,7 @@ def extract_query_and_k(
 
 
 @router.api_route(
-    "/search", methods=["GET", "POST"], dependencies=[Depends(verify_user_key)]
+    "/search", methods=["GET", "POST"]
 )
 def search_kb(
     request: Request,
@@ -112,7 +204,9 @@ def search_kb(
     query: Optional[str] = Query(None),
     top_k: int = Query(15),
     lang: Optional[str] = Query(None),
+    auth_caller: Any = Depends(verify_user_key),
 ):
+    _check_rate_limit(request, auth_caller)
     q, k = extract_query_and_k(req, query, top_k)
     accept_lang = request.headers.get("accept-language")
     lang_hint = getattr(req, "lang", None) or getattr(req, "language", None) or lang
@@ -142,7 +236,7 @@ def search_kb(
 
 
 @router.api_route(
-    "/chat", methods=["GET", "POST"], dependencies=[Depends(verify_user_key)]
+    "/chat", methods=["GET", "POST"]
 )
 def chat_with_kb(
     request: Request,
@@ -150,26 +244,34 @@ def chat_with_kb(
     query: Optional[str] = Query(None),
     top_k: int = Query(15),
     lang: Optional[str] = Query(None),
+    auth_caller: Any = Depends(verify_user_key),
 ):
+    _check_rate_limit(request, auth_caller)
     q, k = extract_query_and_k(req, query, top_k)
     session_id = (req.session_id or req.session) if req else None
     session_mgr = get_session_manager()
+    is_trusted = is_trusted_backend_caller(auth_caller)
+    user_dict = _sanitize_user_context(req.user if req else None, auth_caller)
+    caller_owner = session_mgr.extract_owner_id(user_dict)
+
+    # Anti-IDOR: verify caller may access this session_id before reading/writing history or profile
+    if session_id and not session_mgr.assert_session_access(session_id, caller_owner, is_internal=is_trusted):
+        from src.monitoring.audit_logger import audit_log
+        audit_log(
+            "security.session_idor_denied",
+            category="security",
+            severity="critical",
+            outcome="denied",
+            actor=caller_owner or "anonymous",
+            ip=(request.client.host if request and request.client else ""),
+            session_id=session_id,
+            details={"endpoint": "/chat"},
+        )
+        raise HTTPException(status_code=403, detail="Access denied: session belongs to another user")
 
     # Support history or messages aliases from jea_backend, or fall back to stateful session store
     hist_raw = req.history if (req and req.history) else (req.messages if req else [])
-    hist_dicts = [{"role": h.role, "content": h.content} for h in (hist_raw or [])]
-    if hist_dicts:
-        if session_id:
-            try:
-                session_mgr.sync_history(session_id, hist_dicts)
-            except Exception as exc:
-                logger.warning("sync_history failed (continuing): %s", exc)
-    elif session_id:
-        try:
-            hist_dicts = session_mgr.get_history(session_id)
-        except Exception as exc:
-            logger.warning("get_history failed (continuing): %s", exc)
-            hist_dicts = []
+    hist_dicts = clean_history(hist_raw)
 
     accept_lang = request.headers.get("accept-language")
     user_lang = getattr(req.user, "lang", None) or getattr(req.user, "language", None) if (req and req.user) else None
@@ -180,7 +282,20 @@ def chat_with_kb(
         raise HTTPException(status_code=400, detail=t("QUERY_EMPTY", lang=eff_lang))
 
     blocked, reason = message_moderator.is_blocked(q)
+    if not blocked and hist_dicts:
+        blocked, reason = message_moderator.has_blocked_history(hist_dicts)
     if blocked:
+        from src.monitoring.audit_logger import audit_log
+        audit_log(
+            "security.moderation_blocked",
+            category="security",
+            severity="warning",
+            outcome="blocked",
+            actor=caller_owner or ("internal-backend" if is_trusted else "user-key"),
+            ip=(request.client.host if request and request.client else ""),
+            session_id=session_id or "",
+            details={"reason": reason, "query_preview": q[:160]},
+        )
         return {
             "answer": message_moderator.blocked_response(lang=eff_lang),
             "sources": [],
@@ -195,11 +310,18 @@ def chat_with_kb(
             "language": eff_lang,
         }
 
-    user_dict: Optional[Dict[str, Any]] = None
-    if req and req.user:
-        user_dict = req.user.model_dump(exclude_none=True)
-    if user_dict is None:
-        user_dict = {}
+    if hist_dicts:
+        if session_id:
+            try:
+                session_mgr.sync_history(session_id, hist_dicts)
+            except Exception as exc:
+                logger.warning("sync_history failed (continuing): %s", exc)
+    elif session_id:
+        try:
+            hist_dicts = session_mgr.get_history(session_id)
+        except Exception as exc:
+            logger.warning("get_history failed (continuing): %s", exc)
+            hist_dicts = []
 
     # Extract phone from query or session if missing in user payload
     if not user_dict.get("phone") and not user_dict.get("mobile"):
@@ -207,8 +329,11 @@ def chat_with_kb(
         ph = extract_phone_number(q) or extract_phone_number(session_id)
         if ph:
             user_dict["phone"] = ph
+            user_dict["_phone_from_message"] = True
     try:
         user_dict = session_mgr.remember_user_context(session_id, user_dict)
+    except PermissionError:
+        raise HTTPException(status_code=403, detail="Access denied: session belongs to another user")
     except Exception as exc:
         logger.warning("remember_user_context failed (continuing): %s", exc)
 
@@ -269,7 +394,7 @@ def chat_with_kb(
 
 
 @router.api_route(
-    "/query", methods=["GET", "POST"], dependencies=[Depends(verify_user_key)]
+    "/query", methods=["GET", "POST"]
 )
 def query_alias(
     request: Request,
@@ -277,14 +402,14 @@ def query_alias(
     query: Optional[str] = Query(None),
     top_k: int = Query(15),
     lang: Optional[str] = Query(None),
+    auth_caller: Any = Depends(verify_user_key),
 ):
-    return chat_with_kb(request=request, req=req, query=query, top_k=top_k, lang=lang)
+    return chat_with_kb(request=request, req=req, query=query, top_k=top_k, lang=lang, auth_caller=auth_caller)
 
 
 @router.api_route(
     "/chat/stream",
     methods=["GET", "POST"],
-    dependencies=[Depends(verify_user_key)],
 )
 def chat_with_kb_stream(
     request: Request,
@@ -292,13 +417,44 @@ def chat_with_kb_stream(
     query: Optional[str] = Query(None),
     top_k: int = Query(15),
     lang: Optional[str] = Query(None),
+    auth_caller: Any = Depends(verify_user_key),
 ):
+    _check_rate_limit(request, auth_caller)
     q, k = extract_query_and_k(req, query, top_k)
     hist_raw = req.history if (req and req.history) else (req.messages if req else [])
-    hist_dicts = [{"role": h.role, "content": h.content} for h in (hist_raw or [])]
+    hist_dicts = clean_history(hist_raw)
 
     session_id = (req.session_id or req.session) if req else None
     session_mgr = get_session_manager()
+    is_trusted = is_trusted_backend_caller(auth_caller)
+    user_dict = _sanitize_user_context(req.user if req else None, auth_caller)
+    caller_owner = session_mgr.extract_owner_id(user_dict)
+
+    if session_id and not session_mgr.assert_session_access(session_id, caller_owner, is_internal=is_trusted):
+        raise HTTPException(status_code=403, detail="Access denied: session belongs to another user")
+
+    accept_lang = request.headers.get("accept-language")
+    user_lang = getattr(req.user, "lang", None) or getattr(req.user, "language", None) if (req and req.user) else None
+    lang_hint = getattr(req, "lang", None) or getattr(req, "language", None) or user_lang or lang
+    eff_lang = resolve_language(lang_hint=lang_hint, text=q, accept_language=accept_lang, history=hist_dicts)
+
+    if not q:
+        raise HTTPException(status_code=400, detail=t("QUERY_EMPTY", lang=eff_lang))
+
+    blocked, reason = message_moderator.is_blocked(q)
+    if not blocked and hist_dicts:
+        blocked, reason = message_moderator.has_blocked_history(hist_dicts)
+    if blocked:
+        from fastapi.responses import StreamingResponse
+
+        def blocked_stream():
+            msg = message_moderator.blocked_response(lang=eff_lang)
+            for token in msg:
+                yield f"data: {json.dumps({'type': 'token', 'token': token}, ensure_ascii=False)}\n\n"
+            yield f"data: {json.dumps({'type': 'done', 'answer': msg, 'is_black_message': True, 'black_reason': reason, 'language': eff_lang, 'moderation': {'flagged': True, 'flag_type': reason}}, ensure_ascii=False)}\n\n"
+
+        return StreamingResponse(blocked_stream(), media_type="text/event-stream")
+
     if hist_dicts:
         if session_id:
             try:
@@ -312,33 +468,7 @@ def chat_with_kb_stream(
             logger.warning("get_history failed (continuing): %s", exc)
             hist_dicts = []
 
-    accept_lang = request.headers.get("accept-language")
-    user_lang = getattr(req.user, "lang", None) or getattr(req.user, "language", None) if (req and req.user) else None
-    lang_hint = getattr(req, "lang", None) or getattr(req, "language", None) or user_lang or lang
-    eff_lang = resolve_language(lang_hint=lang_hint, text=q, accept_language=accept_lang, history=hist_dicts)
-
-    if not q:
-        raise HTTPException(status_code=400, detail=t("QUERY_EMPTY", lang=eff_lang))
-
-    blocked, reason = message_moderator.is_blocked(q)
-    if blocked:
-        from fastapi.responses import StreamingResponse
-
-        def blocked_stream():
-            msg = message_moderator.blocked_response(lang=eff_lang)
-            for token in msg:
-                yield f"data: {json.dumps({'type': 'token', 'token': token}, ensure_ascii=False)}\n\n"
-            yield f"data: {json.dumps({'type': 'done', 'answer': msg, 'is_black_message': True, 'black_reason': reason, 'language': eff_lang, 'moderation': {'flagged': True, 'flag_type': reason}}, ensure_ascii=False)}\n\n"
-
-        return StreamingResponse(blocked_stream(), media_type="text/event-stream")
-
     from fastapi.responses import StreamingResponse
-
-    user_dict: Optional[Dict[str, Any]] = None
-    if req and req.user:
-        user_dict = req.user.model_dump(exclude_none=True)
-    if user_dict is None:
-        user_dict = {}
 
     # Extract phone from query or session if missing in user payload
     if not user_dict.get("phone") and not user_dict.get("mobile"):
@@ -346,8 +476,11 @@ def chat_with_kb_stream(
         ph = extract_phone_number(q) or extract_phone_number(session_id)
         if ph:
             user_dict["phone"] = ph
+            user_dict["_phone_from_message"] = True
     try:
         user_dict = session_mgr.remember_user_context(session_id, user_dict)
+    except PermissionError:
+        raise HTTPException(status_code=403, detail="Access denied: session belongs to another user")
     except Exception as exc:
         logger.warning("remember_user_context failed (continuing): %s", exc)
 
@@ -418,21 +551,60 @@ def chat_with_kb_stream(
     )
 
 
-@router.get("/session/{session_id}", dependencies=[Depends(verify_user_key)])
-def get_session_state(session_id: str):
-    """Inspect persisted conversation history and long-term session memory."""
+@router.get("/session/{session_id}")
+def get_session_state(
+    session_id: str,
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    auth_caller: Any = Depends(verify_user_key),
+):
+    """Inspect persisted conversation history and long-term session memory (owner-verified)."""
     mgr = get_session_manager()
+    is_trusted = is_trusted_backend_caller(auth_caller)
+    if not mgr.assert_session_access(session_id, x_user_id or "", is_internal=is_trusted):
+        from src.monitoring.audit_logger import audit_log
+        audit_log(
+            "security.session_idor_denied",
+            category="security",
+            severity="critical",
+            outcome="denied",
+            actor=x_user_id or "anonymous",
+            session_id=session_id,
+            details={"endpoint": "/session"},
+        )
+        raise HTTPException(status_code=403, detail="Access denied: session belongs to another user")
+    mem = mgr.get_memory(session_id)
+    if not is_trusted and isinstance(mem.get("user_profile"), dict):
+        redacted_profile = {k: v for k, v in mem["user_profile"].items() if k not in _IDENTITY_FIELDS}
+        mem = {**mem, "user_profile": redacted_profile}
     return {
         "session_id": session_id,
         "history": mgr.get_history(session_id),
-        "memory": mgr.get_memory(session_id),
+        "memory": mem,
     }
 
 
-@router.delete("/session/{session_id}", dependencies=[Depends(verify_user_key)])
-def clear_session_state(session_id: str):
-    """Clear conversation history and long-term memory for a session."""
-    get_session_manager().clear(session_id)
+@router.delete("/session/{session_id}")
+def clear_session_state(
+    session_id: str,
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    auth_caller: Any = Depends(verify_user_key),
+):
+    """Clear conversation history and long-term memory for a session (owner-verified)."""
+    mgr = get_session_manager()
+    is_trusted = is_trusted_backend_caller(auth_caller)
+    if not mgr.assert_session_access(session_id, x_user_id or "", is_internal=is_trusted):
+        from src.monitoring.audit_logger import audit_log
+        audit_log(
+            "security.session_idor_denied",
+            category="security",
+            severity="critical",
+            outcome="denied",
+            actor=x_user_id or "anonymous",
+            session_id=session_id,
+            details={"endpoint": "/session"},
+        )
+        raise HTTPException(status_code=403, detail="Access denied: session belongs to another user")
+    mgr.clear(session_id)
     return {"session_id": session_id, "cleared": True}
 
 

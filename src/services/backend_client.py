@@ -53,7 +53,7 @@ class BackendTicketingClient:
         bypass_token: str = INTERNAL_BYPASS_TOKEN,
     ):
         self.base_url = (base_url or "http://localhost:3000").rstrip("/")
-        self.bypass_token = bypass_token or "jea_rag_token"
+        self.bypass_token = (bypass_token or "").strip()
         self.session = get_backend_http_session()
 
     def create_internal_ticket(

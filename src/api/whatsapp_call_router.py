@@ -9,12 +9,13 @@ import hashlib
 import hmac
 import json
 import logging
+import os
 from typing import Optional
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request, status
 from fastapi.responses import PlainTextResponse
 
-from src.api.dependencies import is_valid_internal_token
+from src.api.dependencies import INTERNAL_TOKEN, is_valid_internal_token
 from src.config import (
     WHATSAPP_APP_SECRET,
     WHATSAPP_PHONE_NUMBER_ID,
@@ -27,10 +28,20 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/whatsapp", tags=["WhatsApp Calling"])
 
 
-def verify_meta_signature(raw_body: bytes, signature_header: Optional[str]) -> bool:
-    """Verifies HMAC-SHA256 signature from Meta if WHATSAPP_APP_SECRET is set."""
-    if not WHATSAPP_APP_SECRET:
+def _allow_unconfigured_webhook() -> bool:
+    allow_anon = os.getenv("ALLOW_ANONYMOUS_API", "true").strip().lower() in ("1", "true", "yes")
+    allow_insec = os.getenv("ALLOW_INSECURE_DEV", "").strip().lower()
+    if allow_insec in ("0", "false", "no"):
+        return False
+    if allow_insec in ("1", "true", "yes"):
         return True
+    return allow_anon
+
+
+def verify_meta_signature(raw_body: bytes, signature_header: Optional[str]) -> bool:
+    """Verifies HMAC-SHA256 signature from Meta; refuses unconfigured secret when strict mode is enabled."""
+    if not WHATSAPP_APP_SECRET:
+        return _allow_unconfigured_webhook()
     if not signature_header:
         logger.warning("Missing X-Hub-Signature-256 header")
         return False
@@ -64,12 +75,15 @@ async def verify_whatsapp_webhook(
     logger.info("WhatsApp webhook verification received: mode=%s", hub_mode)
 
     if hub_mode == "subscribe":
-        if not WHATSAPP_WEBHOOK_VERIFY_TOKEN or hub_verify_token == WHATSAPP_WEBHOOK_VERIFY_TOKEN:
+        if WHATSAPP_WEBHOOK_VERIFY_TOKEN:
+            token_ok = hmac.compare_digest(hub_verify_token or "", WHATSAPP_WEBHOOK_VERIFY_TOKEN)
+        else:
+            token_ok = _allow_unconfigured_webhook()
+        if token_ok:
             logger.info("WhatsApp webhook verified successfully")
             return PlainTextResponse(content=hub_challenge or "", status_code=status.HTTP_200_OK)
-        else:
-            logger.warning("WhatsApp webhook token mismatch: %s != %s", hub_verify_token, WHATSAPP_WEBHOOK_VERIFY_TOKEN)
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Verification token mismatch")
+        logger.warning("WhatsApp webhook verification refused (token mismatch)")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Verification token mismatch")
 
     return PlainTextResponse(content="WhatsApp VoIP calling endpoint active", status_code=status.HTTP_200_OK)
 
@@ -105,8 +119,11 @@ async def handle_whatsapp_webhook(
 
     manager = get_whatsapp_webrtc_manager()
 
-    # Direct signaling from jea_backend or test runner
+    # Direct signaling from jea_backend or test runner (requires internal token when configured)
     if "call_id" in payload and "sdp" in payload:
+        effective_internal = os.getenv("INTERNAL_BYPASS_TOKEN", INTERNAL_TOKEN).strip()
+        if effective_internal and not is_valid_internal_token(x_internal_token):
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Internal token required")
         call_id = payload["call_id"]
         caller_number = payload.get("from", "unknown")
         offer_sdp = payload["sdp"]
@@ -115,7 +132,7 @@ async def handle_whatsapp_webhook(
             return {"status": "ok", "call_id": call_id, "sdp": sdp_answer}
         except Exception as exc:
             logger.exception("Failed to negotiate WebRTC SDP answer for call %s: %s", call_id, exc)
-            raise HTTPException(status_code=500, detail=str(exc))
+            raise HTTPException(status_code=500, detail="Could not negotiate the call")
 
     if "call_id" in payload and payload.get("event") in ["terminate", "hungup", "missed", "rejected"]:
         call_id = payload["call_id"]

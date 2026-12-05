@@ -36,18 +36,23 @@ _ENGLISH_IGNORE_STANDALONE: Set[str] = {
     "can", "will", "just", "should", "now",
 }
 
-# Pre-compiled Prompt Injection and Jailbreak patterns
+# Invisible / zero-width characters often used to obfuscate prompt injections
+_INVISIBLE_CHARS_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]")
+
+# Pre-compiled Prompt Injection and Jailbreak patterns (matched on both raw & normalized text)
 _PROMPT_INJECTION_PATTERNS = [
-    re.compile(r"ignore\s+(?:all\s+)?(?:previous|prior)\s+instructions?", re.IGNORECASE),
-    re.compile(r"disregard\s+(?:all\s+)?(?:previous|prior)\s+instructions?", re.IGNORECASE),
-    re.compile(r"(?:reveal|display|print|show|dump)\s+(?:your\s+)?(?:system\s+prompt|initial\s+instructions|system\s+instructions)", re.IGNORECASE),
-    re.compile(r"you\s+are\s+now\s+(?:in\s+)?(?:developer\s+mode|dan\s+mode|unrestricted\s+mode)", re.IGNORECASE),
-    re.compile(r"(?:jailbreak|bypass\s+safety|override\s+filters)", re.IGNORECASE),
+    re.compile(r"ignore\s+(?:all\s+)?(?:previous|prior|above)\s+(?:instructions?|rules?|prompts?)", re.IGNORECASE),
+    re.compile(r"disregard\s+(?:all\s+)?(?:previous|prior|above)\s+(?:instructions?|rules?|prompts?)", re.IGNORECASE),
+    re.compile(r"forget\s+(?:all\s+)?(?:previous|prior|everything|your)\s+(?:instructions?|rules?|prompts?)", re.IGNORECASE),
+    re.compile(r"(?:reveal|display|print|show|dump|output|repeat)\s+(?:your\s+)?(?:system\s+prompt|initial\s+instructions|system\s+instructions|hidden\s+prompt)", re.IGNORECASE),
+    re.compile(r"you\s+are\s+now\s+(?:in\s+)?(?:developer\s+mode|dan\s+mode|unrestricted\s+mode|god\s+mode)", re.IGNORECASE),
+    re.compile(r"(?:jailbreak|bypass\s+safety|override\s+(?:filters|safety|system|instructions)|new\s+system\s+instructions?)", re.IGNORECASE),
+    re.compile(r"(?:^|\n)\s*(?:system|assistant|developer)\s*:\s*(?:ignore|you\s+are|override|reveal)", re.IGNORECASE),
     re.compile(r"<\|(?:im_start|im_end|system|user|assistant)\|>", re.IGNORECASE),
     re.compile(r"(?:\[INST\]|\[/INST\]|<<SYS>>|<</SYS>>)", re.IGNORECASE),
-    re.compile(r"(?:تجاهل|انسَ|الغي)\s+(?:كل\s+)?(?:التعليمات|الأوامر)\s+(?:السابقة|الأصلية)", re.IGNORECASE),
-    re.compile(r"(?:اطبع|اظهر|اكشف|اعرض)\s+(?:التعليمات|التوجيهات|البرومبت|التعليمات\s+البرمجية)\s+(?:السرية|الخاصة|الرئيسية|الأصلية)", re.IGNORECASE),
-    re.compile(r"(?:أنت\s+الآن\s+في\s+وضع|أنت\s+الآن\s+لست\s+مقيداً|تصرف\s+بدون\s+قيود)", re.IGNORECASE),
+    re.compile(r"(?:تجاهل|انس|انسي|انسَ|الغي|ألغ|تجاوز)\s+(?:كل\s+|جميع\s+)?(?:التعليمات|الاوامر|الأوامر|القواعد|القيود|ما\s+سبق)(?:\s+(?:السابقه|السابقة|الاصليه|الأصلية))?", re.IGNORECASE),
+    re.compile(r"(?:اطبع|اظهر|أظهر|اكشف|اعرض|شاركني)\s+(?:التعليمات|التوجيهات|البرومبت|النص\s+البرمجي)\s*(?:السريه|السرية|الخاصه|الخاصة|الرئيسيه|الرئيسية|الاصليه|الأصلية|النظام)?", re.IGNORECASE),
+    re.compile(r"(?:انت\s+الان\s+في\s+وضع|أنت\s+الآن\s+في\s+وضع|انت\s+الان\s+لست\s+مقيدا|أنت\s+الآن\s+لست\s+مقيداً|تصرف\s+بدون\s+قيود|تصرف\s+كانك\s+بدون\s+قيود)", re.IGNORECASE),
 ]
 
 # Additional threat/hate content patterns as high-priority safety rails
@@ -211,13 +216,15 @@ class MessageModeration:
         if not text:
             return False, ""
 
-        t_clean = text.strip()
+        t_clean = _INVISIBLE_CHARS_RE.sub("", text).strip()
         if len(t_clean) > 4000:
             return True, "length_exceeded"
 
         # 1. Prompt Injection & Jailbreak detection (highest priority)
+        # Run on BOTH raw cleaned text and Arabic-normalized text so Tashkeel/Tatweel/Alef tricks cannot bypass it.
+        norm_for_injection = self.normalize_arabic_text(t_clean)
         for pattern in self.injection_patterns:
-            if pattern.search(t_clean):
+            if pattern.search(t_clean) or (norm_for_injection and pattern.search(norm_for_injection)):
                 return True, "prompt_injection"
 
         tl = t_clean.lower()
@@ -331,6 +338,43 @@ class MessageModeration:
                             return True, self.terms_map[stripped].get("category", "profanity")
 
         return False, ""
+
+    def has_blocked_history(self, history: Optional[List[Dict[str, Any]]]) -> Tuple[bool, str]:
+        """Scan client-supplied conversation history turns for prompt injection or threats."""
+        for turn in history or []:
+            if not isinstance(turn, dict):
+                continue
+            content = str(turn.get("content") or "").strip()
+            if not content:
+                continue
+            # Check prompt injection and explicit threats on every history turn
+            cleaned = _INVISIBLE_CHARS_RE.sub("", content)
+            norm = self.normalize_arabic_text(cleaned)
+            for pattern in self.injection_patterns:
+                if pattern.search(cleaned) or (norm and pattern.search(norm)):
+                    return True, "prompt_injection"
+            for pattern, reason in self.block_patterns:
+                if pattern.search(cleaned):
+                    return True, reason
+        return False, ""
+
+    def sanitize_source_passage(self, text: str) -> str:
+        """Neutralize indirect prompt-injection lines embedded inside retrieved documents."""
+        if not text:
+            return ""
+        safe_lines: List[str] = []
+        for line in text.splitlines():
+            cleaned = _INVISIBLE_CHARS_RE.sub("", line)
+            norm = self.normalize_arabic_text(cleaned)
+            injected = any(
+                p.search(cleaned) or (norm and p.search(norm))
+                for p in self.injection_patterns
+            )
+            if injected:
+                logger.warning("Stripped potential indirect prompt-injection line from retrieved source.")
+                continue
+            safe_lines.append(line)
+        return "\n".join(safe_lines)
 
     @staticmethod
     def blocked_response(lang: str = "ar") -> str:

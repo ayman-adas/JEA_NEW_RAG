@@ -746,8 +746,24 @@ class AssistantEngine:
             from src.services.backend_client import BackendTicketingClient
             ref_m = _TICKET_REF_RE.search(message or "")
             ref_id = ref_m.group(1) if ref_m else None
-            user_phone = msg_phone or (user or {}).get("phone") or (user or {}).get("mobile")
-            matches = ticket_registry.find_by_user_or_ref(session_id=session_id, phone=user_phone, ref_id=ref_id)
+            # Anti-IDOR: only use verified phone from user context, never a random phone typed in free text
+            raw_phone = (user or {}).get("phone") or (user or {}).get("mobile")
+            auth_phone = None if (user or {}).get("_phone_from_message") else raw_phone
+            raw_matches = ticket_registry.find_by_user_or_ref(
+                session_id=session_id, phone=auth_phone, ref_id=ref_id
+            )
+            # Enforce ownership on returned records (reject tickets bound to a different session/phone)
+            matches = []
+            for rec in raw_matches or []:
+                rec_sid = rec.get("session_id")
+                rec_phone = (rec.get("user") or {}).get("phone") if isinstance(rec.get("user"), dict) else rec.get("user_phone")
+                if rec_sid and session_id and rec_sid != session_id:
+                    if not (auth_phone and rec_phone and str(rec_phone).strip() == str(auth_phone).strip()):
+                        continue
+                elif rec_sid and not session_id:
+                    if not (auth_phone and rec_phone and str(rec_phone).strip() == str(auth_phone).strip()):
+                        continue
+                matches.append(rec)
             eff_lang = lang or detect_language(message)
             if matches:
                 t_rec = matches[0]
@@ -872,24 +888,31 @@ class AssistantEngine:
         mark = time.perf_counter()
         if dialect_hit and _is_simple_standalone_question(effective_message, history, has_pending_offer):
             # Learned dialect dictionary hit on a simple standalone question: zero Understand LLM call
+            from .understanding import build_deterministic_subquestions
             u = Understanding(
                 message=message,
                 language=cache_lang,
                 intent="question",
                 standalone_question=effective_message,
-                sub_questions=[SubQuestion(question=effective_message, search_queries=[effective_message])],
+                sub_questions=build_deterministic_subquestions(effective_message, None),
                 from_model=False,
                 confidence=1.0,
+                preprocess_ignored=False,
             )
+            mark = lap("understand", mark)
         else:
             u = understand(effective_message, history, departments=self.flows.book.routing(),
                            catalog_overview=self._catalog_overview(), personal_tools=list(PERSONAL_DATA_TOOLS),
                            directory_vocab=directory.vocabulary(), lang_hint=lang)
             if dialect_hit:
                 u.message = message
-        mark = lap("understand", mark)
-        from .understanding import apply_preprocess_confidence_gate
-        u = apply_preprocess_confidence_gate(u, message, min_confidence=PREPROCESS_MIN_CONFIDENCE)
+            mark = lap("understand", mark)
+            # Only apply confidence gate here when ``understand`` was monkeypatched (the real ``understand`` already gated once)
+            if understand is not _default_understand:
+                from .understanding import apply_preprocess_confidence_gate
+                u = apply_preprocess_confidence_gate(
+                    u, message, min_confidence=PREPROCESS_MIN_CONFIDENCE, history=history
+                )
         u.route = route_decision.route
         u.question_type = route_decision.question_type
         u.retrieval_k = route_decision.retrieval_k

@@ -1,8 +1,11 @@
 import logging
+import os
 import shutil
 import threading
 from pathlib import Path
 from typing import List
+
+MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "50") or "50")
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
@@ -86,13 +89,30 @@ async def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File
     save_dir.mkdir(parents=True, exist_ok=True)
     file_path = save_dir / clean_filename
 
+    max_bytes = MAX_UPLOAD_MB * 1024 * 1024
+    written = 0
     try:
         with open(file_path, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
+            while True:
+                chunk = file.file.read(1024 * 1024)
+                if not chunk:
+                    break
+                written += len(chunk)
+                if written > max_bytes:
+                    raise HTTPException(status_code=413, detail=f"File is larger than {MAX_UPLOAD_MB} MB")
+                buffer.write(chunk)
+    except HTTPException:
+        file_path.unlink(missing_ok=True)
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Could not save file: {e}")
+        logger.error("Could not save upload %s: %s", clean_filename, e)
+        file_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=500, detail="Could not save the file")
 
     background_tasks.add_task(process_file_background, file_path)
+    from src.monitoring.audit_logger import audit_log
+    audit_log("admin.file_upload", category="admin", outcome="success", actor="admin",
+              details={"filename": clean_filename, "bytes": written})
     return {"status": "processing_started", "filename": clean_filename, "message": "File uploaded and background processing started."}
 
 
@@ -113,6 +133,9 @@ async def delete_file(filename: str):
         pipeline.indexer.delete_document_chunks(target_source_id)
         pipeline.catalog.remove(target_source_id)
         registry.update_status(target_source_id, "excluded")
+        from src.monitoring.audit_logger import audit_log
+        audit_log("admin.file_delete", category="admin", severity="warning", outcome="success", actor="admin",
+                  details={"source_id": target_source_id, "filename": filename})
         # Move the text out of the knowledge base so a full re-index does not bring it back.
         kb_file = TEXTS_DIR / Path(doc.get("file_name") or "").name
         if kb_file.is_file():
@@ -271,6 +294,9 @@ async def resolve_review_item(item_id: int, req: ResolveReviewRequest):
     ok = get_feedback_store().resolve_review_item(item_id, status=req.status, admin_notes=req.admin_notes)
     if not ok:
         raise HTTPException(status_code=404, detail="Review item not found")
+    from src.monitoring.audit_logger import audit_log
+    audit_log("admin.review_resolve", category="admin", outcome="success", actor="admin",
+              details={"item_id": item_id, "new_status": req.status})
     return {"status": "success", "item_id": item_id, "new_status": req.status}
 
 
@@ -312,6 +338,28 @@ async def delete_dialect_entry(entry_id: int):
     ok = get_feedback_store().delete_dialect_entry(entry_id)
     if not ok:
         raise HTTPException(status_code=404, detail="Dialect entry not found")
+    from src.monitoring.audit_logger import audit_log
+    audit_log("admin.dialect_delete", category="admin", outcome="success", actor="admin",
+              details={"entry_id": entry_id})
     return {"status": "success", "entry_id": entry_id}
+
+
+# ─── Security & Admin Audit Logs Endpoint ────────────────────────────────────
+
+@router.get("/audit-logs", dependencies=[Depends(verify_admin_key)])
+async def get_audit_logs(
+    limit: int = 100,
+    category: str = "",
+    outcome: str = "",
+):
+    """Return newest PII-masked audit log entries from data/logs/audit.jsonl."""
+    from src.monitoring.audit_logger import get_audit_logger
+    safe_limit = max(1, min(int(limit), 500))
+    entries = get_audit_logger().read_recent(
+        limit=safe_limit,
+        category=category.strip() or None,
+        outcome=outcome.strip() or None,
+    )
+    return {"entries": entries, "count": len(entries)}
 
 
