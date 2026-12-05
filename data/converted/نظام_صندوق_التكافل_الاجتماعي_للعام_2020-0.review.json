@@ -1,0 +1,9 @@
+{
+  "file": "نظام_صندوق_التكافل_الاجتماعي_للعام_2020-0.pdf",
+  "pages": 11,
+  "model": "claude-sonnet-5-5",
+  "second_pass": true,
+  "pages_to_review": [],
+  "tokens_in": 72589,
+  "tokens_out": 17764
+}

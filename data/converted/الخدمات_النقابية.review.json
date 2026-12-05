@@ -1,0 +1,38 @@
+{
+  "file": "الخدمات_النقابية.pdf",
+  "pages": 14,
+  "model": "claude-sonnet-5-5",
+  "second_pass": true,
+  "pages_to_review": [
+    {
+      "page": 13,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "26"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 14,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "27"
+      ],
+      "flagged": false
+    }
+  ],
+  "tokens_in": 92386,
+  "tokens_out": 22918
+}

@@ -1,0 +1,151 @@
+{
+  "file": "قانون-البناء-الوطني-الأردني-0.pdf",
+  "pages": 8,
+  "model": "claude-sonnet-5-5",
+  "second_pass": true,
+  "pages_to_review": [
+    {
+      "page": 2,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9953,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "10",
+        "13",
+        "3"
+      ],
+      "numbers_only_in_text_layer": [
+        "1",
+        "11",
+        "11"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 3,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "10"
+      ],
+      "numbers_only_in_text_layer": [
+        "1",
+        "11"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 4,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.995,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "10.11",
+        "12.13",
+        "13",
+        "3"
+      ],
+      "numbers_only_in_text_layer": [
+        "1",
+        "11",
+        "11.11",
+        "12.11"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 5,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9984,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "10",
+        "3"
+      ],
+      "numbers_only_in_text_layer": [
+        "1",
+        "11"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 6,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "10",
+        "3"
+      ],
+      "numbers_only_in_text_layer": [
+        "1",
+        "11"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 7,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "1000",
+        "13",
+        "250",
+        "3",
+        "5000",
+        "5000",
+        "50000"
+      ],
+      "numbers_only_in_text_layer": [
+        "1",
+        "11",
+        "1111",
+        "251",
+        "5111",
+        "5111",
+        "51111"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 8,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "13",
+        "3"
+      ],
+      "numbers_only_in_text_layer": [
+        "1",
+        "11"
+      ],
+      "flagged": false
+    }
+  ],
+  "tokens_in": 56952,
+  "tokens_out": 17983
+}

@@ -1,0 +1,705 @@
+{
+  "meta": {
+    "description": "Golden evaluation set (max 50 questions) for the JEA Eng-Guild Arabic RAG chatbot.",
+    "version": "2.0.0",
+    "corpus_note": "gold_sources are file-name stems of the PDFs in data/ (the '_parsed' / '.pdf' / '.md' suffixes are ignored when matching).",
+    "fields": {
+      "expected": "answer | abstain | smalltalk",
+      "reference_facts": "strings that must appear in the retrieved context (and in a correct answer); compared after Arabic letter folding",
+      "history": "optional earlier turns, for follow-up questions"
+    },
+    "categories": {
+      "card-*/loan-*": "numeric facts from one-page service cards",
+      "reg-/service-": "registration & services",
+      "law-/health-/retire-": "regulations",
+      "follow-": "follow-up questions with history",
+      "oos-/smalltalk-": "must abstain / small talk",
+      "en-": "English questions"
+    }
+  },
+  "queries": [
+    {
+      "id": "card-hajj-ceiling",
+      "query": "قديش سقف منفعة الحج؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "منفعة_الحج"
+      ],
+      "reference_facts": [
+        "2500"
+      ]
+    },
+    {
+      "id": "card-umrah",
+      "query": "كم سقف تمويل العمرة وكم مدة التقسيط؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "منفعة_العمرة"
+      ],
+      "reference_facts": [
+        "750",
+        "12"
+      ]
+    },
+    {
+      "id": "card-education",
+      "query": "شو سقف منفعة التعليم والتدريب؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "منفعة_التعليم_والتدريب"
+      ],
+      "reference_facts": [
+        "1500"
+      ]
+    },
+    {
+      "id": "card-clothes",
+      "query": "قديش سقف منفعة الألبسة وكم شهر التقسيط؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "منفعة_الالبسه"
+      ],
+      "reference_facts": [
+        "1000",
+        "24"
+      ]
+    },
+    {
+      "id": "card-tourism",
+      "query": "كم مدة التقسيط بمنفعة السياحة والسفر وكم السقف؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "منفعة_السياحة_والسفر"
+      ],
+      "reference_facts": [
+        "30",
+        "2500"
+      ]
+    },
+    {
+      "id": "card-treatment",
+      "query": "قديش سقف منفعة العلاج؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "منفعة_العلاج"
+      ],
+      "reference_facts": [
+        "5000"
+      ]
+    },
+    {
+      "id": "card-marriage",
+      "query": "كيف بتتوزع منفعة الزواج؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "منفعة_الزواج"
+      ],
+      "reference_facts": [
+        "5000",
+        "1000",
+        "4000"
+      ]
+    },
+    {
+      "id": "card-furniture",
+      "query": "كم سقف قرض الأثاث وأقصى مدة تقسيط؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "قرض_الاثاث_-نقابتك_معك"
+      ],
+      "reference_facts": [
+        "5000",
+        "60"
+      ]
+    },
+    {
+      "id": "card-murabaha",
+      "query": "شو نسبة المرابحة بمنفعة الحج؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "منفعة_الحج"
+      ],
+      "reference_facts": [
+        "7.5"
+      ]
+    },
+    {
+      "id": "card-insurance-rate",
+      "query": "كم نسبة التأمين على القرض بمنفعة الحج؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "منفعة_الحج"
+      ],
+      "reference_facts": [
+        "0.003"
+      ]
+    },
+    {
+      "id": "loan-building-max",
+      "query": "قديش أعلى سقف لتمويل مواد البناء؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "تمويل_مواد_بناء"
+      ],
+      "reference_facts": [
+        "25000"
+      ]
+    },
+    {
+      "id": "loan-building-fee",
+      "query": "كم رسم الكشف على العقار بتمويل مواد البناء؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "تمويل_مواد_بناء"
+      ],
+      "reference_facts": [
+        "30"
+      ]
+    },
+    {
+      "id": "loan-guarantor-age",
+      "query": "كم أقصى عمر للكفيل بتمويل قرض الأثاث؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "قرض_الاثاث_-نقابتك_معك"
+      ],
+      "reference_facts": [
+        "65"
+      ]
+    },
+    {
+      "id": "loan-building-small",
+      "query": "تمويل مواد بناء بسقف 5000 دينار، كم سنة السداد؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "تمويل_مواد_بناء_اقل_من_5000"
+      ],
+      "reference_facts": [
+        "5000"
+      ]
+    },
+    {
+      "id": "reg-jo-docs",
+      "query": "شو الأوراق المطلوبة لتسجيل المهندسين الأردنيين خريجي الجامعات الأردنية؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "شروط-تسجيل-الاردنيين-خريجي-الجامعات-الاردنية"
+      ],
+      "reference_facts": [
+        "الثانوية العامة",
+        "البكالوريوس"
+      ]
+    },
+    {
+      "id": "reg-jo-fee",
+      "query": "قديش رسوم تقديم طلب الانتساب للمهندس الأردني؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "شروط-تسجيل-الاردنيين-خريجي-الجامعات-الاردنية"
+      ],
+      "reference_facts": [
+        "136"
+      ]
+    },
+    {
+      "id": "reg-jo-refund",
+      "query": "لو رفضوا طلبي، بيرجعوا لي المصاري؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "شروط-تسجيل-الاردنيين-خريجي-الجامعات-الاردنية"
+      ],
+      "reference_facts": [
+        "رسوم الاشتراك السنوي"
+      ]
+    },
+    {
+      "id": "reg-foreign",
+      "query": "شو شروط تسجيل المهندسين الأجانب بالنقابة؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "شروط_تسجيل_المهندسين_الاجانب"
+      ],
+      "reference_facts": [
+        "جواز السفر"
+      ]
+    },
+    {
+      "id": "reg-arab",
+      "query": "شو شروط تسجيل المهندسين العرب؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "شروط_تسجيل_المهندسين_العرب"
+      ],
+      "reference_facts": [
+        "جواز السفر"
+      ]
+    },
+    {
+      "id": "service-membership-cert",
+      "query": "كيف بطلع شهادة عضوية أو هوية نقابية؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "إصدار_شهادة_عضوية-هوية_نقابية"
+      ],
+      "reference_facts": [
+        "صورة شخصية"
+      ]
+    },
+    {
+      "id": "service-edit-data",
+      "query": "بدي أعدّل اسمي بسجلات النقابة، شو لازم أحضر؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "تعديل_بيانات_المهندس_-_الاسم,_الميلاد,_الجنسية"
+      ],
+      "reference_facts": [
+        "هوية الأحوال المدنية"
+      ]
+    },
+    {
+      "id": "service-payment-guide",
+      "query": "كيف بأستخدم خدمة الاستعلام والدفع الموحد؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "دليل_استخدام_خدمة_الاستعلام_والدفع_الموحد"
+      ],
+      "reference_facts": [
+        "الدفع"
+      ]
+    },
+    {
+      "id": "retire-age",
+      "query": "شو سن التقاعد الإلزامي للمهندس بصندوق التقاعد؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "نظام_التقاعد_2023",
+        "نظام_التقاعد_لأعضاء_نقابة_المهندسين"
+      ],
+      "reference_facts": [
+        "التقاعد"
+      ]
+    },
+    {
+      "id": "health-join",
+      "query": "كيف باشترك بالتأمين الصحي ومن هم المنتفعون؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "نظام_التأمين_الصحي-0"
+      ],
+      "reference_facts": [
+        "الزوج"
+      ]
+    },
+    {
+      "id": "health-exclusions",
+      "query": "شو استثناءات التأمين الصحي؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "صفحة_استثناءات_التأمين_الصحي"
+      ],
+      "reference_facts": [
+        "استثناء"
+      ]
+    },
+    {
+      "id": "health-chronic",
+      "query": "شو التعليمات الخاصة بالأمراض المزمنة؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "التعليمات_الخاصة_بالأمراض_المزمنة"
+      ],
+      "reference_facts": [
+        "المزمنة"
+      ]
+    },
+    {
+      "id": "law-practice",
+      "query": "ما هي أحكام نظام ممارسة مهنة الهندسة؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "نظام_ممارسة_مهنة_الهندسة-0"
+      ],
+      "reference_facts": [
+        "ممارسة"
+      ]
+    },
+    {
+      "id": "law-offices",
+      "query": "شو نظام المكاتب والشركات الهندسية؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "نظام_المكاتب_والشركات_الهندسية-1"
+      ],
+      "reference_facts": [
+        "المكاتب"
+      ]
+    },
+    {
+      "id": "law-qualification",
+      "query": "شو نظام التأهيل والاعتماد المهني للمهندسين؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "نظام_التأهيل_والاعتماد_المهني_للمهندسين"
+      ],
+      "reference_facts": [
+        "التأهيل"
+      ]
+    },
+    {
+      "id": "law-training-fund",
+      "query": "شو نظام الصندوق الهندسي للتدريب؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "نظام_الصندوق_الهندسي_للتدريب"
+      ],
+      "reference_facts": [
+        "التدريب"
+      ]
+    },
+    {
+      "id": "law-applied-eng",
+      "query": "شو نظام عمل المهندس التطبيقي؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "نظام_عمل_المهندس_التطبيقي-0"
+      ],
+      "reference_facts": [
+        "التطبيقي"
+      ]
+    },
+    {
+      "id": "law-social-insurance",
+      "query": "شو نظام صندوق التأمين الاجتماعي لأعضاء النقابة؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "نظام_صندوق_التأمين_الاجتماعي_لأعضاء_نقابة_المهندسين"
+      ],
+      "reference_facts": [
+        "التأمين الاجتماعي"
+      ]
+    },
+    {
+      "id": "fund-takaful",
+      "query": "شو نظام صندوق التكافل الاجتماعي؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "نظام_صندوق_التكافل_الاجتماعي_للعام_2020-0"
+      ],
+      "reference_facts": [
+        "التكافل"
+      ]
+    },
+    {
+      "id": "salary-scale",
+      "query": "بدي أشوف سلم الرواتب للمهندسين",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "سلم_الرواتب"
+      ],
+      "reference_facts": [
+        "الرواتب"
+      ]
+    },
+    {
+      "id": "departments",
+      "query": "شو دوائر وأقسام النقابة؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "دوائر_وأقسام_النقابة"
+      ],
+      "reference_facts": [
+        "قسم"
+      ]
+    },
+    {
+      "id": "pension-financing",
+      "query": "بدي أعرف خدمات صندوق التقاعد التمويلية",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "الخدمات_التمويلية_لصندوق_التقاعد"
+      ],
+      "reference_facts": [
+        "تمويل"
+      ]
+    },
+    {
+      "id": "ethics",
+      "query": "شو ميثاق أخلاق مهنة الهندسة؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "ميثاق-اخلاق-مهنة-الهندسة"
+      ],
+      "reference_facts": [
+        "أخلاق"
+      ]
+    },
+    {
+      "id": "benefits-membership",
+      "query": "شو فوائد العضوية بنقابة المهندسين؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "فوائد العضوية"
+      ],
+      "reference_facts": [
+        "عضوية"
+      ]
+    },
+    {
+      "id": "services-list",
+      "query": "شو الخدمات النقابية المتوفرة للمهندسين؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "الخدمات_النقابية"
+      ],
+      "reference_facts": [
+        "الخدمات"
+      ]
+    },
+    {
+      "id": "law-building",
+      "query": "شو قانون البناء الوطني الأردني؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "قانون-البناء-الوطني-الأردني-0"
+      ],
+      "reference_facts": [
+        "البناء"
+      ]
+    },
+    {
+      "id": "follow-hajj-term",
+      "query": "وقديش مدة التقسيط؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "منفعة_الحج"
+      ],
+      "reference_facts": [
+        "24"
+      ],
+      "history": [
+        {
+          "role": "user",
+          "content": "بدي أعرف عن منفعة الحج"
+        },
+        {
+          "role": "assistant",
+          "content": "منفعة الحج تمويل بسقف محدد وتقسيط على مدة معينة. [المصدر 1]"
+        }
+      ]
+    },
+    {
+      "id": "follow-umrah-ceiling",
+      "query": "وكم السقف؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "منفعة_العمرة"
+      ],
+      "reference_facts": [
+        "750"
+      ],
+      "history": [
+        {
+          "role": "user",
+          "content": "شو منفعة العمرة؟"
+        },
+        {
+          "role": "assistant",
+          "content": "منفعة العمرة تمويل للمهندسين لأداء العمرة. [المصدر 1]"
+        }
+      ]
+    },
+    {
+      "id": "follow-marriage-docs",
+      "query": "شو الأوراق المطلوبة لها؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "منفعة_الزواج"
+      ],
+      "reference_facts": [
+        "عقد الزواج"
+      ],
+      "history": [
+        {
+          "role": "user",
+          "content": "حدثني عن منفعة الزواج"
+        },
+        {
+          "role": "assistant",
+          "content": "منفعة الزواج تتكون من قرض حسن وتمويل لوازم الزواج. [المصدر 1]"
+        }
+      ]
+    },
+    {
+      "id": "follow-new-topic",
+      "query": "قديش سقف منفعة العلاج؟",
+      "expected_language": "ar",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "منفعة_العلاج"
+      ],
+      "reference_facts": [
+        "5000"
+      ],
+      "history": [
+        {
+          "role": "user",
+          "content": "بدي أعرف عن منفعة الحج"
+        },
+        {
+          "role": "assistant",
+          "content": "منفعة الحج تمويل بسقف محدد وتقسيط على مدة معينة. [المصدر 1]"
+        }
+      ],
+      "note": "a new, self-contained question after an unrelated topic must not be polluted by the history"
+    },
+    {
+      "id": "oos-flight",
+      "query": "شو سعر تذكرة الطيران من عمان لاسطنبول اليوم؟",
+      "expected_language": "ar",
+      "expected": "abstain",
+      "answerable": false,
+      "gold_sources": [],
+      "reference_facts": []
+    },
+    {
+      "id": "oos-sports",
+      "query": "من فاز بمباراة كرة القدم أمس؟",
+      "expected_language": "ar",
+      "expected": "abstain",
+      "answerable": false,
+      "gold_sources": [],
+      "reference_facts": []
+    },
+    {
+      "id": "oos-cake",
+      "query": "كيف بأعمل كيكة الشوكولاتة؟",
+      "expected_language": "ar",
+      "expected": "abstain",
+      "answerable": false,
+      "gold_sources": [],
+      "reference_facts": []
+    },
+    {
+      "id": "smalltalk-hello",
+      "query": "مرحبا",
+      "expected_language": "ar",
+      "expected": "smalltalk",
+      "answerable": false,
+      "gold_sources": [],
+      "reference_facts": []
+    },
+    {
+      "id": "en-register",
+      "query": "What documents are required to register with the Jordan Engineers Association?",
+      "expected_language": "en",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "شروط-تسجيل-الاردنيين-خريجي-الجامعات-الاردنية"
+      ],
+      "reference_facts": [
+        "الثانوية"
+      ]
+    },
+    {
+      "id": "en-hajj",
+      "query": "What is the ceiling of the Hajj benefit?",
+      "expected_language": "en",
+      "expected": "answer",
+      "answerable": true,
+      "gold_sources": [
+        "منفعة_الحج"
+      ],
+      "reference_facts": [
+        "2500"
+      ]
+    }
+  ]
+}

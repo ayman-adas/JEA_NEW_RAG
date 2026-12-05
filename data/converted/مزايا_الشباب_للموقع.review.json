@@ -1,0 +1,9 @@
+{
+  "file": "مزايا_الشباب_للموقع.pdf",
+  "pages": 1,
+  "model": "claude-sonnet-5-5",
+  "second_pass": true,
+  "pages_to_review": [],
+  "tokens_in": 6599,
+  "tokens_out": 2445
+}

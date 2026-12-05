@@ -1,0 +1,9 @@
+{
+  "file": "لجان_الارتباط_2024.pdf",
+  "pages": 11,
+  "model": "claude-sonnet-5-5",
+  "second_pass": true,
+  "pages_to_review": [],
+  "tokens_in": 55429,
+  "tokens_out": 2020
+}

@@ -1,0 +1,9 @@
+{
+  "file": "مشروع_تعديل_نظام_صندوق_التقاعد_2023_-_للعرض_على_الهيئة_العامة.pdf",
+  "pages": 13,
+  "model": "claude-sonnet-5-5",
+  "second_pass": true,
+  "pages_to_review": [],
+  "tokens_in": 85787,
+  "tokens_out": 32275
+}

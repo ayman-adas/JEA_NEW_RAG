@@ -1,0 +1,407 @@
+{
+  "file": "قانون-التحكيم-المعدل-رقم-16-لسنة-2018.pdf",
+  "pages": 14,
+  "model": "claude-sonnet-5-5",
+  "second_pass": true,
+  "pages_to_review": [
+    {
+      "page": 1,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "16",
+        "2",
+        "2",
+        "2",
+        "2001",
+        "2018",
+        "2018",
+        "2018",
+        "2018",
+        "2317",
+        "3",
+        "3",
+        "3",
+        "31",
+        "5",
+        "5513"
+      ],
+      "numbers_only_in_text_layer": [
+        "1161",
+        "6",
+        "61",
+        "61",
+        "8",
+        "8",
+        "8",
+        "8116",
+        "8162",
+        "8162",
+        "8162",
+        "8162",
+        "8162"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 2,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "5",
+        "5",
+        "5"
+      ],
+      "numbers_only_in_text_layer": [
+        "1",
+        "1",
+        "1",
+        "8"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 3,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "10",
+        "10",
+        "6",
+        "7"
+      ],
+      "numbers_only_in_text_layer": [
+        "1",
+        "2",
+        "61",
+        "61"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 4,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "1",
+        "1",
+        "15",
+        "16",
+        "16",
+        "2"
+      ],
+      "numbers_only_in_text_layer": [
+        "6",
+        "6",
+        "61",
+        "61",
+        "61",
+        "8"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 5,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "10",
+        "11",
+        "17",
+        "18",
+        "18",
+        "2",
+        "3"
+      ],
+      "numbers_only_in_text_layer": [
+        "6",
+        "61",
+        "62",
+        "62",
+        "62",
+        "66",
+        "8"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 6,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "12",
+        "13",
+        "19",
+        "23",
+        "24",
+        "24",
+        "5"
+      ],
+      "numbers_only_in_text_layer": [
+        "1",
+        "61",
+        "64",
+        "68",
+        "69",
+        "81",
+        "84",
+        "84"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 7,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "15",
+        "16",
+        "17",
+        "18",
+        "25",
+        "25",
+        "26",
+        "27"
+      ],
+      "numbers_only_in_text_layer": [
+        "61",
+        "61",
+        "62",
+        "62",
+        "81",
+        "81",
+        "81",
+        "82"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 8,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "19",
+        "20",
+        "21",
+        "28",
+        "29",
+        "31",
+        "32",
+        "32"
+      ],
+      "numbers_only_in_text_layer": [
+        "16",
+        "18",
+        "18",
+        "69",
+        "81",
+        "82",
+        "86",
+        "89"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 9,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "22",
+        "23",
+        "33",
+        "34"
+      ],
+      "numbers_only_in_text_layer": [
+        "11",
+        "81",
+        "88"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 10,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "24",
+        "25",
+        "34",
+        "34",
+        "37",
+        "37",
+        "38",
+        "38"
+      ],
+      "numbers_only_in_text_layer": [
+        "12",
+        "12",
+        "12",
+        "12",
+        "81",
+        "84"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 11,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9993,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "1",
+        "2",
+        "26",
+        "27",
+        "40",
+        "40"
+      ],
+      "numbers_only_in_text_layer": [
+        "41",
+        "46",
+        "6",
+        "8",
+        "81",
+        "82"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 12,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "2",
+        "28",
+        "29",
+        "3",
+        "30",
+        "33",
+        "37",
+        "45",
+        "46",
+        "6"
+      ],
+      "numbers_only_in_text_layer": [
+        "1",
+        "1",
+        "11",
+        "11",
+        "41",
+        "41",
+        "8",
+        "82",
+        "89"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 13,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "31",
+        "32",
+        "33",
+        "34",
+        "47",
+        "50",
+        "50",
+        "51",
+        "51",
+        "54"
+      ],
+      "numbers_only_in_text_layer": [
+        "11",
+        "11",
+        "11",
+        "16",
+        "16",
+        "16",
+        "18",
+        "42"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 14,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "35",
+        "52",
+        "55",
+        "55",
+        "55",
+        "56",
+        "57"
+      ],
+      "numbers_only_in_text_layer": [
+        "11",
+        "11",
+        "11",
+        "11",
+        "11",
+        "12",
+        "18"
+      ],
+      "flagged": false
+    }
+  ],
+  "tokens_in": 92386,
+  "tokens_out": 23847
+}

@@ -1,0 +1,71 @@
+{
+  "file": "بوليصة_الواليدن.pdf",
+  "pages": 4,
+  "model": "claude-sonnet-5-5",
+  "second_pass": true,
+  "pages_to_review": [
+    {
+      "page": 2,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9902,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "80",
+        "80",
+        "85",
+        "85",
+        "85",
+        "85"
+      ],
+      "numbers_only_in_text_layer": [
+        "1",
+        "15"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 3,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9888,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "10",
+        "10",
+        "100",
+        "100",
+        "20",
+        "20",
+        "70",
+        "70"
+      ],
+      "numbers_only_in_text_layer": [
+        "1",
+        "16"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 4,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "1",
+        "17"
+      ],
+      "flagged": false
+    }
+  ],
+  "tokens_in": 36276,
+  "tokens_out": 5597
+}

@@ -1,0 +1,9 @@
+{
+  "file": "دوائر_وأقسام_النقابة.pdf",
+  "pages": 2,
+  "model": "claude-sonnet-5-5",
+  "second_pass": true,
+  "pages_to_review": [],
+  "tokens_in": 14238,
+  "tokens_out": 2084
+}

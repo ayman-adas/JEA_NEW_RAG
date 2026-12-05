@@ -1,0 +1,37 @@
+{
+  "file": "الخطة_الاستراتيجية_لمجلس_النقابة_الثلاثين_(2026-2028).pdf",
+  "pages": 8,
+  "model": "claude-sonnet-5-5",
+  "second_pass": true,
+  "pages_to_review": [
+    {
+      "page": 4,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "2026"
+      ],
+      "numbers_only_in_text_layer": [
+        "202",
+        "6"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 7,
+      "reasons": [
+        "the two readings differ (similarity 0.76)"
+      ],
+      "similarity": 0.7591,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "flagged": true
+    }
+  ],
+  "tokens_in": 43432,
+  "tokens_out": 5191
+}

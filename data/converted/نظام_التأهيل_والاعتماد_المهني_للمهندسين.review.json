@@ -1,0 +1,9 @@
+{
+  "file": "نظام_التأهيل_والاعتماد_المهني_للمهندسين.pdf",
+  "pages": 8,
+  "model": "claude-sonnet-5-5",
+  "second_pass": true,
+  "pages_to_review": [],
+  "tokens_in": 52792,
+  "tokens_out": 15313
+}

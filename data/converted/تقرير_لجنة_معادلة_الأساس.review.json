@@ -1,0 +1,75 @@
+{
+  "file": "تقرير_لجنة_معادلة_الأساس.pdf",
+  "pages": 16,
+  "model": "claude-sonnet-5-5",
+  "second_pass": true,
+  "pages_to_review": [
+    {
+      "page": 1,
+      "reasons": [
+        "the two readings differ (similarity 0.77)",
+        "the two readings disagree on numbers"
+      ],
+      "similarity": 0.771,
+      "numbers_only_first_reading": [
+        "0",
+        "1",
+        "1",
+        "1",
+        "1",
+        "2016",
+        "26",
+        "3",
+        "5000",
+        "5676",
+        "6",
+        "6",
+        "900",
+        "933",
+        "962",
+        "962"
+      ],
+      "numbers_only_second_reading": [],
+      "flagged": true
+    },
+    {
+      "page": 3,
+      "reasons": [
+        "the two readings differ (similarity 0.89)",
+        "the two readings disagree on numbers"
+      ],
+      "similarity": 0.8865,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [
+        "2017",
+        "2017",
+        "60",
+        "65"
+      ],
+      "flagged": true
+    },
+    {
+      "page": 8,
+      "reasons": [
+        "the two readings differ (similarity 0.90)",
+        "contains unreadable parts"
+      ],
+      "similarity": 0.9048,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "flagged": true
+    },
+    {
+      "page": 9,
+      "reasons": [
+        "contains unreadable parts"
+      ],
+      "similarity": 0.9791,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "flagged": true
+    }
+  ],
+  "tokens_in": 109744,
+  "tokens_out": 29196
+}

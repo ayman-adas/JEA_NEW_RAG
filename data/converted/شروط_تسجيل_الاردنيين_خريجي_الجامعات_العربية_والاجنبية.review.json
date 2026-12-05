@@ -1,0 +1,30 @@
+{
+  "file": "شروط_تسجيل_الاردنيين_خريجي_الجامعات_العربية_والاجنبية.pdf",
+  "pages": 2,
+  "model": "claude-sonnet-5-5",
+  "second_pass": true,
+  "pages_to_review": [
+    {
+      "page": 2,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9968,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "136",
+        "61",
+        "75"
+      ],
+      "numbers_only_in_text_layer": [
+        "16",
+        "57",
+        "631"
+      ],
+      "flagged": false
+    }
+  ],
+  "tokens_in": 13198,
+  "tokens_out": 3615
+}

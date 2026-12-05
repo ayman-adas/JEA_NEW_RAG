@@ -1,0 +1,9 @@
+{
+  "file": "نظام_المكاتب_والشركات_الهندسية-1.pdf",
+  "pages": 12,
+  "model": "claude-sonnet-5-5",
+  "second_pass": true,
+  "pages_to_review": [],
+  "tokens_in": 79188,
+  "tokens_out": 29458
+}

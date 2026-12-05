@@ -1,0 +1,20 @@
+{
+  "file": "النشرة_الارشادية_2022_للموقع(2).pdf",
+  "pages": 4,
+  "model": "claude-sonnet-5-5",
+  "second_pass": true,
+  "pages_to_review": [
+    {
+      "page": 3,
+      "reasons": [
+        "the two readings differ (similarity 0.91)"
+      ],
+      "similarity": 0.9145,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "flagged": true
+    }
+  ],
+  "tokens_in": 26396,
+  "tokens_out": 7630
+}

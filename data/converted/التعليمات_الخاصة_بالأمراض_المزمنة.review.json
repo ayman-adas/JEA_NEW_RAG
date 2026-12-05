@@ -1,0 +1,24 @@
+{
+  "file": "التعليمات_الخاصة_بالأمراض_المزمنة.pdf",
+  "pages": 1,
+  "model": "claude-sonnet-5-5",
+  "second_pass": true,
+  "pages_to_review": [
+    {
+      "page": 1,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9981,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [],
+      "numbers_only_in_text_layer": [
+        "30"
+      ],
+      "flagged": false
+    }
+  ],
+  "tokens_in": 9069,
+  "tokens_out": 1484
+}

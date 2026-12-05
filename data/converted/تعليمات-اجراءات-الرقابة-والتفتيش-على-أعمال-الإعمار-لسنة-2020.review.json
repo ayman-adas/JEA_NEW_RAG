@@ -1,0 +1,105 @@
+{
+  "file": "تعليمات-اجراءات-الرقابة-والتفتيش-على-أعمال-الإعمار-لسنة-2020.pdf",
+  "pages": 5,
+  "model": "claude-sonnet-5-5",
+  "second_pass": true,
+  "pages_to_review": [
+    {
+      "page": 1,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "2",
+        "2020",
+        "2020"
+      ],
+      "numbers_only_in_text_layer": [
+        "0",
+        "0202",
+        "0202"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 2,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9974,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "150"
+      ],
+      "numbers_only_in_text_layer": [
+        "0",
+        "0",
+        "0",
+        "152"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 3,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9995,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "2",
+        "2"
+      ],
+      "numbers_only_in_text_layer": [
+        "0",
+        "0"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 4,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 1.0,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "10",
+        "2",
+        "2016"
+      ],
+      "numbers_only_in_text_layer": [
+        "0",
+        "0216",
+        "12"
+      ],
+      "flagged": false
+    },
+    {
+      "page": 5,
+      "reasons": [
+        "numbers differ from the PDF text layer (check against the page)"
+      ],
+      "similarity": 0.9981,
+      "numbers_only_first_reading": [],
+      "numbers_only_second_reading": [],
+      "numbers_not_in_text_layer": [
+        "30",
+        "400"
+      ],
+      "numbers_only_in_text_layer": [
+        "32",
+        "422"
+      ],
+      "flagged": false
+    }
+  ],
+  "tokens_in": 35595,
+  "tokens_out": 13441
+}
