@@ -55,6 +55,16 @@ class TicketRegistry:
                 cursor.execute("ALTER TABLE support_tickets ADD COLUMN department TEXT;")
             except Exception:
                 pass
+            # Outbox columns: tickets recorded locally while the backend was down are re-sent later.
+            for ddl in (
+                "ALTER TABLE support_tickets ADD COLUMN sync_state TEXT DEFAULT 'synced';",
+                "ALTER TABLE support_tickets ADD COLUMN sync_attempts INTEGER DEFAULT 0;",
+                "ALTER TABLE support_tickets ADD COLUMN remote_id TEXT;",
+            ):
+                try:
+                    cursor.execute(ddl)
+                except Exception:
+                    pass
             conn.commit()
 
     def create_ticket(
@@ -68,13 +78,14 @@ class TicketRegistry:
         session_id: Optional[str] = None,
         query: Optional[str] = None,
         department: Optional[str] = None,
+        sync_state: str = "synced",
     ) -> Dict[str, Any]:
         with self._lock, self._connection() as conn:
             cursor = conn.cursor()
             cursor.execute("""
                 INSERT INTO support_tickets
-                (reference_id, title, content, priority, status, department, user_phone, user_name, session_id, query)
-                VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?, ?);
+                (reference_id, title, content, priority, status, department, user_phone, user_name, session_id, query, sync_state)
+                VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?);
             """, (
                 reference_id or "",
                 title,
@@ -85,11 +96,48 @@ class TicketRegistry:
                 user_name,
                 session_id,
                 query,
+                sync_state,
             ))
             ticket_id = cursor.lastrowid
             conn.commit()
 
         return self.get_ticket(ticket_id) or {"id": ticket_id, "status": "open"}
+
+    # ---- outbox (re-send tickets the backend never received) ----------------
+    MAX_SYNC_ATTEMPTS = 20
+
+    def mark_synced(self, ticket_id: int, remote_id: Any = None) -> None:
+        with self._lock, self._connection() as conn:
+            conn.execute(
+                "UPDATE support_tickets SET sync_state = 'synced', remote_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?;",
+                (str(remote_id) if remote_id is not None else None, ticket_id),
+            )
+            conn.commit()
+
+    def record_sync_failure(self, ticket_id: int) -> None:
+        with self._lock, self._connection() as conn:
+            conn.execute(
+                "UPDATE support_tickets SET sync_attempts = COALESCE(sync_attempts, 0) + 1, "
+                "sync_state = CASE WHEN COALESCE(sync_attempts, 0) + 1 >= ? THEN 'failed' ELSE 'pending' END "
+                "WHERE id = ?;",
+                (self.MAX_SYNC_ATTEMPTS, ticket_id),
+            )
+            conn.commit()
+
+    def list_pending_sync(self, limit: int = 20) -> List[Dict[str, Any]]:
+        with self._lock, self._connection() as conn:
+            rows = conn.execute(
+                "SELECT * FROM support_tickets WHERE sync_state = 'pending' ORDER BY id ASC LIMIT ?;",
+                (max(1, int(limit)),),
+            ).fetchall()
+            return [self._format_row(dict(r)) for r in rows]
+
+    def count_by_sync_state(self) -> Dict[str, int]:
+        with self._lock, self._connection() as conn:
+            rows = conn.execute(
+                "SELECT COALESCE(sync_state, 'synced') AS s, COUNT(*) AS c FROM support_tickets GROUP BY s;"
+            ).fetchall()
+            return {r["s"]: r["c"] for r in rows}
 
     def find_open(self, session_id: Optional[str], query: str = "", max_age_seconds: int = 300) -> Optional[Dict[str, Any]]:
         """An already-open ticket for the same session within max_age_seconds (avoids duplicates)."""
@@ -232,6 +280,8 @@ class TicketRegistry:
                 "name": row.get("user_name"),
             },
             "session_id": row.get("session_id"),
+            "department": row.get("department"),
+            "sync_state": row.get("sync_state") or "synced",
             "query": row.get("query"),
             "created_at": str(row.get("created_at")),
             "updated_at": str(row.get("updated_at")),

@@ -148,9 +148,17 @@ def sync_tickets_task() -> Dict[str, Any]:
 
         open_tickets = ticket_registry.list_tickets(status="open")
         logger.info("[Cron] Support ticket registry check: %d open tickets found.", len(open_tickets))
+        # Outbox: re-send tickets that were only recorded locally while the backend was down.
+        from src.services.backend_client import BackendTicketingClient
+
+        resend = BackendTicketingClient().retry_pending_tickets()
+        if resend["attempted"]:
+            logger.info("[Cron] Pending ticket re-send: %s", resend)
         return {
             "status": "ok",
             "open_tickets_count": len(open_tickets),
+            "resend": resend,
+            "sync_states": ticket_registry.count_by_sync_state(),
         }
     except Exception as exc:  # noqa: BLE001
         logger.error("[Cron] Ticket sync check failed: %s", exc, exc_info=True)

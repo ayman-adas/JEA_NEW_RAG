@@ -346,6 +346,42 @@ async def delete_dialect_entry(entry_id: int):
 
 # ─── Security & Admin Audit Logs Endpoint ────────────────────────────────────
 
+@router.get("/system-status", dependencies=[Depends(verify_admin_key)])
+async def get_system_status():
+    """Operational dependencies at a glance: LLM + fallback, upstream circuit, ticket outbox."""
+    status = {}
+    try:
+        from src.llm import get_llm
+
+        llm = get_llm()
+        status["llm"] = {
+            "configured": bool(llm.configured),
+            "model": getattr(llm, "model", ""),
+            "fallbacks_configured": len(getattr(llm, "_fallback_configs", []) or []),
+        }
+    except Exception as exc:  # noqa: BLE001
+        status["llm"] = {"configured": False, "error": str(exc)}
+    try:
+        from src.services.jea_user_query_service import UPSTREAM_BREAKER
+
+        status["jea_upstream"] = UPSTREAM_BREAKER.state()
+    except Exception as exc:  # noqa: BLE001
+        status["jea_upstream"] = {"error": str(exc)}
+    status["ticket_outbox"] = ticket_registry.count_by_sync_state()
+    try:
+        from src.assistant.flows import NEEDS_CONFIRMATION, get_flow_library
+
+        flows = get_flow_library().book.flows
+        status["scenarios"] = {
+            "awaiting_guild_confirmation": sum(
+                1 for f in flows if f.kind == "dialogue" and f.status == NEEDS_CONFIRMATION
+            ),
+        }
+    except Exception as exc:  # noqa: BLE001
+        status["scenarios"] = {"error": str(exc)}
+    return status
+
+
 @router.get("/audit-logs", dependencies=[Depends(verify_admin_key)])
 async def get_audit_logs(
     limit: int = 100,

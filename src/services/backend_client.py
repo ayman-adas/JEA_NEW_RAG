@@ -125,6 +125,7 @@ class BackendTicketingClient:
             session_id=session_id,
             query=query,
             department=service_category_id,
+            sync_state="pending",
         )
 
         try:
@@ -149,6 +150,10 @@ class BackendTicketingClient:
                     s_id = str(remote_id).lstrip("#")
                     remote_id = int(s_id) if s_id.isdigit() else s_id
                 logger.info("Successfully created remote ticket: %s", remote_id)
+                try:
+                    ticket_registry.mark_synced(local_rec.get("id"), remote_id)
+                except Exception:  # noqa: BLE001
+                    pass
                 return {
                     "success": True,
                     "ticket_id": remote_id,
@@ -181,6 +186,47 @@ class BackendTicketingClient:
                 "fallback": True,
                 "message": f"تم تسجيل تذكرة الدعم الفني محلياً برقم مرجعي #{ref_id}",
             }
+
+    def retry_pending_tickets(self, limit: int = 20) -> Dict[str, int]:
+        """Re-send tickets that were only recorded locally because the backend was unreachable."""
+        stats = {"attempted": 0, "synced": 0, "failed": 0}
+        if not TICKETING_ENABLED:
+            return stats
+        endpoint = f"{self.base_url}/api/v1/tickets/internal"
+        headers = {"Content-Type": "application/json", "x-internal-token": self.bypass_token}
+        for rec in ticket_registry.list_pending_sync(limit):
+            stats["attempted"] += 1
+            user = rec.get("user") or {}
+            payload: Dict[str, Any] = {
+                "title": (rec.get("title") or "استفسار عبر المساعد الذكي")[:150],
+                "content": (rec.get("content") or "") + f"\n\n(أُعيد إرسال التذكرة تلقائياً؛ مرجعها المحلي #{rec.get('reference_id')})",
+                "ticketPriority": rec.get("priority") if rec.get("priority") in ("LOW", "MEDIUM", "HIGH", "CRITICAL") else "MEDIUM",
+                "sourceType": "AI",
+                "userName": user.get("name") or "مستخدم المساعد الذكي",
+                "userPhoneNumber": user.get("phone") or "962700000000",
+                "sessionId": rec.get("session_id"),
+                "session_id": rec.get("session_id"),
+                "skipWorkingHoursCheck": True,
+            }
+            if rec.get("department"):
+                payload["department"] = str(rec["department"]).strip()
+            try:
+                resp = self.session.post(endpoint, json=payload, headers=headers, timeout=TICKETING_TIMEOUT_SEC)
+                if resp.status_code in (200, 201):
+                    data = resp.json() if resp.content else {}
+                    td = data.get("data") or data
+                    remote = td.get("ticketCode") or td.get("id") or td.get("ticket_id")
+                    ticket_registry.mark_synced(rec["id"], remote)
+                    stats["synced"] += 1
+                    continue
+                ticket_registry.record_sync_failure(rec["id"])
+                stats["failed"] += 1
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Pending ticket %s still not deliverable: %s", rec.get("id"), exc)
+                ticket_registry.record_sync_failure(rec["id"])
+                stats["failed"] += 1
+                break  # backend is down: stop, try again on the next cron run
+        return stats
 
     def update_ticket_contact(self, ticket_id: Any, phone: str) -> bool:
         """Updates contact phone for an existing ticket on the backend."""

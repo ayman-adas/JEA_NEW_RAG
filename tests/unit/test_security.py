@@ -204,3 +204,29 @@ class TestAntiIDORAndSessionIsolation:
         assert "1234" not in stored
         assert "[REDACTED_CARD]" in stored
         assert "[REDACTED_SECRET]" in stored
+
+    def test_luhn_check_keeps_invoice_and_id_numbers(self):
+        from src.core.privacy import scrub_sensitive
+        text, found = scrub_sensitive("فاتورة رقم 1234567890123 وهويتي 9991234567 وهاتفي 0791234567")
+        assert not found and "1234567890123" in text and "9991234567" in text
+        text2, found2 = scrub_sensitive("بطاقتي 4111 1111 1111 1111")
+        assert found2 and "4111" not in text2
+
+    def test_engine_masks_card_before_llm_and_warns_member(self, monkeypatch):
+        from src.assistant import engine as engine_mod
+        from src.assistant.understanding import Understanding
+        seen = {}
+
+        def fake_understand(msg, *a, **k):
+            seen["msg"] = msg
+            return Understanding(message=msg, intent="smalltalk", from_model=True, standalone_question=msg)
+
+        monkeypatch.setattr(engine_mod, "understand", fake_understand)
+        flows = MagicMock()
+        flows.book.routing.return_value = []
+        flows.book.departments.return_value = []
+        flows._signature = "sig"
+        eng = AssistantEngine(evidence=MagicMock(), flows=flows, cache=MagicMock(**{"get.return_value": None}), review_enabled=False)
+        res = eng.respond("الدفع ما زبط وبطاقتي 4111 1111 1111 1111", session_id="s-gen08-engine")
+        assert "4111" not in seen.get("msg", "")
+        assert res.get("sensitive_data_warning") is True

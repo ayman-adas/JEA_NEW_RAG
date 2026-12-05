@@ -267,7 +267,11 @@ class FlowLibrary:
 
     def reload(self, force: bool = False) -> None:
         files = self._files()
-        signature = hashlib.sha256(b"".join(f.read_bytes() for f in files)).hexdigest() if files else ""
+        overrides_path = self.flows_dir / "status_overrides.json"
+        overrides_bytes = overrides_path.read_bytes() if overrides_path.is_file() else b""
+        signature = (
+            hashlib.sha256(b"".join(f.read_bytes() for f in files) + overrides_bytes).hexdigest() if files else ""
+        )
         with self._lock:
             if signature == self._signature and not force:
                 return
@@ -278,11 +282,38 @@ class FlowLibrary:
                 book.handoff_template = book.handoff_template or part.handoff_template
                 book.flows.extend(part.flows)
             book.source_name = ", ".join(f.name for f in files)
+            self._apply_status_overrides(book, overrides_bytes)
             self.book = book
             self._signature = signature
             self._index_lexical()
             self._vectors = None
             logger.info("Loaded %d flows from %d file(s)", len(book.flows), len(files))
+
+    @staticmethod
+    def _apply_status_overrides(book: FlowBook, raw: bytes) -> None:
+        """Apply guild decisions from ``status_overrides.json`` (``{"CODE": "published"}``).
+
+        This is the sanctioned way to promote a scenario marked «يلزم تأكيد النقابة» once the
+        guild confirms it, without editing the scenarios document.
+        """
+        if not raw:
+            return
+        try:
+            import json
+
+            data = json.loads(raw.decode("utf-8"))
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Ignoring invalid status_overrides.json: %s", exc)
+            return
+        valid = {PUBLISHED, NEEDS_CONFIRMATION, HANDOFF}
+        applied = 0
+        for flow in book.flows:
+            new_status = data.get(flow.code) if isinstance(data, dict) else None
+            if new_status in valid and new_status != flow.status:
+                flow.status = new_status
+                applied += 1
+        if applied:
+            logger.info("Applied %d scenario status override(s) from status_overrides.json", applied)
 
     def _index_lexical(self) -> None:
         import math

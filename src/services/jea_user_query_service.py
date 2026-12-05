@@ -31,6 +31,11 @@ from src.config import (
 
 logger = logging.getLogger("jea_user_query_service")
 
+from src.core.circuit_breaker import CircuitBreaker  # noqa: E402
+
+# Fail fast when the guild's systems are down instead of waiting 15 s per call.
+UPSTREAM_BREAKER = CircuitBreaker("jea_upstream", failure_threshold=3, reset_timeout=60.0)
+
 # Mapping user type descriptions and codes
 USER_TYPE_MAP = {
     "مهندس": 2,
@@ -513,6 +518,20 @@ class JeaUserQueryService:
             user_type,
         )
 
+        if not UPSTREAM_BREAKER.allow():
+            logger.warning("JEA upstream circuit is open; failing fast for '%s'", intent)
+            return {
+                "answer": (
+                    "أنظمة النقابة غير متاحة مؤقتاً لعرض بياناتك الآن. يرجى المحاولة بعد دقائق، "
+                    f"أو استخدام تطبيق النقابة الموحد، أو الاتصال بهاتف النقابة: `{JEA_GENERAL_PHONE}`."
+                    if lang == "ar" else
+                    "The guild systems are temporarily unavailable. Please try again in a few minutes, "
+                    f"use the unified JEA app, or call the guild: `{JEA_GENERAL_PHONE}`."
+                ),
+                "type": "error",
+                "sources": [],
+            }
+
         try:
             if intent == "financial":
                 data = self.get_financial_inquiry(eng_key)
@@ -531,6 +550,7 @@ class JeaUserQueryService:
                 answer = self.format_financial_inquiry(eng_key, data)
             else:
                 return None
+            UPSTREAM_BREAKER.record_success()
 
             from src.assistant.formatter import sanitize_sensitive_data
             from src.monitoring.audit_logger import audit_log
@@ -555,6 +575,9 @@ class JeaUserQueryService:
             }
 
         except Exception as exc:
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            if isinstance(exc, (requests.ConnectionError, requests.Timeout)) or (status is not None and status >= 500):
+                UPSTREAM_BREAKER.record_failure()  # the service is down; a 4xx (bad number) does not count
             logger.error(
                 "Personal inquiry '%s' failed for user #%s: %s",
                 intent,

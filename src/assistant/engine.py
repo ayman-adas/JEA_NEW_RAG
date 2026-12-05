@@ -598,7 +598,25 @@ class AssistantEngine:
         tracer = RequestTracer.start_trace()
         history = history or []
 
+        # GEN-08: mask card numbers / PINs before the LLM, tickets, caches and logs can see them.
+        from src.core.privacy import WARNING_AR, WARNING_EN, scrub_history, scrub_sensitive
+        message, _msg_sensitive = scrub_sensitive(message)
+        history, _hist_sensitive = scrub_history(history)
+        sensitive_found = _msg_sensitive or _hist_sensitive
+        if sensitive_found:
+            try:
+                from src.monitoring.audit_logger import audit_log
+                audit_log("security.sensitive_data_masked", category="security", severity="warning",
+                          outcome="masked", session_id=session_id or "")
+            except Exception:  # noqa: BLE001
+                pass
+
         def finalize_and_return(res: Dict[str, Any]) -> Dict[str, Any]:
+            if sensitive_found and _msg_sensitive:
+                res["sensitive_data_warning"] = True
+                warn = WARNING_EN if res.get("language") == "en" else WARNING_AR
+                if res.get("answer") and warn not in res["answer"]:
+                    res["answer"] = f"{warn}\n\n{res['answer']}"
             total_ms = round((time.perf_counter() - started) * 1000.0, 1)
             pre_process_ms = round(
                 timings.get("cache_lookup", 0.0) +

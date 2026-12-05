@@ -22,12 +22,10 @@ _SECRET_VALUE_RE = re.compile(
 
 
 def scrub_stored_message(text: str) -> str:
-    """Redact full payment card numbers and PINs/passwords before storing in SQLite (GEN-08)."""
-    if not text:
-        return ""
-    out = _CARD_NUMBER_RE.sub("[REDACTED_CARD]", str(text))
-    out = _SECRET_VALUE_RE.sub(r"\1[REDACTED_SECRET]", out)
-    return out
+    """Redact Luhn-valid card numbers and PINs/passwords before storing in SQLite (GEN-08)."""
+    from src.core.privacy import scrub_sensitive
+
+    return scrub_sensitive(text)[0]
 
 
 class SessionManager:
