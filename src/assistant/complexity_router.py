@@ -47,6 +47,13 @@ _THANKS_GOODBYE_RE = re.compile(
     re.IGNORECASE,
 )
 
+_TODAY_DATE_RE = re.compile(
+    r"^(?:ما\s+(?:هو\s+)?تاريخ\s+اليوم|شو\s+(?:هو\s+)?تاريخ\s+اليوم|كم\s+(?:التاريخ|تاريخ)\s+اليوم|"
+    r"تاريخ\s+اليوم|أي\s+يوم\s+اليوم|اي\s+يوم\s+اليوم|"
+    r"what(?:'s|\s+is)\s+(?:today'?s\s+date|the\s+date\s+today)|today'?s\s+date|what\s+day\s+is\s+(?:it\s+)?today)[\s!.,؟?]*$",
+    re.IGNORECASE,
+)
+
 _OUT_OF_SCOPE_RE = re.compile(
     r"(كيك[ةه]|شوكولات[ةه]|طبخ|وصف[ةه]\s+(?:أكل|طعام|حلى|كيك|منسف|مقلوب)|منسف|مقلوب[ةه]|"
     r"مبارا[ةه]|كر[ةه]\s+القدم|ريال\s+مدريد|برشلون[ةه]|كأس\s+العالم|دوري\s+أبطال|"
@@ -173,6 +180,15 @@ def route_question(
                 retrieval_k=0, rerank_k=0, max_wordings=0,
                 skip_search=True, direct_action="smalltalk",
                 direct_reply=_ROUTE_A_REPLIES["thanks"][eff_lang],
+            )
+        if _TODAY_DATE_RE.match(text):
+            from src.core.clock import format_today_reply
+
+            return RouteDecision(
+                route="A", reason="today_date", question_type="fact",
+                retrieval_k=0, rerank_k=0, max_wordings=0,
+                skip_search=True, direct_action="answer",
+                direct_reply=format_today_reply(eff_lang),
             )
         if not has_history and _OUT_OF_SCOPE_RE.search(text) and not _GUILD_DOMAIN_RE.search(text):
             return RouteDecision(

@@ -520,11 +520,12 @@ def understand(
         return _fallback(message, lang, history=history)
 
     tools = list(personal_tools or [])
+    from src.core.clock import format_today_context
     system = _SYSTEM % {
         "intents": list(INTENTS),
         "tools": tools,
         "urgency": list(URGENCY),
-        "today": _dt.date.today().isoformat(),
+        "today": format_today_context(),
         "departments": "\n".join(f"- {d}" for d in (departments or [])) or "- (none listed)",
         "catalog": f"Documents in the knowledge base (title: topics):\n{catalog_overview}" if catalog_overview else "",
         "directory": "\n".join(f"DIRECTORY {k.replace('_', ' ')}: {' | '.join(v)}"

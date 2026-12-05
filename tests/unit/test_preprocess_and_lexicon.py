@@ -128,6 +128,17 @@ class TestPreprocessPipelineFixes:
         assert "كم" in rq
         assert "استرجاع رسوم الاشتراك السنوي" in rq
 
+    def test_presentation_forms_and_alef_wasla_preserve_every_letter(self):
+        from src.normalization import light_clean_arabic, normalize_arabic, tokenize
+
+        pdf_ligatures = "ﺷﺮﻭﻁ ٱﻻﻧﺘﺴﺎﺏ؟"
+        assert normalize_arabic(pdf_ligatures) == "شروط الانتساب؟"
+        assert light_clean_arabic(pdf_ligatures) == "شروط ٱلانتساب؟"
+        assert tokenize(pdf_ligatures) == ["شروط", "الانتساب"]
+        subs = build_deterministic_subquestions(pdf_ligatures)
+        assert len(subs) == 1
+        assert any("الانتساب" in q or "التسجيل" in q for q in subs[0].search_queries)
+
 
 @pytest.mark.unit
 class TestMetricsHistoryAndUploadHardening:

@@ -80,6 +80,44 @@ def test_multiline_transfer_slots_captured_without_kb_fallback():
     assert saved["details"]["date"] == "1-12-2026"
 
 
+def test_whatsapp_member_context_includes_phone_and_handles_current_phone_phrase():
+    engine = _make_engine()
+    ctx_from_user = engine._member_context({"name": "أيمن", "phone": "0785115632", "channel": "whatsapp"})
+    assert "0785115632" in ctx_from_user
+    assert "do NOT ask" in ctx_from_user
+
+    ctx_from_session = engine._member_context({"name": "أيمن"}, session_id="wa_962785115632@c.us")
+    assert "0785115632" in ctx_from_session
+
+    # When user replies "100006\nورقم تلفوني الحالي" after being asked for membership number & phone
+    history = [
+        {"role": "assistant", "content": "يرجى كتابة رقم عضويتك ورقم هاتفك هنا في رسالة واحدة."},
+    ]
+    session_id = "wa_962785115632@c.us"
+    engine._remember_offer(
+        session_id,
+        {
+            "department": "صندوق التقاعد",
+            "summary": "استفسار تقاعد",
+            "priority": "normal",
+            "request_kind": "استفسار",
+        },
+    )
+    fake_u = Understanding(message="100006\nورقم تلفوني الحالي", language="ar", intent="question")
+    with patch("src.assistant.engine.understand", return_value=fake_u):
+        res = engine.respond(
+            "100006\nورقم تلفوني الحالي",
+            history=history,
+            session_id=session_id,
+            user={"name": "أيمن", "channel": "whatsapp"},
+            use_cache=False,
+        )
+    assert "100006" in res["answer"]
+    assert "رقم العضوية" in res["answer"]
+    assert "0785115632" in res["answer"]
+    assert "العنوان الجديد" not in res["answer"]
+
+
 def test_multiline_transfer_slots_with_explicit_consent_creates_ticket():
     engine = _make_engine()
     session_id = "wa-transfer-2"

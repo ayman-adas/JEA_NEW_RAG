@@ -259,14 +259,16 @@ def check(comp: Composition, pack: EvidencePack, member_text: str) -> Verdict:
     if comp.action == "answer" and not pack.evidence:
         problems.append("There are no sources, so the reply cannot state facts: use not_found.")
 
-    # Foundational Guild baseline numbers stated in composer.py's domain knowledge (Law No. 15 of 1972, 6 divisions)
-    _FOUNDATIONAL_NUMS = {"6", "15", "1972"}
+    # Foundational Guild baseline numbers (Law No. 15 of 1972, 6 divisions) + live Jordan current year
+    from src.core.clock import strip_today_date_spans, today_allowed_numbers
+
+    _FOUNDATIONAL_NUMS = {"6", "15", "1972"} | today_allowed_numbers()
     allowed = numbers_in(member_text) | cited_sentence_nums | _FOUNDATIONAL_NUMS
     for n in cited:
         ev = pack.by_number(n)
         if ev:
             allowed |= source_numbers(ev.text)
-    body = _LIST_NUM_RE.sub(" ", _CITE_RE.sub(" ", answer))
+    body = strip_today_date_spans(_LIST_NUM_RE.sub(" ", _CITE_RE.sub(" ", answer)))
     unsupported = sorted(numbers_in(body) - allowed)
     if unsupported:
         everywhere = set()
@@ -302,7 +304,9 @@ def review(comp: Composition, pack: EvidencePack, request: str, cited: List[int]
     sources = "\n\n".join(
         f"[المصدر {ev.n}] {ev.header()}\n{ev.text}" for ev in pack.evidence if ev.n in cited
     )
-    user = f"MEMBER REQUEST:\n{request}\n\nREPLY:\n{comp.answer}\n\nCITED SOURCES:\n{sources}"
+    from src.core.clock import format_today_context
+
+    user = f"TODAY'S DATE: {format_today_context()}\n\nMEMBER REQUEST:\n{request}\n\nREPLY:\n{comp.answer}\n\nCITED SOURCES:\n{sources}"
     try:
         data = get_llm().chat_json(
             [{"role": "system", "content": _REVIEW_SYSTEM}, {"role": "user", "content": user}],

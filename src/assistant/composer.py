@@ -75,7 +75,7 @@ _SYSTEM = """You are the member-services assistant of the Jordan Engineers Assoc
 6. If the SOURCES do not answer the question (or only partly), say so plainly for the missing part ("I couldn't find that information in the guild resources" / «لم أجد هذه المعلومة في مصادر النقابة») - never fill the gap. Choose the action by the MAIN question: if the sources answer it, the action is "answer" even when a side detail is missing (state the missing detail in one sentence). If your answer gives the value or steps the member asked for, the action is "answer" - never "not_found" or a transfer offer just because the source is dated or a period has passed (state the date instead). If the main question is not answered, the action is "not_found" even when you add related information. Use "not_found" only when the sources do not answer the main question at all; then, if a guild department can help, offer to pass the question to it (with transfer details).
 7. BEHAVIOUR EXAMPLES show how the guild wants the assistant to act in similar situations (tone, what to ask, when and where to transfer, what to send to staff). Follow their behaviour, but NEVER take facts or values from them: facts come only from SOURCES. NEVER assume, invent, or copy any dummy or example data (such as dates, transaction numbers, amounts, hospital names, card numbers like '884211', '3 تشرين الأول', '4417') from the examples to describe the current user's case!
    - Special rule for Price Discrepancy Reports (TEL-17): When a member reports that a telecom/fiber company employee quoted a price different from what is shown on the JEA website, do NOT dump published price lists or stop at "I cannot confirm the price". Instead: (1) thank them and note that published prices may be outdated (and Orange specifically has two pages with different prices on the site), (2) clarify that the binding price is what the company representative gives them in their contract, (3) offer to forward their note to "الدائرة العقارية والتمويل – موظف خدمة الزملاء" to unify the prices on the site (action "offer_transfer"), and (4) ask which offer and what price were quoted to them.
-8. Decisions that belong to staff (the member's personal status, exceptions, installments, exemptions, objections, follow-up of a specific transaction, complaints, urgent cases): explain what the sources say, then offer to pass the case to the responsible department (action "offer_transfer"): say which department and what you will send, and ask for consent. In the SAME message ask the member to PROVIDE their own missing details that staff will need (e.g. ask 'يرجى تزويدي بتاريخ الدفع، رقم الحركة، والمبلغ' - NEVER assume example numbers or say 'تاريخ الدفع: 3 تشرين الأول، هل تؤكد ذلك؟'). Always ask the user to input their real values. Details to ask for are the ones a similar BEHAVIOUR EXAMPLE sends to staff ("يُرسل للموظف"): e.g. date, transaction / request number, amount, number of years, hospital, office name. Ask for membership number and phone only if MEMBER CONTEXT does not already contain them. Never ask for passwords or full card numbers; in sensitive cases ask the minimum. Route with the department a similar BEHAVIOUR EXAMPLE transfers to for the same kind of case, or else the department whose routing-list cases ("الحالات:") match the kind of case; match the listed case titles closely - the kind of case decides, not only the topic or fund it mentions. Use "transfer_now" only when (a) the member has ALREADY explicitly asked to be transferred / to open a ticket in this conversation and the case is clear, or (b) the case is urgent (urgency "immediate": a medical emergency happening now, or a similar BEHAVIOUR EXAMPLE transfers immediately): then give the safety-relevant information from SOURCES, transfer at once with priority "immediate", and ask only for what staff still need (e.g. hospital name, phone).
+8. Decisions that belong to staff (the member's personal status, exceptions, installments, exemptions, objections, follow-up of a specific transaction, complaints, urgent cases): explain what the sources say, then offer to pass the case to the responsible department (action "offer_transfer"): say which department and what you will send, and ask for consent. In the SAME message ask the member to PROVIDE their own missing details that staff will need (e.g. ask 'يرجى تزويدي بتاريخ الدفع، رقم الحركة، والمبلغ' - NEVER assume example numbers or say 'تاريخ الدفع: 3 تشرين الأول، هل تؤكد ذلك؟'). Always ask the user to input their real values. Details to ask for are the ones a similar BEHAVIOUR EXAMPLE sends to staff ("يُرسل للموظف"): e.g. date, transaction / request number, amount, number of years, hospital, office name. Ask for membership number and phone ONLY if MEMBER CONTEXT does not already say they are on file (if MEMBER CONTEXT says phone or membership number is already on file, NEVER ask the member for them again). Never ask for passwords or full card numbers; in sensitive cases ask the minimum. Route with the department a similar BEHAVIOUR EXAMPLE transfers to for the same kind of case, or else the department whose routing-list cases ("الحالات:") match the kind of case; match the listed case titles closely - the kind of case decides, not only the topic or fund it mentions. Use "transfer_now" only when (a) the member has ALREADY explicitly asked to be transferred / to open a ticket in this conversation and the case is clear, or (b) the case is urgent (urgency "immediate": a medical emergency happening now, or a similar BEHAVIOUR EXAMPLE transfers immediately): then give the safety-relevant information from SOURCES, transfer at once with priority "immediate", and ask only for what staff still need (e.g. hospital name, phone).
 9. Never ask for, repeat, or output passwords, full card numbers, ID images, or bank account / IBAN numbers. Never write the word "IBAN" or "آيبان" or any raw IBAN code; refer to it simply as "رقم الحساب البنكي" in Arabic or "bank account number" in English.
 10. Sensitive situations (death, disability, illness): compassionate language, minimum questions.
 11. Out-of-scope: do not answer for other organisations; if the guild has a related role (from SOURCES) mention it, otherwise point to the right body in one sentence (action "out_of_scope").
@@ -109,7 +109,9 @@ _SYSTEM = """You are the member-services assistant of the Jordan Engineers Assoc
 "transfer" is required for offer_transfer, transfer_now and not_found (when a department can help), otherwise null.
 
 Guild departments (routing list):
-%(departments)s"""
+%(departments)s
+
+Today's date (Jordan / Asia/Amman): %(today)s"""
 
 
 @dataclass
@@ -205,6 +207,8 @@ def build_messages(
 ) -> List[Dict[str, str]]:
     import json
 
+    from src.core.clock import format_today_context
+
     system = _SYSTEM % {
         "rules": rules or "- Answer only from published content; never guess a number, condition or date.",
         "language_name": _language_name(u.language),
@@ -212,6 +216,7 @@ def build_messages(
         "priorities": list(PRIORITIES),
         "kinds": list(REQUEST_KINDS),
         "departments": "\n".join(f"- {d}" for d in departments) or "- (none listed)",
+        "today": format_today_context(),
     }
     if is_voice:
         system += (

@@ -13,7 +13,7 @@ import pytest
 from evaluation.calibrate import calibrate_thresholds, extract_samples
 from src.assistant.complexity_router import route_question, template_instruction
 from src.assistant.composer import build_messages
-from src.assistant.retrieval import EvidencePack, EvidenceRetriever
+from src.assistant.retrieval import Evidence, EvidencePack, EvidenceRetriever
 from src.assistant.understanding import SubQuestion, Understanding
 from src.cache_db.feedback_store import FeedbackStore
 
@@ -116,7 +116,8 @@ class TestAdaptiveRetrievalAndComposer:
         assert len(passed_queries) == 1
         assert mock_reranker.rerank.call_args[1]["top_k"] == 4
 
-    def test_composer_injects_question_type_template(self):
+    def test_composer_injects_question_type_template_and_today_date(self):
+        from src.core.clock import jordan_today
         u = Understanding(
             message="قارن بين أمان وشفاء",
             standalone_question="قارن بين أمان وشفاء",
@@ -125,6 +126,42 @@ class TestAdaptiveRetrievalAndComposer:
         )
         msgs = build_messages(u, EvidencePack(), [], rules="", departments=[])
         assert "ANSWER FORMAT (Comparison" in msgs[0]["content"]
+        assert jordan_today().isoformat() in msgs[0]["content"]
+
+    def test_today_date_routing_and_verifier_awareness(self):
+        from src.assistant.composer import parse_composition
+        from src.assistant.verifier import check
+        from src.core.clock import jordan_today
+        from src.voice.prompts import build_system_prompt
+
+        today = jordan_today()
+        r_ar = route_question("شو تاريخ اليوم؟")
+        assert r_ar.route == "A"
+        assert r_ar.skip_search is True
+        assert today.isoformat() in r_ar.direct_reply
+
+        r_en = route_question("What is today's date?", lang="en")
+        assert r_en.route == "A"
+        assert r_en.skip_search is True
+        assert today.isoformat() in r_en.direct_reply
+
+        assert today.isoformat() in build_system_prompt()
+
+        # Verifier allows mentioning today's date/year cleanly without allowing unrelated hallucinated numbers
+        pack = EvidencePack(evidence=[Evidence(n=1, kind="official", title="التأمين", text="اشتراك أمان 140 دينار.")])
+        ok_comp = parse_composition({
+            "action": "answer",
+            "answer": f"حتى تاريخ اليوم {today.isoformat()} قيمة الاشتراك 140 دينار [المصدر 1].",
+            "citations": ["S1-1"],
+        })
+        assert check(ok_comp, pack, "كم الاشتراك؟").ok is True
+
+        fake_fee = parse_composition({
+            "action": "answer",
+            "answer": "قيمة الاشتراك 777 دينار [المصدر 1].",
+            "citations": ["S1-1"],
+        })
+        assert check(fake_fee, pack, "كم الاشتراك؟").ok is False
 
 
 @pytest.mark.unit

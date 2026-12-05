@@ -30,7 +30,8 @@ _ALEF_MAQSURA_RE = re.compile(r"ى")
 _TEH_MARBUTA_RE = re.compile(r"ة")
 _WHITESPACE_RE = re.compile(r"\s+")
 _ARABIC_LETTER_RE = re.compile(r"[ء-ي]")
-_INLINE_SPACE_RE = re.compile(r"[ \t ​‎‏]+")
+_INLINE_SPACE_RE = re.compile(r"[ \t\u00a0\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]+")
+_INVISIBLE_FORMAT_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]")
 _BLANK_RUN_RE = re.compile(r"\n{3,}")
 
 # Arabic-Indic digits ٠-٩ and extended ۰-۹
@@ -53,7 +54,9 @@ def normalize_arabic(text: str) -> str:
     """Apply the canonical Arabic normalization used by both indexing and query."""
     if not text:
         return ""
-    text = unicodedata.normalize("NFC", text)
+    # NFKC unpacks Arabic presentation-form glyphs/ligatures (e.g. from PDFs) before stripping/folding
+    text = unicodedata.normalize("NFKC", text)
+    text = _INVISIBLE_FORMAT_RE.sub("", text)
     text = _DIACRITICS_RE.sub("", text)
     text = _ALEF_RE.sub("ا", text)
     text = _ALEF_MAQSURA_RE.sub("ي", text)
@@ -78,7 +81,7 @@ def light_clean_arabic(text: str) -> str:
     """
     if not text:
         return ""
-    text = unicodedata.normalize("NFC", text)
+    text = unicodedata.normalize("NFKC", text)
     text = _DIACRITICS_RE.sub("", text)
     text = text.translate(_ARABIC_INDIC).translate(_EXTENDED_ARABIC_INDIC)
     text = _INLINE_SPACE_RE.sub(" ", text)

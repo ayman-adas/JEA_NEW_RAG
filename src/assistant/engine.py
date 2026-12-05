@@ -172,17 +172,23 @@ class AssistantEngine:
             return ""
 
     @staticmethod
-    def _member_context(user: Optional[Dict[str, Any]]) -> str:
-        if not user:
-            return ""
+    def _member_context(user: Optional[Dict[str, Any]], session_id: Optional[str] = None) -> str:
+        from src.normalization import extract_phone_number
+
+        u = dict(user or {})
+        phone = u.get("phone") or u.get("mobile") or extract_phone_number(session_id)
         bits = []
-        if user.get("name"):
-            bits.append(f"name: {user['name']}")
-        kind = user.get("user_type") or user.get("type")
+        if u.get("name"):
+            bits.append(f"name: {u['name']}")
+        if u.get("channel"):
+            bits.append(f"channel: {u['channel']}")
+        kind = u.get("user_type") or u.get("type")
         if kind:
             bits.append(f"account type: {kind}")
-        if user.get("engineer_number") or user.get("p_eng_key"):
-            bits.append("signed in (identity verified by the guild system)")
+        if phone:
+            bits.append(f"phone: {phone} (already on file — do NOT ask the member for their phone number)")
+        if u.get("engineer_number") or u.get("p_eng_key"):
+            bits.append("signed in (identity verified, membership number on file — do NOT ask for membership number)")
         return "; ".join(bits)
 
     @staticmethod
@@ -246,7 +252,8 @@ class AssistantEngine:
                 cues = (
                     "هل توافق", "هل تريد أن أحوّل", "هل تريد أن أحول",
                     "أقترح أن أرسل", "أقترح أن أحول", "أقترح أن أحوّل",
-                    "اكتب لي", "يرجى تزويدي", "زودني ب",
+                    "اكتب لي", "يرجى كتابة", "يرجى تزويدي", "زودني ب",
+                    "رقم العضوية", "رقم عضويتك", "رقم هاتفك",
                     "رقم الاشتراك", "العنوان الجديد", "موعد الانتقال",
                 )
                 if any(c in content for c in cues):
@@ -287,8 +294,13 @@ class AssistantEngine:
         return (has_date or has_id or has_kv) and len(msg) <= 300
 
     @staticmethod
-    def _extract_transfer_slots(message: str) -> Dict[str, Any]:
-        """Extract subscription number, date, phone, address, and raw lines from a slot reply."""
+    def _extract_transfer_slots(
+        message: str,
+        *,
+        existing_phone: Optional[str] = None,
+        asking_membership: bool = False,
+    ) -> Dict[str, Any]:
+        """Extract subscription/membership number, date, phone, address, and raw lines from a slot reply."""
         from src.normalization import extract_phone_number
 
         lines = [ln.strip() for ln in (message or "").splitlines() if ln.strip()]
@@ -300,10 +312,19 @@ class AssistantEngine:
         date_re = re.compile(r"\b(\d{1,2}[-/]\d{1,2}[-/]\d{2,4}|\d{4}[-/]\d{1,2}[-/]\d{1,2})\b")
         id_re = re.compile(r"\b(\d{4,12})\b")
         consent_words = {"نعم", "أوافق", "موافق", "تمام", "ok", "yes", "sure"}
+        current_phone_re = re.compile(
+            r"^(?:و?\s*)?(?:رقم\s+)?(?:تلفون|تليفون|هاتف|جوال|موبايل)?ي?\s*(?:الحالي|المسجل|هذا|نفسه|اللي\s+(?:عندي|بتواصل\s+منه)|نفس\s+الرقم)"
+            r"|^(?:و?\s*)?رقمي\s+(?:الحالي|المسجل|هذا|نفسه)$",
+            re.IGNORECASE,
+        )
 
         for ln in lines:
-            clean_ln = re.sub(r"^(?:رقم الاشتراك|رقم الحساب|العنوان الجديد|العنوان|موعد الانتقال|التاريخ|رقم الهاتف)\s*[:：\-]?\s*", "", ln).strip()
+            clean_ln = re.sub(r"^(?:رقم العضوية|الرقم الهندسي|رقم الاشتراك|رقم الحساب|العنوان الجديد|العنوان|موعد الانتقال|التاريخ|رقم الهاتف)\s*[:：\-]?\s*", "", ln).strip()
             if not clean_ln or clean_ln.lower() in consent_words:
+                continue
+            if current_phone_re.match(clean_ln):
+                if not phone_val and existing_phone:
+                    phone_val = existing_phone
                 continue
             d_m = date_re.search(clean_ln)
             if d_m and not date_val and len(clean_ln) <= 25:
@@ -325,13 +346,15 @@ class AssistantEngine:
             if any(ch.isalpha() for ch in clean_ln):
                 address_parts.append(clean_ln)
 
-        return {
-            "subscription_number": sub_num,
+        out: Dict[str, Any] = {
+            "subscription_number": "" if asking_membership else sub_num,
+            "membership_number": sub_num if asking_membership else "",
             "address": " - ".join(address_parts) if address_parts else "",
             "date": date_val,
             "phone": phone_val,
             "raw": "\n".join(lines),
         }
+        return out
 
     # ---- ticket context extraction ------------------------------------------
     @staticmethod
@@ -621,6 +644,7 @@ class AssistantEngine:
             pre_process_ms = round(
                 timings.get("cache_lookup", 0.0) +
                 timings.get("normalization", 0.0) +
+                timings.get("complexity_route", 0.0) +
                 timings.get("understand", 0.0), 1
             )
             process_ms = round(timings.get("retrieve", 0.0), 1)
@@ -1110,7 +1134,14 @@ class AssistantEngine:
                 s_id = str(ticket_id).lstrip("#")
                 ticket_id = int(s_id) if s_id.isdigit() else s_id
             msg = self._ticket_message(ok, ticket_id, dept, lang)
-            if not msg_phone and not (user or {}).get("phone"):
+            from src.normalization import extract_phone_number
+            has_existing_phone = bool(
+                msg_phone
+                or (user or {}).get("phone")
+                or (user or {}).get("mobile")
+                or extract_phone_number(session_id)
+            )
+            if not has_existing_phone:
                 msg += "\n\nيرجى تزويدنا برقم هاتفك ليتواصل معك الموظف المختص."
             result.update(answer=msg, action="transfer_now", transfer=transfer, ticket_id=ticket_id, escalated=ok, ticket_created=ok)
             return finalize_and_return(result)
@@ -1141,14 +1172,29 @@ class AssistantEngine:
                     "question": last_real_q,
                 }
 
-            slots = self._extract_transfer_slots(message)
+            from src.normalization import extract_phone_number
+            existing_phone = (
+                (user or {}).get("phone")
+                or (user or {}).get("mobile")
+                or extract_phone_number(session_id)
+            )
+            last_asst_text = last_asst_offer or next(
+                (str(h.get("content") or "") for h in reversed(history or []) if isinstance(h, dict) and h.get("role") == "assistant"),
+                "",
+            )
+            asking_membership = any(w in last_asst_text for w in ("عضويتك", "رقم العضوية", "الرقم الهندسي"))
+            slots = self._extract_transfer_slots(
+                message, existing_phone=existing_phone, asking_membership=asking_membership
+            )
             existing_details = dict(offer.get("details") or {})
-            for k_slot in ("subscription_number", "address", "date", "phone"):
+            for k_slot in ("membership_number", "subscription_number", "address", "date", "phone"):
                 if slots.get(k_slot):
                     existing_details[k_slot] = slots[k_slot]
             offer["details"] = existing_details
 
             detail_lines: List[str] = []
+            if existing_details.get("membership_number"):
+                detail_lines.append(f"• رقم العضوية: {existing_details['membership_number']}")
             if existing_details.get("subscription_number"):
                 detail_lines.append(f"• رقم الاشتراك: {existing_details['subscription_number']}")
             if existing_details.get("address"):
@@ -1366,7 +1412,7 @@ class AssistantEngine:
             examples_count=len(getattr(pack, "examples", []) or []),
         )
         comp, verdict, rounds = self._compose_verified(
-            u, pack, history, self._member_context(user), self._member_text(message, history),
+            u, pack, history, self._member_context(user, session_id=session_id), self._member_text(message, history),
             is_voice=is_voice, timings=timings)
         lap("compose_verify", mark)
         tracer.record(
@@ -1550,7 +1596,7 @@ class AssistantEngine:
                 u, pack, history,
                 rules=self.flows.book.rules,
                 departments=self.flows.book.routing(),
-                member_context=self._member_context(user),
+                member_context=self._member_context(user, session_id=session_id),
                 is_voice=is_voice,
             )
             from src.config import LLM_MAX_TOKENS
