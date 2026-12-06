@@ -52,6 +52,8 @@ def _settings(provider: str) -> Tuple[str, str, str]:
                 os.getenv("ANTHROPIC_BASE_URL", "https://api.anthropic.com"))
     from src import config
 
+    if config.LLM_PROVIDER == "anthropic":
+        return config.OPENAI_API_KEY.strip(), os.getenv("VISION_MODEL") or config.OPENAI_MODEL, config.OPENAI_BASE_URL
     return config.LLM_API_KEY.strip(), config.VISION_MODEL, config.LLM_BASE_URL
 
 
