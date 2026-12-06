@@ -59,4 +59,4 @@ python-dotenv==1.0.1
 python-multipart==0.0.9
 # Ships the MSVC OpenMP runtime (vcomp140.dll) that some native wheels
 # (torch / sentencepiece / onnxruntime) need on Windows.
-msvc-runtime==1.2.3
+msvc-runtime==1.2.3; sys_platform == "win32"

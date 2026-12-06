@@ -27,7 +27,9 @@ COPY . .
 
 # Ensure cache, data, and files directories exist with proper ownership
 RUN mkdir -p /home/appuser/.cache/huggingface \
-             data/storage data/logs files araT5/models assets && \
+             data/storage data/logs data/texts data/flows data/pdfs \
+             data/chunking_logs data/crawler data/converted data/new_uploads \
+             files araT5/models assets && \
     chmod -R 777 /home/appuser/.cache && \
     chown -R appuser:appgroup /app /home/appuser/.cache
 

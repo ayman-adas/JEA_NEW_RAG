@@ -1,5 +1,9 @@
 venv/
+.venv/
+env/
 __pycache__/
+.pytest_cache/
+.ruff_cache/
 .git/
 .gitignore
 .DS_Store
@@ -11,7 +15,13 @@ __pycache__/
 *.env
 data/
 db/
+models/
 models_cache/
+araT5/models/
+araT5/tuning/
+scratch/
+eval_report.json
+eval_fusion_only.json
 docker-compose.yml
 Dockerfile
 README.md
