@@ -3,6 +3,9 @@ services:
     image: ollama/ollama:latest
     container_name: jea-ollama
     restart: unless-stopped
+    environment:
+      - OLLAMA_CONTEXT_LENGTH=8192
+      - OLLAMA_KEEP_ALIVE=-1
     ports:
       - "11434:11434"
     volumes:

@@ -241,6 +241,10 @@ class BM25Indexer:
         }
         with open(self.index_path, "wb") as f:
             pickle.dump(data, f)
+        try:
+            self._last_mtime = self.index_path.stat().st_mtime
+        except OSError:
+            pass
 
     def load(self):
         if self.index_path.exists():
@@ -257,5 +261,6 @@ class BM25Indexer:
                     self.doc_tokens = data.get("doc_tokens", [])
                     if not self.inverted_index and self.doc_freqs:
                         self._recalc_index()
+                self._last_mtime = self.index_path.stat().st_mtime
             except Exception:
                 pass

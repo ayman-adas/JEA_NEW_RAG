@@ -169,6 +169,17 @@ def expand_health_insurance_queries(text: str) -> List[str]:
     return expansions
 
 
+def expand_pension_queries(text: str) -> List[str]:
+    """Expand pension subscription queries to match Bylaw Article 12 and fund FAQs."""
+    if not text or not any(w in text for w in ("تقاعد", "تقاعدي", "تقاعدية", "شريحة", "شرائح")):
+        return []
+    expansions: List[str] = []
+    if any(w in text for w in ("اشترك", "اشتراك", "يشترك", "تشترك", "التحاق", "انتساب", "الزامي", "إلزامي", "اجباري", "إجباري", "كيف")):
+        expansions.append("المادة 12 العضوية يعتبر العضو في النقابة مشتركا حكما في صندوق التقاعد اعتبارا من تاريخ اشتراكه بالنقابة")
+        expansions.append("الزامية الاشتراك في صندوق التقاعد للمهندسين شريحة 350 شريحة 150 التخرج")
+    return expansions
+
+
 class EvidenceRetriever:
     def __init__(self, retriever=None, reranker=None, flows: Optional[FlowLibrary] = None):
         self._retriever = retriever
@@ -248,7 +259,11 @@ class EvidenceRetriever:
         rerank_time = 0.0
         from . import lexicon
         for sq in u.sub_questions:
-            domain_extra = expand_health_insurance_queries(f"{sq.question} {' '.join(sq.search_queries)} {u.standalone_question}")
+            joined_q = f"{sq.question} {' '.join(sq.search_queries)} {u.standalone_question}"
+            domain_extra = (
+                expand_health_insurance_queries(joined_q)
+                + expand_pension_queries(joined_q)
+            )
             lex_extra: List[str] = []
             if lexicon.ENABLED and _ARABIC.search(sq.question or ""):
                 lex = lexicon.restate(sq.question)
