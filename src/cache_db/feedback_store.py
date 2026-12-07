@@ -43,61 +43,68 @@ class FeedbackStore:
 
     @contextmanager
     def _connection(self) -> Iterator[sqlite3.Connection]:
+        from src.cache_db.sqlite_utils import ensure_sqlite_schema
+
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(str(self.db_path), timeout=10.0)
         conn.row_factory = sqlite3.Row
         try:
             conn.execute("PRAGMA journal_mode=WAL;")
             conn.execute("PRAGMA synchronous=NORMAL;")
+            ensure_sqlite_schema(conn, "review_queue", self._create_tables)
             yield conn
         finally:
             conn.close()
 
+    @staticmethod
+    def _create_tables(conn: sqlite3.Connection) -> None:
+        cur = conn.cursor()
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS user_feedback (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id TEXT DEFAULT '',
+                question TEXT NOT NULL,
+                answer TEXT DEFAULT '',
+                rating INTEGER NOT NULL,
+                comment TEXT DEFAULT '',
+                route TEXT DEFAULT '',
+                action TEXT DEFAULT '',
+                confidence REAL DEFAULT 0.0,
+                created_at TEXT NOT NULL
+            )
+        """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS dialect_dictionary (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                dialect_key TEXT UNIQUE NOT NULL,
+                original_phrase TEXT NOT NULL,
+                msa_rewrite TEXT NOT NULL,
+                approved INTEGER DEFAULT 0,
+                hit_count INTEGER DEFAULT 0,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+        """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS review_queue (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                question TEXT NOT NULL,
+                answer TEXT DEFAULT '',
+                reason TEXT NOT NULL,
+                route TEXT DEFAULT '',
+                confidence REAL DEFAULT 0.0,
+                session_id TEXT DEFAULT '',
+                status TEXT DEFAULT 'pending',
+                admin_notes TEXT DEFAULT '',
+                created_at TEXT NOT NULL,
+                resolved_at TEXT DEFAULT ''
+            )
+        """)
+        conn.commit()
+
     def _init_db(self) -> None:
         with self._lock, self._connection() as conn:
-            cur = conn.cursor()
-            cur.execute("""
-                CREATE TABLE IF NOT EXISTS user_feedback (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    session_id TEXT DEFAULT '',
-                    question TEXT NOT NULL,
-                    answer TEXT DEFAULT '',
-                    rating INTEGER NOT NULL,
-                    comment TEXT DEFAULT '',
-                    route TEXT DEFAULT '',
-                    action TEXT DEFAULT '',
-                    confidence REAL DEFAULT 0.0,
-                    created_at TEXT NOT NULL
-                )
-            """)
-            cur.execute("""
-                CREATE TABLE IF NOT EXISTS dialect_dictionary (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    dialect_key TEXT UNIQUE NOT NULL,
-                    original_phrase TEXT NOT NULL,
-                    msa_rewrite TEXT NOT NULL,
-                    approved INTEGER DEFAULT 0,
-                    hit_count INTEGER DEFAULT 0,
-                    created_at TEXT NOT NULL,
-                    updated_at TEXT NOT NULL
-                )
-            """)
-            cur.execute("""
-                CREATE TABLE IF NOT EXISTS review_queue (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    question TEXT NOT NULL,
-                    answer TEXT DEFAULT '',
-                    reason TEXT NOT NULL,
-                    route TEXT DEFAULT '',
-                    confidence REAL DEFAULT 0.0,
-                    session_id TEXT DEFAULT '',
-                    status TEXT DEFAULT 'pending',
-                    admin_notes TEXT DEFAULT '',
-                    created_at TEXT NOT NULL,
-                    resolved_at TEXT DEFAULT ''
-                )
-            """)
-            conn.commit()
+            self._create_tables(conn)
 
     # ── 1. User Feedback ──────────────────────────────────────────────────────
 

@@ -53,41 +53,48 @@ class SessionManager:
 
     @contextmanager
     def _connection(self) -> Iterator[sqlite3.Connection]:
+        from src.cache_db.sqlite_utils import ensure_sqlite_schema
+
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(str(self.db_path), timeout=10.0)
         conn.row_factory = sqlite3.Row
         try:
             conn.execute("PRAGMA journal_mode=WAL;")
             conn.execute("PRAGMA synchronous=NORMAL;")
+            ensure_sqlite_schema(conn, "session_memory", self._create_tables)
             yield conn
         finally:
             conn.close()
 
+    @staticmethod
+    def _create_tables(conn: sqlite3.Connection) -> None:
+        cursor = conn.cursor()
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS chat_sessions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id TEXT NOT NULL,
+                role TEXT NOT NULL,
+                content TEXT NOT NULL,
+                metadata_json TEXT DEFAULT '{}',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        """)
+        cursor.execute("""
+            CREATE INDEX IF NOT EXISTS idx_chat_sessions_lookup
+            ON chat_sessions (session_id, created_at);
+        """)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS session_memory (
+                session_id TEXT PRIMARY KEY,
+                memory_json TEXT NOT NULL DEFAULT '{}',
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        """)
+        conn.commit()
+
     def _init_db(self):
         with self._lock, self._connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
-                CREATE TABLE IF NOT EXISTS chat_sessions (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    session_id TEXT NOT NULL,
-                    role TEXT NOT NULL,
-                    content TEXT NOT NULL,
-                    metadata_json TEXT DEFAULT '{}',
-                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-                );
-            """)
-            cursor.execute("""
-                CREATE INDEX IF NOT EXISTS idx_chat_sessions_lookup
-                ON chat_sessions (session_id, created_at);
-            """)
-            cursor.execute("""
-                CREATE TABLE IF NOT EXISTS session_memory (
-                    session_id TEXT PRIMARY KEY,
-                    memory_json TEXT NOT NULL DEFAULT '{}',
-                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-                );
-            """)
-            conn.commit()
+            self._create_tables(conn)
 
     def get_history(
         self,

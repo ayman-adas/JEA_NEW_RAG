@@ -22,36 +22,43 @@ class DocumentRegistry:
 
     @contextmanager
     def _connection(self) -> Iterator[sqlite3.Connection]:
+        from src.cache_db.sqlite_utils import ensure_sqlite_schema
+
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(str(self.db_path), timeout=10.0)
         try:
             conn.execute("PRAGMA journal_mode=WAL;")
             conn.execute("PRAGMA synchronous=NORMAL;")
+            ensure_sqlite_schema(conn, "processed_documents", self._create_tables)
             yield conn
         finally:
             conn.close()
 
+    @staticmethod
+    def _create_tables(conn: sqlite3.Connection) -> None:
+        cursor = conn.cursor()
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS processed_documents (
+                source_id TEXT PRIMARY KEY,
+                file_name TEXT NOT NULL,
+                file_path TEXT NOT NULL,
+                source_type TEXT NOT NULL,
+                content_hash TEXT NOT NULL,
+                total_pages INTEGER DEFAULT 1,
+                parsed_md_path TEXT DEFAULT '',
+                status TEXT DEFAULT 'active',
+                last_processed TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        """)
+        try:
+            cursor.execute("ALTER TABLE processed_documents ADD COLUMN parsed_md_path TEXT DEFAULT '';")
+        except sqlite3.OperationalError:
+            pass  # column already exists
+        conn.commit()
+
     def _init_db(self):
         with self._connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
-                CREATE TABLE IF NOT EXISTS processed_documents (
-                    source_id TEXT PRIMARY KEY,
-                    file_name TEXT NOT NULL,
-                    file_path TEXT NOT NULL,
-                    source_type TEXT NOT NULL,
-                    content_hash TEXT NOT NULL,
-                    total_pages INTEGER DEFAULT 1,
-                    parsed_md_path TEXT DEFAULT '',
-                    status TEXT DEFAULT 'active',
-                    last_processed TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-                );
-            """)
-            try:
-                cursor.execute("ALTER TABLE processed_documents ADD COLUMN parsed_md_path TEXT DEFAULT '';")
-            except sqlite3.OperationalError:
-                pass  # column already exists
-            conn.commit()
+            self._create_tables(conn)
 
     def register_document(self, doc_dict: Dict[str, Any], file_path: Path, status: str = "active"):
         with self._connection() as conn:

@@ -37,18 +37,30 @@ from src.config import (  # noqa: E402
 
 
 def reset_storage_db():
-    """Remove the dense store, the sparse store and the registry together (never one alone).
+    """Remove the dense store, the sparse store and processed document rows together.
 
-    The document catalog is kept: its LLM profiles are reused when a file is unchanged.
+    Only ``processed_documents`` is cleared inside ``REGISTRY_DB_PATH`` so live
+    chat sessions, tickets, and feedback stored in the same SQLite database survive
+    full re-indexing without downtime.
     """
-    print("[reset] Removing vector store, BM25 index and registry ...")
+    print("[reset] Removing vector store, BM25 index and document registry rows ...")
     if CHROMA_PERSIST_DIR.exists():
         shutil.rmtree(CHROMA_PERSIST_DIR, ignore_errors=True)
-    for path in (BM25_INDEX_PATH, REGISTRY_DB_PATH):
+    try:
+        os.remove(BM25_INDEX_PATH)
+    except FileNotFoundError:
+        pass
+    if REGISTRY_DB_PATH.exists():
+        import sqlite3
+        conn = sqlite3.connect(str(REGISTRY_DB_PATH), timeout=10.0)
         try:
-            os.remove(path)
-        except FileNotFoundError:
-            pass
+            if conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='processed_documents'"
+            ).fetchone():
+                conn.execute("DELETE FROM processed_documents;")
+                conn.commit()
+        finally:
+            conn.close()
     CHROMA_PERSIST_DIR.mkdir(parents=True, exist_ok=True)
     STORAGE_DIR.mkdir(parents=True, exist_ok=True)
 

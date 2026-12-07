@@ -21,51 +21,58 @@ class TicketRegistry:
 
     @contextmanager
     def _connection(self) -> Iterator[sqlite3.Connection]:
+        from src.cache_db.sqlite_utils import ensure_sqlite_schema
+
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(str(self.db_path), timeout=10.0)
         conn.row_factory = sqlite3.Row
         try:
             conn.execute("PRAGMA journal_mode=WAL;")
             conn.execute("PRAGMA synchronous=NORMAL;")
+            ensure_sqlite_schema(conn, "support_tickets", self._create_tables)
             yield conn
         finally:
             conn.close()
 
-    def _init_db(self):
-        with self._lock, self._connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
-                CREATE TABLE IF NOT EXISTS support_tickets (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    reference_id TEXT UNIQUE,
-                    title TEXT NOT NULL,
-                    content TEXT NOT NULL,
-                    priority TEXT DEFAULT 'MEDIUM',
-                    status TEXT DEFAULT 'open',
-                    department TEXT,
-                    user_phone TEXT,
-                    user_name TEXT,
-                    session_id TEXT,
-                    query TEXT,
-                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-                );
-            """)
+    @staticmethod
+    def _create_tables(conn: sqlite3.Connection) -> None:
+        cursor = conn.cursor()
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS support_tickets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                reference_id TEXT UNIQUE,
+                title TEXT NOT NULL,
+                content TEXT NOT NULL,
+                priority TEXT DEFAULT 'MEDIUM',
+                status TEXT DEFAULT 'open',
+                department TEXT,
+                user_phone TEXT,
+                user_name TEXT,
+                session_id TEXT,
+                query TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        """)
+        try:
+            cursor.execute("ALTER TABLE support_tickets ADD COLUMN department TEXT;")
+        except Exception:
+            pass
+        # Outbox columns: tickets recorded locally while the backend was down are re-sent later.
+        for ddl in (
+            "ALTER TABLE support_tickets ADD COLUMN sync_state TEXT DEFAULT 'synced';",
+            "ALTER TABLE support_tickets ADD COLUMN sync_attempts INTEGER DEFAULT 0;",
+            "ALTER TABLE support_tickets ADD COLUMN remote_id TEXT;",
+        ):
             try:
-                cursor.execute("ALTER TABLE support_tickets ADD COLUMN department TEXT;")
+                cursor.execute(ddl)
             except Exception:
                 pass
-            # Outbox columns: tickets recorded locally while the backend was down are re-sent later.
-            for ddl in (
-                "ALTER TABLE support_tickets ADD COLUMN sync_state TEXT DEFAULT 'synced';",
-                "ALTER TABLE support_tickets ADD COLUMN sync_attempts INTEGER DEFAULT 0;",
-                "ALTER TABLE support_tickets ADD COLUMN remote_id TEXT;",
-            ):
-                try:
-                    cursor.execute(ddl)
-                except Exception:
-                    pass
-            conn.commit()
+        conn.commit()
+
+    def _init_db(self):
+        with self._lock, self._connection() as conn:
+            self._create_tables(conn)
 
     def create_ticket(
         self,

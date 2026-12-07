@@ -93,3 +93,27 @@ def test_session_get_and_delete_endpoints(tmp_path: Path, monkeypatch):
         assert mgr.get_history("s-api") == []
     finally:
         app.dependency_overrides.pop(verify_user_key, None)
+
+
+def test_session_manager_self_heals_if_db_recreated_without_session_tables(tmp_path: Path):
+    import sqlite3
+
+    db_file = tmp_path / "shared_registry.db"
+    mgr = SessionManager(db_path=db_file)
+    mgr.remember_user_context("s-1", {"phone": "0791234567"})
+
+    # Simulate another process deleting and recreating registry.db with only document tables
+    for suffix in ("", "-wal", "-shm"):
+        p = Path(str(db_file) + suffix)
+        if p.exists():
+            p.unlink()
+    conn = sqlite3.connect(str(db_file))
+    conn.execute("CREATE TABLE processed_documents (source_id TEXT PRIMARY KEY);")
+    conn.commit()
+    conn.close()
+
+    # Subsequent calls on the live singleton must auto-recreate session tables instead of crashing
+    assert mgr.assert_session_access("s-1", "100006") is True
+    assert not mgr.get_owner("s-1")
+    mgr.remember_user_context("s-1", {"engineer_number": "100006"})
+    assert mgr.get_owner("s-1") == "100006"
