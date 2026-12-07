@@ -52,6 +52,19 @@ def _settings(provider: str) -> Tuple[str, str, str]:
                 os.getenv("ANTHROPIC_BASE_URL", "https://api.anthropic.com"))
     from src import config
 
+    if provider == "ollama":
+        base = (os.getenv("OLLAMA_BASE_URL") or config.OLLAMA_BASE_URL or "http://localhost:11434").rstrip("/")
+        if not base.endswith("/v1"):
+            base = f"{base}/v1"
+        model = (
+            os.getenv("VISION_MODEL")
+            or os.getenv("OLLAMA_VISION_MODEL")
+            or config.OLLAMA_VISION_MODEL
+            or config.OLLAMA_CHAT_MODEL
+            or "qwen2.5vl:7b"
+        )
+        return os.getenv("LLM_API_KEY") or "ollama", model, base
+
     if config.LLM_PROVIDER == "anthropic":
         return config.OPENAI_API_KEY.strip(), os.getenv("VISION_MODEL") or config.OPENAI_MODEL, config.OPENAI_BASE_URL
     return config.LLM_API_KEY.strip(), config.VISION_MODEL, config.LLM_BASE_URL
@@ -118,7 +131,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--pdf-dir", action="append", default=None,
                         help="folder searched recursively for PDFs (repeatable; default: the official folders)")
     parser.add_argument("--out-dir", default=str(config.CONVERTED_DIR), help="review folder for the .md output")
-    parser.add_argument("--provider", default=os.getenv("VISION_PROVIDER", "openai"), choices=["openai", "anthropic"])
+    parser.add_argument("--provider", default=os.getenv("VISION_PROVIDER", "openai"),
+                        choices=["openai", "anthropic", "ollama"])
     parser.add_argument("--model", default=None, help="override the vision model")
     parser.add_argument("--limit", type=int, default=None, help="convert only the first N PDFs")
     parser.add_argument("--only", nargs="+", default=None, metavar="TEXT",

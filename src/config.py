@@ -125,7 +125,11 @@ _raw_fast = os.getenv("LLM_FAST_MODEL", "").strip()
 if LLM_PROVIDER == "ollama" and any(x in _raw_fast.lower() for x in ("claude", "gpt-")):
     _raw_fast = ""
 LLM_FAST_MODEL = _raw_fast or LLM_MODEL
-VISION_MODEL = os.getenv("VISION_MODEL") or LLM_MODEL
+OLLAMA_VISION_MODEL = os.getenv("OLLAMA_VISION_MODEL", "").strip()
+VISION_MODEL = (
+    os.getenv("VISION_MODEL")
+    or (OLLAMA_VISION_MODEL if LLM_PROVIDER == "ollama" and OLLAMA_VISION_MODEL else LLM_MODEL)
+)
 LLM_TIMEOUT_SEC = float(os.getenv("LLM_TIMEOUT_SEC", "360"))
 LLM_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "4000"))
 LLM_FALLBACK_PROVIDER = os.getenv("LLM_FALLBACK_PROVIDER", "").strip().lower()
