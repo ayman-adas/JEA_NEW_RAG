@@ -280,7 +280,8 @@ def build_messages(
 def parse_composition(data: Dict[str, Any]) -> Composition:
     c = Composition(raw=data)
     c.action = data.get("action") if data.get("action") in ACTIONS else "answer"
-    c.answer = str(data.get("answer") or "").strip()
+    raw_ans = data.get("answer") or data.get("reply") or data.get("response") or data.get("message") or ""
+    c.answer = str(raw_ans).strip()
     for cl in data.get("claims") or []:
         if isinstance(cl, dict) and str(cl.get("quote") or "").strip():
             try:

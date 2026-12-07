@@ -769,3 +769,18 @@ def test_parser_strips_staff_summary_tables():
     # CMP-02 must be parsed separately and not contaminated
     cmp02 = next(f for f in book.flows if f.code == "CMP-02")
     assert len(cmp02.turns) == 2
+
+
+def test_verifier_rejects_wrong_fund_substitution():
+    pack = EvidencePack(evidence=[
+        Evidence(n=1, kind="official", title="صناديق النقابة",
+                 text="يمكن للعضو الاشتراك في صندوق التكافل الاجتماعي لتوفير المساعدات المالية."),
+    ])
+    wrong_comp = parse_composition({
+        "action": "answer",
+        "answer": "نعم، يمكن للعضو الاشتراك في صندوق التكافل الاجتماعي. [المصدر S1-1]",
+        "citations": ["S1-1"],
+    })
+    v = check(wrong_comp, pack, "كيف اشترك بصندوق التقاعد؟")
+    assert not v.ok
+    assert any("صندوق التقاعد" in p for p in v.problems)

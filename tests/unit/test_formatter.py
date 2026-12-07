@@ -51,3 +51,12 @@ def test_format_spacing_and_newlines():
     formatted = format_assistant_reply(raw, lang="ar")
     assert "تجريبية." in formatted
     assert "\n\n\n" not in formatted
+
+
+def test_strip_sentence_id_citation_markers():
+    raw = "الاشتراك الزامي للأعضاء [المصدر S1-1] حسب النظام [S1-2] [Source 1]."
+    formatted = format_assistant_reply(raw, lang="ar")
+    assert "[المصدر" not in formatted
+    assert "[S1-2]" not in formatted
+    assert "[Source" not in formatted
+    assert "الاشتراك الزامي للأعضاء حسب النظام." in formatted

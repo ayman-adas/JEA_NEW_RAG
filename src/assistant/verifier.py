@@ -37,10 +37,20 @@ from .retrieval import EvidencePack
 
 logger = logging.getLogger("assistant.verifier")
 
-_CITE_RE = re.compile(r"\[\s*(?:المصدر|Source)\s*(\d+)\s*\]", re.IGNORECASE)
+_CITE_RE = re.compile(r"\[\s*(?:المصدر|Source)\s*S?(\d+)(?:-\d+)?\s*\]", re.IGNORECASE)
 _NUM_RE = re.compile(r"\d+(?:[.,]\d+)*")
 _LIST_NUM_RE = re.compile(r"^\s*\d{1,2}[.)\-]\s", re.MULTILINE)
 _QUOTE_COVERAGE = 0.85
+
+# Distinct guild funds: if a member asks specifically about one fund, a reply
+# that substitutes a different fund without addressing the requested one is rejected.
+_FUND_TOPICS = (
+    ("صندوق التقاعد", ("تقاعد", "تقاعدي", "تقاعدية")),
+    ("صندوق التكافل الاجتماعي", ("تكافل", "تكافلي", "تكافلية")),
+    ("صندوق التأمين الصحي", ("التامين الصحي", "تامين صحي")),
+    ("صندوق التأمين الاجتماعي", ("التامين الاجتماعي", "تامين اجتماعي")),
+    ("صندوق المسؤولية الاجتماعية", ("المسؤوليه الاجتماعيه", "مسؤوليه اجتماعيه")),
+)
 
 
 def _canon_number(raw: str) -> str:
@@ -258,6 +268,25 @@ def check(comp: Composition, pack: EvidencePack, member_text: str) -> Verdict:
         problems.append("A factual answer must include at least one claim with an exact quote.")
     if comp.action == "answer" and not pack.evidence:
         problems.append("There are no sources, so the reply cannot state facts: use not_found.")
+
+    # Fund-confusion guard (e.g. answering صندوق التكافل الاجتماعي when asked about صندوق التقاعد)
+    if comp.action == "answer" and member_text and answer:
+        norm_q = normalize_arabic(member_text).lower()
+        norm_a = normalize_arabic(answer).lower()
+        asked_funds = [name for name, kws in _FUND_TOPICS if any(k in norm_q for k in kws)]
+        if len(asked_funds) == 1:
+            target_fund = asked_funds[0]
+            target_kws = next(kws for name, kws in _FUND_TOPICS if name == target_fund)
+            if not any(k in norm_a for k in target_kws):
+                wrong_funds = [
+                    name for name, kws in _FUND_TOPICS
+                    if name != target_fund and any(k in norm_a for k in kws)
+                ]
+                if wrong_funds:
+                    problems.append(
+                        f"Your reply is about {wrong_funds[0]}, but the member asked about {target_fund}. "
+                        f"Cite only sources about {target_fund}, or use not_found if not present."
+                    )
 
     # Foundational Guild baseline numbers (Law No. 15 of 1972, 6 divisions) + live Jordan current year
     from src.core.clock import strip_today_date_spans, today_allowed_numbers

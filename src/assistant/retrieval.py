@@ -330,7 +330,12 @@ class EvidenceRetriever:
         vectors: Dict[str, Any] = {}
         if u.needs_search:
             t_emb = time.perf_counter()
-            vectors = self._embed_all(u.all_queries() + flow_queries)
+            embed_queries = list(u.all_queries()) + list(flow_queries)
+            for sq in u.sub_questions:
+                joined_q = f"{sq.question} {' '.join(sq.search_queries)} {u.standalone_question}"
+                embed_queries.extend(expand_health_insurance_queries(joined_q))
+                embed_queries.extend(expand_pension_queries(joined_q))
+            vectors = self._embed_all(embed_queries)
             if timings is not None:
                 timings["embedding"] = round((time.perf_counter() - t_emb) * 1000.0, 1)
         if u.needs_search and u.intent != "personal_data":
