@@ -68,8 +68,10 @@ MODERATION_WEBHOOK_URL = os.getenv("MODERATION_WEBHOOK_URL", "")
 MODERATION_WEBHOOK_TOKEN = os.getenv("MODERATION_WEBHOOK_TOKEN", "")
 MODERATION_WEBHOOK_TIMEOUT = float(os.getenv("MODERATION_WEBHOOK_TIMEOUT", "3.0"))
 
-# ─── Language model (Anthropic, Ollama, OpenAI, vLLM) ───
+# ─── Language model (Anthropic, Ollama, Qwen4 Remote API, OpenAI, vLLM) ───
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "").strip().lower()
+if LLM_PROVIDER in ("qwen", "qwen4-api", "remote_qwen"):
+    LLM_PROVIDER = "qwen4"
 
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "").strip()
 ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5").strip()
@@ -82,6 +84,11 @@ OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o").strip()
 
 OLLAMA_BASE_URL = (os.getenv("OLLAMA_BASE_URL") or "http://localhost:11434").rstrip("/")
 OLLAMA_CHAT_MODEL = os.getenv("OLLAMA_CHAT_MODEL", "qwen2.5:14b-instruct").strip()
+
+QWEN4_BASE_URL = (os.getenv("QWEN4_BASE_URL") or "https://869f-149-200-200-134.ngrok-free.app/v1").rstrip("/")
+QWEN4_API_KEY = os.getenv("QWEN4_API_KEY", "").strip()
+QWEN4_MODEL = os.getenv("QWEN4_MODEL", "Qwen4-35B-A3B").strip()
+QWEN4_FAST_MODEL = (os.getenv("QWEN4_FAST_MODEL") or QWEN4_MODEL).strip()
 
 # Deduce provider if not explicitly specified
 if not LLM_PROVIDER:
@@ -116,14 +123,29 @@ elif LLM_PROVIDER == "ollama":
     if any(x in env_model.lower() for x in ("claude", "gpt-")):
         env_model = ""
     LLM_MODEL = env_model or OLLAMA_CHAT_MODEL
+elif LLM_PROVIDER == "qwen4":
+    env_base = os.getenv("LLM_BASE_URL", "").strip()
+    if any(x in env_base.lower() for x in ("anthropic", "api.openai.com", "localhost:11434", "ollama:11434")):
+        env_base = ""
+    raw_base = env_base or QWEN4_BASE_URL
+    if not raw_base.endswith("/v1"):
+        raw_base = f"{raw_base.rstrip('/')}/v1"
+    LLM_BASE_URL = raw_base
+    LLM_API_KEY = QWEN4_API_KEY or os.getenv("LLM_API_KEY") or "qwen4"
+    env_model = os.getenv("LLM_MODEL", "").strip()
+    if any(x in env_model.lower() for x in ("claude", "gpt-")):
+        env_model = ""
+    LLM_MODEL = env_model or QWEN4_MODEL or "Qwen4-35B-A3B"
 else:  # openai or other openai-compatible endpoint
     LLM_BASE_URL = (os.getenv("LLM_BASE_URL") or OPENAI_BASE_URL).rstrip("/")
     LLM_API_KEY = os.getenv("LLM_API_KEY") or OPENAI_API_KEY
     LLM_MODEL = os.getenv("LLM_MODEL") or OPENAI_MODEL
 
 _raw_fast = os.getenv("LLM_FAST_MODEL", "").strip()
-if LLM_PROVIDER == "ollama" and any(x in _raw_fast.lower() for x in ("claude", "gpt-")):
+if LLM_PROVIDER in ("ollama", "qwen4") and any(x in _raw_fast.lower() for x in ("claude", "gpt-")):
     _raw_fast = ""
+if LLM_PROVIDER == "qwen4" and not _raw_fast:
+    _raw_fast = QWEN4_FAST_MODEL
 LLM_FAST_MODEL = _raw_fast or LLM_MODEL
 OLLAMA_VISION_MODEL = os.getenv("OLLAMA_VISION_MODEL", "").strip()
 VISION_MODEL = (

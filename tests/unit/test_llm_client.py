@@ -124,3 +124,70 @@ class TestLLMClient:
         llm = LLMClient(provider="anthropic", api_key="sk-ant-test", model="claude-sonnet-5-5")
         tokens = list(llm.chat_stream([{"role": "user", "content": "hi"}]))
         assert "".join(tokens) == "Hello world!"
+
+    def test_qwen4_injects_claude_system_prompt_only_and_handles_json_stream(self, monkeypatch):
+        captured_chat = {}
+
+        def post(url, headers, json, timeout, stream=False):
+            captured_chat["url"] = url
+            captured_chat["headers"] = headers
+            captured_chat["json"] = json
+            resp = MagicMock(status_code=200)
+            if stream:
+                import json as json_mod
+                resp.iter_lines.return_value = [
+                    json_mod.dumps({"choices": [{"message": {"content": "streamed reply"}, "finish_reason": "stop"}]})
+                ]
+            else:
+                resp.json.return_value = {
+                    "choices": [{"message": {"content": '{"action": "answer", "answer": "ok"}'}, "finish_reason": "stop"}]
+                }
+            return resp
+
+        monkeypatch.setattr(client_mod.requests, "post", post)
+        orig_msgs = [
+            {"role": "system", "content": "You are the JEA assistant."},
+            {"role": "user", "content": "مرحبا"},
+        ]
+
+        qwen4_llm = LLMClient(
+            provider="qwen4",
+            base_url="https://example.ngrok-free.app/v1",
+            api_key="qwen4",
+            model="Qwen4-35B-A3B",
+        )
+        res = qwen4_llm.chat_json(orig_msgs)
+        assert res == {"action": "answer", "answer": "ok"}
+        assert captured_chat["headers"]["ngrok-skip-browser-warning"] == "true"
+        assert captured_chat["headers"]["X-Provider"] == "qwen"
+        sent_sys = captured_chat["json"]["messages"][0]["content"]
+        assert "[CLAUDE-PARITY BEHAVIORAL LAYER]" in sent_sys
+        assert orig_msgs[0]["content"] == "You are the JEA assistant."  # caller list not mutated
+
+        # Non-SSE single JSON completion on stream=True must still yield tokens
+        streamed = "".join(qwen4_llm.chat_stream([{"role": "user", "content": "مرحبا"}]))
+        assert streamed == "streamed reply"
+        assert captured_chat["json"]["messages"][0]["role"] == "system"
+        assert "[CLAUDE-PARITY BEHAVIORAL LAYER]" in captured_chat["json"]["messages"][0]["content"]
+
+        # Non-qwen4 providers must keep original system prompt unchanged
+        openai_llm = LLMClient(provider="openai", base_url="http://localhost:11434/v1", api_key="ollama", model="qwen2.5:7b")
+        openai_llm.chat_json(orig_msgs)
+        assert "[CLAUDE-PARITY BEHAVIORAL LAYER]" not in captured_chat["json"]["messages"][0]["content"]
+
+    def test_qwen4_config_provider_selection(self, monkeypatch):
+        import importlib
+        import src.config as cfg_mod
+
+        try:
+            monkeypatch.setenv("LLM_PROVIDER", "qwen4")
+            monkeypatch.setenv("QWEN4_BASE_URL", "https://869f-149-200-200-134.ngrok-free.app/v1")
+            monkeypatch.setenv("QWEN4_MODEL", "Qwen4-35B-A3B")
+            reloaded = importlib.reload(cfg_mod)
+            assert reloaded.LLM_PROVIDER == "qwen4"
+            assert reloaded.LLM_BASE_URL == "https://869f-149-200-200-134.ngrok-free.app/v1"
+            assert reloaded.LLM_MODEL == "Qwen4-35B-A3B"
+            assert reloaded.LLM_FAST_MODEL == "Qwen4-35B-A3B"
+        finally:
+            monkeypatch.undo()
+            importlib.reload(cfg_mod)

@@ -784,3 +784,77 @@ def test_verifier_rejects_wrong_fund_substitution():
     v = check(wrong_comp, pack, "كيف اشترك بصندوق التقاعد؟")
     assert not v.ok
     assert any("صندوق التقاعد" in p for p in v.problems)
+
+
+def test_turn1_financial_ticket_chip_fast_path_and_find_open_resilience(monkeypatch):
+    import src.llm as llm_mod
+    from src.assistant import understanding as u_mod
+    from src.cache_db import ticket_registry as tr_mod
+
+    monkeypatch.setattr(llm_mod, "get_llm", lambda: (_ for _ in ()).throw(AssertionError("LLM must not be called")))
+    u1 = u_mod.understand("فتح تذكرة دعم مشكلة مالية")
+    u2 = u_mod.understand("فتح تذكرة دعم (مشكلة مالية)")
+    for u in (u1, u2):
+        assert u.intent == "transfer_request"
+        assert u.department == "الدائرة المالية"
+
+    # Even if understand() is real and ticket_registry.find_open throws, engine still creates ticket
+    eng, _, tickets, _ = _engine(monkeypatch, u1, [])
+    monkeypatch.setattr(engine_mod, "understand", u_mod.understand)
+    monkeypatch.setattr(tr_mod.ticket_registry, "find_open", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("sqlite locked")))
+    res = eng.respond("فتح تذكرة دعم (مشكلة مالية)", session_id="sess_fin_chip")
+    assert res["action"] == "transfer_now"
+    assert res["escalated"] is True
+    assert len(tickets) == 1
+    assert tickets[0]["department"] == "الدائرة المالية"
+
+
+def test_domain_query_expansions_for_offices_pension_and_family_insurance():
+    from src.assistant.retrieval import (
+        expand_health_insurance_queries,
+        expand_office_registration_queries,
+        expand_pension_queries,
+    )
+
+    for phrasing in (
+        "ما هي شروط تسجيل المكاتب الهندسية؟",
+        "بدي افتح مكتب هندسي شو المطلوب؟",
+        "كيف ارخص مكتب استشاري؟",
+    ):
+        exp = expand_office_registration_queries(phrasing)
+        assert exp and any("سجل المكاتب" in q for q in exp)
+
+    pension_exp = expand_pension_queries("ما هي شرائح صندوق التقاعد؟")
+    assert any("150" in q and "1000" in q for q in pension_exp)
+
+    health_exp = expand_health_insurance_queries("ما الوثائق المطلوبة لإضافة أفراد العائلة إلى التأمين الصحي؟")
+    assert any("دفتر عائلة" in q for q in health_exp)
+
+
+def test_crawler_extract_markdown_preserves_timeline_years():
+    from bs4 import BeautifulSoup
+    import sys
+    from pathlib import Path
+    tools_dir = str(Path(__file__).resolve().parents[2] / "tools")
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
+    from crawl_jea_website import extract_markdown
+
+    html = """
+    <div id="MainContent_DivContent">
+      <h3>التأسيس والمسيرة التاريخية</h3>
+      <div class="about-timeline-item">
+        <div class="about-year">1948</div>
+        <p class="about-timeline-text">تأسست نقابة المهندسين الأردنيين كجمعية للمهندسين</p>
+      </div>
+      <div class="about-timeline-item">
+        <div class="about-year">1958</div>
+        <p class="about-timeline-text">انعقدت أول هيئة عامة لنقابة أصحاب المهن الهندسية</p>
+      </div>
+    </div>
+    """
+    soup = BeautifulSoup(html, "lxml")
+    md = extract_markdown(soup.find(id="MainContent_DivContent"))
+    assert "1948" in md
+    assert "1958" in md
+    assert "تأسست نقابة المهندسين الأردنيين" in md

@@ -166,18 +166,55 @@ def expand_health_insurance_queries(text: str) -> List[str]:
         expansions.append("نسب التغطية داخل المستشفى باستثناء الامراض المزمنة 85% وللأمراض المزمنة")
         expansions.append("نسب التغطية التأمينية داخل المستشفى الشبكة الطبية المعتمدة للأمراض المزمنة")
 
+    if any(w in text for w in ("عائلة", "عائلت", "اسرة", "أسرة", "أفراد", "افراد", "زوج", "اولاد", "أولاد", "ابناء", "أبناء", "منتفع", "اضافة", "إضافة")):
+        expansions.append("الشروط العامة للإشتراك في التأمين الصحي إحضار دفتر عائلة ساري المفعول صورة شخصية ملونة براءة ذمة")
+        expansions.append("إدخال المنتفعين الأولاد الذكور غير المتزوجين البنات العازبات أو المطلقات شريطة وجود دفتر العائلة")
+
     return expansions
 
 
 def expand_pension_queries(text: str) -> List[str]:
-    """Expand pension subscription queries to match Bylaw Article 12 and fund FAQs."""
+    """Expand pension subscription queries to match Bylaw Article 12, brackets (Article 14), and fund FAQs."""
     if not text or not any(w in text for w in ("تقاعد", "تقاعدي", "تقاعدية", "شريحة", "شرائح")):
         return []
     expansions: List[str] = []
     if any(w in text for w in ("اشترك", "اشتراك", "يشترك", "تشترك", "التحاق", "انتساب", "الزامي", "إلزامي", "اجباري", "إجباري", "كيف")):
         expansions.append("المادة 12 العضوية يعتبر العضو في النقابة مشتركا حكما في صندوق التقاعد اعتبارا من تاريخ اشتراكه بالنقابة")
         expansions.append("الزامية الاشتراك في صندوق التقاعد للمهندسين شريحة 350 شريحة 150 التخرج")
+    if any(w in text for w in ("شريحة", "شرائح", "قسط", "أقساط", "اقساط", "مبلغ", "متوفرة", "جدول")):
+        expansions.append("الشرائح التقاعدية المتوفرة 150 200 280 350 400 500 600 800 1000 سنوات التخرج")
+        expansions.append("المادة 14 القسط التقاعدي الشهري الشريحة الأساسية 150 الشرائح المجمدة 200 280 400")
     return expansions
+
+
+def expand_office_registration_queries(text: str) -> List[str]:
+    """Normalize diverse phrasings of engineering office/firm registration queries."""
+    if not text:
+        return []
+    from src.normalization import normalize_arabic
+
+    norm = normalize_arabic(text)
+    has_office = any(w in norm for w in ("مكتب", "مكاتب", "شركة هندسية", "شركات هندسية", "استشاري"))
+    has_intent = any(w in norm for w in (
+        "سجل", "فتح", "رخص", "اسس", "نشا", "شروط", "شرط", "متطلب",
+        "وثائق", "وثيقة", "اوراق", "مواعيد", "تصنيف", "ممارس", "اجراء",
+    ))
+    if not (has_office and has_intent):
+        return []
+    return [
+        "المادة 4 شروط التسجيل في سجل المكاتب أردني الجنسية متفرغا 7 سنوات 3 سنوات تصميم",
+        "المتطلبات القانونية لتسجيل المكاتب الهندسية الشروط الفنية لتسجيل المكاتب الهندسية",
+        "الوثائق المطلوبة لتسجيل مكتب أو شركة هندسية مواعيد تسجيل المكاتب الهندسية الجديدة",
+    ]
+
+
+def _expand_domain_queries(text: str) -> List[str]:
+    """Collect all domain-specific query expansions for retrieval and embedding."""
+    return (
+        expand_health_insurance_queries(text)
+        + expand_pension_queries(text)
+        + expand_office_registration_queries(text)
+    )
 
 
 class EvidenceRetriever:
@@ -260,10 +297,7 @@ class EvidenceRetriever:
         from . import lexicon
         for sq in u.sub_questions:
             joined_q = f"{sq.question} {' '.join(sq.search_queries)} {u.standalone_question}"
-            domain_extra = (
-                expand_health_insurance_queries(joined_q)
-                + expand_pension_queries(joined_q)
-            )
+            domain_extra = _expand_domain_queries(joined_q)
             lex_extra: List[str] = []
             if lexicon.ENABLED and _ARABIC.search(sq.question or ""):
                 lex = lexicon.restate(sq.question)
@@ -333,8 +367,7 @@ class EvidenceRetriever:
             embed_queries = list(u.all_queries()) + list(flow_queries)
             for sq in u.sub_questions:
                 joined_q = f"{sq.question} {' '.join(sq.search_queries)} {u.standalone_question}"
-                embed_queries.extend(expand_health_insurance_queries(joined_q))
-                embed_queries.extend(expand_pension_queries(joined_q))
+                embed_queries.extend(_expand_domain_queries(joined_q))
             vectors = self._embed_all(embed_queries)
             if timings is not None:
                 timings["embedding"] = round((time.perf_counter() - t_emb) * 1000.0, 1)

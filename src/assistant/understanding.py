@@ -515,6 +515,38 @@ def understand(
             from_model=False,
         )
 
+    # Explicit Turn-1 ticket/transfer requests ("فتح تذكرة دعم مشكلة مالية", etc.)
+    # bypass the 7B LLM intent classifier so UI chips and direct ticket requests
+    # never intermittently fail or misroute into RAG.
+    if not has_prior_offer:
+        from src.normalization import normalize_arabic
+
+        norm_clean = normalize_arabic(clean_msg)
+        if any(m in clean_msg or normalize_arabic(m) in norm_clean for m in explicit_ticket_markers):
+            if not re.match(r"^(?:كيف|شو|ما\s+هي|هل|متى|اين|لماذا|how\s|what\s|why\s|when\s)", norm_clean):
+                inferred_dept = "الاستعلامات العامة"
+                for kws, dept in (
+                    (("مال", "دفتر شيكات", "دفع", "فاتور", "رسوم", "تقسيط"), "الدائرة المالية"),
+                    (("تامين صحي", "التامين الصحي", "طباب", "علاج", "رعاية"), "صندوق التأمين الصحي"),
+                    (("تقاعد", "راتب تقاعدي"), "صندوق التقاعد"),
+                    (("تكافل",), "صندوق التكافل"),
+                    (("مكتب", "مكاتب", "شرك"), "هيئة الشركات والمكاتب الهندسية"),
+                    (("دعم فني", "تطبيق", "موقع", "بواب", "الكترون", "كلمة مرور"), "الدعم الفني للخدمات الإلكترونية"),
+                    (("تسجيل", "قبول", "انتساب", "عضو"), "قسم القبول والتسجيل"),
+                ):
+                    if any(k in norm_clean for k in kws):
+                        inferred_dept = dept
+                        break
+                return Understanding(
+                    message=message,
+                    language="en" if (clean_msg.isascii() and not _ARABIC.search(message)) else "ar",
+                    intent="transfer_request",
+                    standalone_question=message.strip(),
+                    sub_questions=[],
+                    case_summary=message.strip(),
+                    department=inferred_dept,
+                )
+
     llm = get_llm()
     if not llm.configured:
         return _fallback(message, lang, history=history)

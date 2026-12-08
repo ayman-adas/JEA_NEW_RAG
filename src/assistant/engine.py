@@ -453,9 +453,12 @@ class AssistantEngine:
         summary = transfer.get("summary") or u.case_summary or u.standalone_question
         question = transfer.get("question") or u.standalone_question
         if session_id:
-            existing = ticket_registry.find_open(session_id, summary, 180)
-            if existing:
-                return True, existing.get("reference_id") or existing.get("id")
+            try:
+                existing = ticket_registry.find_open(session_id, summary, 180)
+                if existing:
+                    return True, existing.get("reference_id") or existing.get("id")
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Ticket deduplication lookup failed; continuing create: %s", exc)
 
         turns = self._extract_relevant_ticket_turns(
             history=history,

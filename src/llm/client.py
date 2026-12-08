@@ -40,6 +40,15 @@ _FENCE_RE = re.compile(r"^\s*```(?:json)?\s*|\s*```\s*$", re.IGNORECASE)
 _THINK_RE = re.compile(r"<\s*(think|thinking|reasoning)\s*>.*?</\s*\1\s*>", re.IGNORECASE | re.DOTALL)
 _RETRYABLE = (408, 409, 429, 500, 502, 503, 504)
 _MAX_BUDGET = 16000
+_QWEN4_CLAUDE_MARKER = "[CLAUDE-PARITY BEHAVIORAL LAYER]"
+_QWEN4_CLAUDE_SYSTEM_PROMPT = (
+    f"\n\n{_QWEN4_CLAUDE_MARKER}\n"
+    "Operate with the analytical rigor, restraint, honesty, and structural precision of Claude Sonnet:\n"
+    "1. Strict Evidence Grounding: State facts, numbers, dates, percentages, fees, and conditions ONLY when explicitly written in the supplied sources. Never extrapolate, guess, merge rules across categories/years/programs, or fabricate quotes or citations. If a fact is absent, state so plainly.\n"
+    "2. Meticulous Table & Fine-Print Precision: Inspect every table column header, row label, age/year bracket, footnote, asterisk, and exclusion or exception clause without omitting critical qualifiers.\n"
+    "3. Direct, Zero-Fluff Peer Tone: Lead immediately with the answer; avoid conversational filler, self-referential AI disclaimers, unnecessary apologies, and generic closings.\n"
+    "4. Exact Output Contract Discipline: Follow the requested output schema strictly. When JSON is requested, return ONLY one valid raw JSON object matching the schema—no markdown fences, no leaked reasoning, and no trailing prose."
+)
 
 
 class LLMError(RuntimeError):
@@ -182,6 +191,8 @@ class LLMClient:
     ):
         if provider:
             self.provider = provider.lower()
+        elif LLM_PROVIDER == "qwen4" and (not base_url or base_url.rstrip("/") == LLM_BASE_URL):
+            self.provider = "qwen4"
         elif "anthropic.com" in (base_url or "") or (LLM_PROVIDER == "anthropic" and (not base_url or "anthropic" in base_url)):
             self.provider = "anthropic"
         else:
@@ -361,6 +372,34 @@ class LLMClient:
         logger.warning("Anthropic LLM call failed (%s): %s", model, last_error)
         raise LLMError(last_error or "The Anthropic model call failed.")
 
+    def _prepare_messages(self, messages: List[Dict[str, str]]) -> List[Dict[str, str]]:
+        """Inject the Claude-parity behavioral layer ONLY into the system prompt for qwen4."""
+        if self.provider != "qwen4":
+            return messages
+        updated: List[Dict[str, str]] = []
+        has_system = False
+        for msg in messages:
+            copied = dict(msg)
+            if copied.get("role") == "system":
+                has_system = True
+                content = copied.get("content") or ""
+                if _QWEN4_CLAUDE_MARKER not in content:
+                    copied["content"] = f"{content}{_QWEN4_CLAUDE_SYSTEM_PROMPT}".strip()
+            updated.append(copied)
+        if not has_system:
+            updated.insert(0, {"role": "system", "content": _QWEN4_CLAUDE_SYSTEM_PROMPT.strip()})
+        return updated
+
+    def _openai_headers(self) -> Dict[str, str]:
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        if self.provider == "qwen4" or "ngrok" in (self.base_url or "").lower():
+            headers["ngrok-skip-browser-warning"] = "true"
+        if self.provider == "qwen4":
+            headers["X-Provider"] = "qwen"
+        return headers
+
     def _chat_primary(
         self,
         messages: List[Dict[str, str]],
@@ -372,6 +411,7 @@ class LLMClient:
     ) -> str:
         if not self.configured:
             raise LLMError("No language model is configured (set LLM_BASE_URL / LLM_MODEL).")
+        messages = self._prepare_messages(messages)
         model = self.fast_model if fast else self.model
         if self.provider == "anthropic":
             return self._chat_anthropic(model, messages, temperature, max_tokens)
@@ -380,9 +420,7 @@ class LLMClient:
             payload["temperature"] = temperature
         if json_mode:
             payload["response_format"] = {"type": "json_object"}
-        headers = {"Content-Type": "application/json"}
-        if self.api_key:
-            headers["Authorization"] = f"Bearer {self.api_key}"
+        headers = self._openai_headers()
 
         last_error = ""
         attempt, adaptations, grown = 0, 0, 0
@@ -622,9 +660,7 @@ class LLMClient:
         }
         if model not in self._no_temperature and 0.0 < temperature <= 1.0:
             payload["temperature"] = temperature
-        headers = {"Content-Type": "application/json"}
-        if self.api_key:
-            headers["Authorization"] = f"Bearer {self.api_key}"
+        headers = self._openai_headers()
 
         url = f"{self.base_url}/chat/completions"
         try:
@@ -641,13 +677,16 @@ class LLMClient:
             raise LLMError(f"HTTP {resp.status_code}: {body}")
 
         finish_reason = None
+        saw_sse = False
+        raw_lines: List[str] = []
         for raw_line in resp.iter_lines(decode_unicode=True):
             if not raw_line:
                 continue
             line = raw_line if isinstance(raw_line, str) else raw_line.decode("utf-8")
             if line.startswith("data: "):
+                saw_sse = True
                 data_str = line[6:].strip()
-                if data_str == "[DONE]":
+                if not data_str or data_str == "[DONE]":
                     break
                 try:
                     event = json.loads(data_str)
@@ -661,6 +700,21 @@ class LLMClient:
                             yield content
                 except Exception:
                     continue
+            elif not saw_sse:
+                raw_lines.append(line)
+
+        if not saw_sse and raw_lines:
+            try:
+                body = json.loads("".join(raw_lines))
+                choice = (body.get("choices") or [{}])[0]
+                if choice.get("finish_reason"):
+                    finish_reason = choice.get("finish_reason")
+                content = (choice.get("message") or {}).get("content") or ""
+                cleaned = _THINK_RE.sub("", content).strip()
+                if cleaned:
+                    yield cleaned
+            except Exception:
+                pass
         if finish_reason == "length":
             raise LLMTruncatedError(f"OpenAI stream cut off at max_tokens={max_tokens}")
 
@@ -674,6 +728,7 @@ class LLMClient:
     ) -> Generator[str, None, None]:
         if not self.configured:
             raise LLMError("No language model is configured (set LLM_BASE_URL / LLM_MODEL).")
+        messages = self._prepare_messages(messages)
         model = self.fast_model if fast else self.model
         if self.provider == "anthropic":
             yield from self._chat_anthropic_stream(model, messages, temperature, max_tokens)

@@ -58,7 +58,8 @@ def extract_markdown(tag) -> str:
     """Convert an HTML container into clean markdown text."""
     clean_element(tag)
     lines = []
-    for el in tag.find_all(["h1", "h2", "h3", "h4", "h5", "h6", "p", "li", "tr", "table"]):
+    block_tags = ["h1", "h2", "h3", "h4", "h5", "h6", "p", "li", "tr", "table", "div"]
+    for el in tag.find_all(["h1", "h2", "h3", "h4", "h5", "h6", "p", "li", "tr", "table", "div"]):
         name = el.name
         if name in ("h1", "h2"):
             t = el.get_text(strip=True)
@@ -84,6 +85,11 @@ def extract_markdown(tag) -> str:
             cells = [c.get_text(strip=True) for c in el.find_all(["th", "td"])]
             if any(cells):
                 lines.append("| " + " | ".join(cells) + " |")
+        elif name == "div" and not el.find(block_tags):
+            # Capture leaf <div> nodes such as timeline years ("1948", "1958", "1972")
+            t = el.get_text(" ", strip=True)
+            if t:
+                lines.append(t)
 
     # If simple tags didn't produce enough, fall back to general text
     full_text = "\n".join(lines).strip()
@@ -119,7 +125,9 @@ def crawl_page(url: str):
             href = a["href"].strip()
             full = urljoin(url, href)
             p = urlparse(full)
-            if "jea.org.jo" in p.netloc and ("/AR/Pages/" in full or "/AR/List/" in full or "/Ar/Pages/" in full or "/Ar/List/" in full):
+            if "jea.org.jo" in p.netloc and any(
+                seg in full for seg in ("/AR/Pages/", "/AR/List/", "/AR/ListDetails/", "/Ar/Pages/", "/Ar/List/", "/Ar/ListDetails/")
+            ):
                 clean_full = full.split("#")[0]
                 if clean_full not in sublinks:
                     sublinks.append(clean_full)
