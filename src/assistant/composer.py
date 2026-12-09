@@ -365,8 +365,27 @@ def compose(
     try:
         max_tokens = 300 if is_voice else max(4000, int(LLM_MAX_TOKENS or 4000))
         fast_mode = is_voice
-        data = get_llm().chat_json(messages, fast=fast_mode, max_tokens=max_tokens)
+        llm = get_llm()
+        data = llm.chat_json(messages, fast=fast_mode, max_tokens=max_tokens)
+        comp = parse_composition(data)
+        if comp.action == "answer" and not comp.answer.strip() and not feedback and not is_voice:
+            logger.warning("Composer received empty 'answer' field; retrying once with non-zero temperature.")
+            retry_msgs = messages + [
+                {"role": "assistant", "content": str(data)},
+                {
+                    "role": "user",
+                    "content": (
+                        "Your JSON response had an empty 'answer' field. Fill 'answer' completely using ONLY the "
+                        "supplied SOURCES, include valid sentence IDs in 'citations' (e.g. ['S1-1']) and [المصدر N] "
+                        "markers, and return ONLY the JSON object."
+                    ),
+                },
+            ]
+            data2 = llm.chat_json(retry_msgs, fast=False, temperature=0.2, max_tokens=max_tokens)
+            comp2 = parse_composition(data2)
+            if comp2.answer.strip() or comp2.action != "answer":
+                return comp2
+        return comp
     except LLMError as exc:
         logger.warning("Composition failed: %s", exc)
         return Composition(action="answer", error=str(exc))
-    return parse_composition(data)

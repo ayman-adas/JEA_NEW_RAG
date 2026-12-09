@@ -448,7 +448,17 @@ class LLMClient:
                         grown += 1
                         logger.info("Model reply cut off; retrying with %s=%s", budget_key, payload[budget_key])
                         continue
-                    return _THINK_RE.sub("", content).strip()
+                    cleaned = _THINK_RE.sub("", content).strip()
+                    if not cleaned:
+                        last_error = "Model returned an empty reply."
+                        if model not in self._no_temperature and float(payload.get("temperature", 0.0)) == 0.0:
+                            payload["temperature"] = 0.2
+                        if attempt < self.retries:
+                            attempt += 1
+                            time.sleep(1.0 * attempt)
+                            continue
+                        raise LLMError(last_error)
+                    return cleaned
                 body = resp.text[:300]
                 last_error = f"HTTP {resp.status_code}: {body}"
                 if resp.status_code == 404 and model != self.model:

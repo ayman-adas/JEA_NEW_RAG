@@ -4,7 +4,7 @@ services:
     container_name: jea-ollama
     restart: unless-stopped
     environment:
-      - OLLAMA_CONTEXT_LENGTH=8192
+      - OLLAMA_CONTEXT_LENGTH=16384
       - OLLAMA_KEEP_ALIVE=-1
     ports:
       - "11434:11434"

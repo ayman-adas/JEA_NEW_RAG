@@ -892,3 +892,40 @@ def test_verifier_accepts_inline_s_citation_and_guides_citations_not_claims():
     v = check(missing_cites, pack, "ما هو صندوق التكافل؟")
     assert not v.ok
     assert any("citations" in p for p in v.problems)
+
+
+def test_compose_retries_empty_answer_and_engine_avoids_strip_on_empty(monkeypatch):
+    import src.llm as llm_mod
+    from src.assistant.composer import compose
+
+    calls = []
+
+    class FakeLLM:
+        def chat_json(self, messages, **kwargs):
+            calls.append(kwargs.get("temperature"))
+            if len(calls) == 1:
+                return {"action": "answer", "answer": "", "citations": []}
+            return {"action": "answer", "answer": "العضو مشترك حكماً [المصدر 1].", "citations": ["S1-1"]}
+
+    monkeypatch.setattr(llm_mod, "get_llm", lambda: FakeLLM())
+    u = _u(message="كيف يمكنني الاشتراك في صندوق التقاعد؟")
+    pack = EvidencePack(evidence=[Evidence(n=1, kind="official", title="التقاعد", text="العضو مشترك حكماً.")])
+    comp = compose(u, pack, [], rules="", departments=[])
+    assert comp.answer == "العضو مشترك حكماً [المصدر 1]."
+    assert calls == [None, 0.2]
+
+    # When round-1 reply is empty, round-2 repair must NOT force strip=True ("use not_found")
+    strip_flags = []
+    empty_comp = Composition(action="answer", answer="", raw={"action": "answer", "answer": ""})
+    good_comp = Composition(action="answer", answer="العضو مشترك حكماً [المصدر 1].", citations=["S1-1"])
+
+    def fake_compose(u_, pack_, history_, **kw):
+        strip_flags.append(kw.get("strip"))
+        return empty_comp if len(strip_flags) == 1 else good_comp
+
+    eng, _, _, _ = _engine(monkeypatch, u, [])
+    monkeypatch.setattr(engine_mod, "compose", fake_compose)
+    comp2, verdict2, rounds = eng._compose_verified(u, pack, [], "", "كيف يمكنني الاشتراك في صندوق التقاعد؟")
+    assert verdict2.ok
+    assert rounds == 2
+    assert strip_flags == [None, False]

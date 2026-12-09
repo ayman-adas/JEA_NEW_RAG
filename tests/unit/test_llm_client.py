@@ -191,3 +191,17 @@ class TestLLMClient:
         finally:
             monkeypatch.undo()
             importlib.reload(cfg_mod)
+
+    def test_empty_or_think_only_reply_retries_instead_of_returning_empty(self, monkeypatch):
+        temps = []
+
+        def post(url, headers, json, timeout):
+            temps.append(json.get("temperature"))
+            return _response("<think>internal only</think>", "stop") if len(temps) == 1 else _response('{"ok": true}', "stop")
+
+        monkeypatch.setattr(client_mod.requests, "post", post)
+        monkeypatch.setattr(client_mod.time, "sleep", lambda *_: None)
+        llm = LLMClient(base_url="http://local/v1", api_key="k", model="m", retries=2)
+        assert llm.chat_json([{"role": "user", "content": "hi"}], temperature=0.0) == {"ok": True}
+        assert len(temps) == 2
+        assert temps[1] == 0.2

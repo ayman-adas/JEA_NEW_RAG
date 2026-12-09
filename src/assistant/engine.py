@@ -578,7 +578,7 @@ class AssistantEngine:
             logger.info("Repairing reply (round %d): %s", rounds, verdict.problems)
             t_comp = time.perf_counter()
             repaired = compose(u, pack, history, feedback=feedback, previous=comp.raw,
-                               strip=attempt == _REPAIR_ROUNDS - 1, **kwargs)
+                               strip=(attempt == _REPAIR_ROUNDS - 1 and bool((comp.answer or "").strip())), **kwargs)
             if timings is not None:
                 timings["compose"] = round(timings.get("compose", 0.0) + (time.perf_counter() - t_comp) * 1000.0, 1)
             if repaired.error:
