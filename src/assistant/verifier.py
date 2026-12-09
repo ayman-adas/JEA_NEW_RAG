@@ -37,7 +37,7 @@ from .retrieval import EvidencePack
 
 logger = logging.getLogger("assistant.verifier")
 
-_CITE_RE = re.compile(r"\[\s*(?:المصدر|Source)\s*S?(\d+)(?:-\d+)?\s*\]", re.IGNORECASE)
+_CITE_RE = re.compile(r"\[\s*(?:(?:المصدر|Source)\s*S?(\d+)|S(\d+))(?:\s*-\s*\d+)?\s*\]", re.IGNORECASE)
 _NUM_RE = re.compile(r"\d+(?:[.,]\d+)*")
 _LIST_NUM_RE = re.compile(r"^\s*\d{1,2}[.)\-]\s", re.MULTILINE)
 _QUOTE_COVERAGE = 0.85
@@ -253,7 +253,7 @@ def check(comp: Composition, pack: EvidencePack, member_text: str) -> Verdict:
             cited.append(ev.n)
 
     for m in _CITE_RE.finditer(answer):
-        n = int(m.group(1))
+        n = int(m.group(1) or m.group(2))
         if pack.by_number(n) is None:
             problems.append(f"The reply cites [المصدر {n}], which does not exist.")
         elif n not in cited:
@@ -265,7 +265,7 @@ def check(comp: Composition, pack: EvidencePack, member_text: str) -> Verdict:
         valid_claims = len(cited)
 
     if comp.action == "answer" and pack.evidence and valid_claims == 0:
-        problems.append("A factual answer must include at least one claim with an exact quote.")
+        problems.append("A factual answer must include valid sentence IDs in 'citations' (e.g. ['S1-1']) and cite [المصدر N] inline in 'answer'.")
     if comp.action == "answer" and not pack.evidence:
         problems.append("There are no sources, so the reply cannot state facts: use not_found.")
 

@@ -507,6 +507,9 @@ class BGEM3Embedder:
         return cls._instance
 
     def _load_model(self):
+        from src.core.devices import pick_device
+
+        self.device = pick_device(EMBEDDER_DEVICE)
         onnx_dir = Path("models/bge-m3-int8")
         if onnx_dir.exists() and any(onnx_dir.iterdir()):
             try:
@@ -683,8 +686,27 @@ class ChromaIndexer:
         for s in stale:
             self.bm25_indexer.remove_document(s, save=False)
         report["dropped_sources"] = len(stale)
+        bm25_sources = set(self.bm25_indexer.source_ids())
+        missing_bm25 = dense_sources - bm25_sources
         if not self.bm25_indexer.corpus and dense_sources:
             report["rebuilt"] = self.rebuild_bm25_from_chroma()
+        elif missing_bm25:
+            # Backfill any Chroma-indexed documents missing from BM25 (e.g., partial ingest).
+            rebuilt_missing = []
+            full_dense = self.collection.get(include=["documents", "metadatas"])
+            for i, text in enumerate(full_dense.get("documents") or []):
+                meta = (full_dense.get("metadatas") or [{}])[i] or {}
+                if meta.get("source_id") in missing_bm25:
+                    rebuilt_missing.append({
+                        **meta,
+                        "chunk_id": full_dense["ids"][i],
+                        "text": text,
+                        "parent_text": meta.get("parent_text", text),
+                        "metadata": meta,
+                    })
+            if rebuilt_missing:
+                self.bm25_indexer.add_chunks(rebuilt_missing, save=True)
+            report["rebuilt"] = len(rebuilt_missing)
         elif stale:
             self.bm25_indexer.save()
         return report

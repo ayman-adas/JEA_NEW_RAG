@@ -269,8 +269,8 @@ def build_messages(
             )
         else:
             instruction = (
-                "\nRewrite it. Copy every quote exactly from its source, and remove (or state as not found) any "
-                "fact you cannot support with an exact quote. Return the full JSON object again."
+                "\nRewrite it. List valid sentence IDs (e.g. ['S1-1']) in 'citations' matching SOURCES, include [المصدر N] "
+                "markers in 'answer', and remove (or state as not found) any fact not in SOURCES. Return the full JSON object again."
             )
         messages.append({"role": "user", "content": "Your reply failed the source check:\n- "
                          + "\n- ".join(feedback) + instruction})

@@ -127,8 +127,18 @@ def expand_health_insurance_queries(text: str) -> List[str]:
         except ValueError:
             pass
 
-    is_health = any(w in text for w in ("تأمين", "أمان", "امان", "شفاء", "مستشفى", "درجة", "عيادات", "والدين", "صحي", "اشتراك", "قسط"))
-    if not is_health and not bracket:
+    from src.normalization import normalize_arabic
+
+    norm = normalize_arabic(text)
+    explicit_other_insurance = ("تامين اجتماعي" in norm or "التامين الاجتماعي" in norm)
+    is_health = any(w in norm for w in (
+        "تامين صحي", "التامين الصحي", "امان", "شفاء", "مستشفى", "عيادات", "والدين",
+        "صحي", "طبي", "علاج", "مزمن", "مزمنة", "شبكة طبية", "الشبكة الطبية",
+        "منفعة سنية", "المنفعة السنية", "تامين الاسنان", "تامين رعاية", "رعاية",
+        "حمل", "ولادة", "تكميم", "معالجة", "منتفع", "دفتر عائلة",
+        "الدرجة الخاصة", "الدرجة الاولى", "الدرجة الثانية", "درجة خاصة", "درجة اولى", "درجة ثانية",
+    )) or (("تامين" in norm) and not explicit_other_insurance and not any(w in norm for w in ("تقاعد", "تكافل")))
+    if not is_health:
         return []
 
     is_inside_outside = any(w in text for w in ("داخل وخارج", "شامل", "امان", "أمان", "عيادات", "أدوية", "ادوية"))
@@ -175,16 +185,36 @@ def expand_health_insurance_queries(text: str) -> List[str]:
 
 def expand_pension_queries(text: str) -> List[str]:
     """Expand pension subscription queries to match Bylaw Article 12, brackets (Article 14), and fund FAQs."""
-    if not text or not any(w in text for w in ("تقاعد", "تقاعدي", "تقاعدية", "شريحة", "شرائح")):
+    if not text:
+        return []
+    from src.normalization import normalize_arabic
+
+    norm = normalize_arabic(text)
+    if not any(w in norm for w in ("تقاعد", "تقاعدي", "تقاعدية", "شريحة", "شرائح")):
         return []
     expansions: List[str] = []
-    if any(w in text for w in ("اشترك", "اشتراك", "يشترك", "تشترك", "التحاق", "انتساب", "الزامي", "إلزامي", "اجباري", "إجباري", "كيف")):
+    if any(w in norm for w in ("اشترك", "اشتراك", "يشترك", "تشترك", "التحاق", "انتساب", "الزام", "اجبار", "كيف", "شروط", "عضو", "حكم")):
         expansions.append("المادة 12 العضوية يعتبر العضو في النقابة مشتركا حكما في صندوق التقاعد اعتبارا من تاريخ اشتراكه بالنقابة")
         expansions.append("الزامية الاشتراك في صندوق التقاعد للمهندسين شريحة 350 شريحة 150 التخرج")
-    if any(w in text for w in ("شريحة", "شرائح", "قسط", "أقساط", "اقساط", "مبلغ", "متوفرة", "جدول")):
+    if any(w in norm for w in ("شريحة", "شرائح", "قسط", "اقساط", "مبلغ", "متوفرة", "جدول")):
         expansions.append("الشرائح التقاعدية المتوفرة 150 200 280 350 400 500 600 800 1000 سنوات التخرج")
         expansions.append("المادة 14 القسط التقاعدي الشهري الشريحة الأساسية 150 الشرائح المجمدة 200 280 400")
     return expansions
+
+
+def expand_solidarity_queries(text: str) -> List[str]:
+    """Expand Social Solidarity Fund queries so definitions, benefits, and fees rank cleanly."""
+    if not text:
+        return []
+    from src.normalization import normalize_arabic
+
+    norm = normalize_arabic(text)
+    if not any(w in norm for w in ("تكافل", "التكافل")):
+        return []
+    return [
+        "صندوق التكافل الاجتماعي أهداف تأسيس شروط الاشتراك رسوم الانتساب عشرة دنانير 200 دينار رصيد تكافل",
+        "نظام صندوق التكافل الاجتماعي للعام 2020 حالات استحقاق مبلغ التكافل الاجتماعي بالصندوق",
+    ]
 
 
 def expand_office_registration_queries(text: str) -> List[str]:
@@ -213,6 +243,7 @@ def _expand_domain_queries(text: str) -> List[str]:
     return (
         expand_health_insurance_queries(text)
         + expand_pension_queries(text)
+        + expand_solidarity_queries(text)
         + expand_office_registration_queries(text)
     )
 

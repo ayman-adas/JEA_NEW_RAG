@@ -858,3 +858,37 @@ def test_crawler_extract_markdown_preserves_timeline_years():
     assert "1948" in md
     assert "1958" in md
     assert "تأسست نقابة المهندسين الأردنيين" in md
+
+
+def test_health_expansion_does_not_hijack_pension_solidarity_or_loans():
+    from src.assistant.retrieval import (
+        expand_health_insurance_queries,
+        expand_pension_queries,
+        expand_solidarity_queries,
+    )
+
+    assert expand_health_insurance_queries("كيف اشترك بصندوق التقاعد؟") == []
+    assert expand_health_insurance_queries("ما هو صندوق التكافل الاجتماعي وما شروط الاشتراكات؟") == []
+    assert expand_health_insurance_queries("عمري 32، كم قسط تمويل مواد البناء؟") == []
+    assert expand_health_insurance_queries("كم رسم الاشتراك السنوي في النقابة؟") == []
+
+    # True health queries still expand as expected
+    assert expand_health_insurance_queries("عمري 32، كم قسط أمان الدرجة الأولى؟")
+    assert expand_health_insurance_queries("كم سعر الاشتراك في التأمين الصحي؟")
+
+    assert expand_pension_queries("كيف اشترك بصندوق التقاعد؟")
+    assert expand_solidarity_queries("ما هو صندوق التكافل؟")
+
+
+def test_verifier_accepts_inline_s_citation_and_guides_citations_not_claims():
+    pack = EvidencePack(evidence=[
+        Evidence(n=1, kind="official", title="صندوق التكافل",
+                 text="يهدف صندوق التكافل الاجتماعي إلى توفير تعويض تكافلي للأعضاء المشتركين."),
+    ])
+    inline_s = parse_composition({"action": "answer", "answer": "يوفر الصندوق تعويضاً تكافلياً [S1-1]."})
+    assert check(inline_s, pack, "ما هو صندوق التكافل؟").ok
+
+    missing_cites = parse_composition({"action": "answer", "answer": "يوفر الصندوق تعويضاً تكافلياً."})
+    v = check(missing_cites, pack, "ما هو صندوق التكافل؟")
+    assert not v.ok
+    assert any("citations" in p for p in v.problems)
