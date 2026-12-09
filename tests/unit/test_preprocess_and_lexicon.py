@@ -53,6 +53,16 @@ class TestQueryLexicon:
         umrah_terms = lexicon.document_terms("بدي أقدم على عمرة")
         assert "منفعة العمرة" in umrah_terms
 
+    def test_guild_name_jordanian_does_not_trigger_graduates_terms(self):
+        office_terms = lexicon.document_terms(
+            "ما هي شروط تسجيل مكتب هندسي جديد في نقابة المهندسين الأردنيين؟"
+        )
+        assert "خريجي الجامعات" not in office_terms
+        assert "المكاتب والشركات الهندسية" in office_terms
+
+        grad_terms = lexicon.document_terms("أنا مهندس أردني بدي أسجل بالنقابة")
+        assert "خريجي الجامعات" in grad_terms
+
 
 @pytest.mark.unit
 class TestPreprocessPipelineFixes:

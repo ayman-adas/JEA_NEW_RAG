@@ -929,3 +929,28 @@ def test_compose_retries_empty_answer_and_engine_avoids_strip_on_empty(monkeypat
     assert verdict2.ok
     assert rounds == 2
     assert strip_flags == [None, False]
+
+
+def test_verifier_allows_section_header_numbers_and_guides_citations_on_uncited_number():
+    pack = EvidencePack(evidence=[
+        Evidence(n=1, kind="official", title="نظام التقاعد 2023",
+                 section="المادة (14): القسط التقاعدي الشهري",
+                 text="تُحدد الشريحة الأساسية للاشتراك التقاعدي للمهندسين."),
+        Evidence(n=2, kind="official", title="ملخص تعديلات نظام التقاعد",
+                 text="أقل شريحة هي شريحة 350 دينار وتوجد شريحة 500 دينار."),
+    ])
+    header_cited = parse_composition({
+        "action": "answer",
+        "answer": "تُحدد الشريحة وفق المادة 14 من نظام التقاعد 2023 [المصدر 1].",
+        "citations": ["S1-1"],
+    })
+    assert check(header_cited, pack, "ما شروط الاشتراك؟").ok
+
+    uncited_num = parse_composition({
+        "action": "answer",
+        "answer": "الشريحة الأساسية وفق المادة 14 تبدأ من 350 دينار [المصدر 1].",
+        "citations": ["S1-1"],
+    })
+    v = check(uncited_num, pack, "ما شروط الاشتراك؟")
+    assert not v.ok
+    assert any("350" in p and "citations" in p and "quote" not in p for p in v.problems)

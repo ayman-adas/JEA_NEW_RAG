@@ -296,16 +296,19 @@ def check(comp: Composition, pack: EvidencePack, member_text: str) -> Verdict:
     for n in cited:
         ev = pack.by_number(n)
         if ev:
-            allowed |= source_numbers(ev.text)
+            allowed |= source_numbers(ev.text) | source_numbers(f"{ev.title} {ev.section}")
     body = strip_today_date_spans(_LIST_NUM_RE.sub(" ", _CITE_RE.sub(" ", answer)))
     unsupported = sorted(numbers_in(body) - allowed)
     if unsupported:
         everywhere = set()
         for ev in pack.evidence:
-            everywhere |= source_numbers(ev.text)
+            everywhere |= source_numbers(ev.text) | source_numbers(f"{ev.title} {ev.section}")
         for num in unsupported:
             if num in everywhere:
-                problems.append(f"The number {num} is in a source you did not cite: cite that source with a quote.")
+                problems.append(
+                    f"The number {num} is in a source you did not cite: add its sentence ID to 'citations' "
+                    f"(e.g. ['S1-1']) and cite [المصدر N] inline in 'answer'."
+                )
             else:
                 problems.append(f"The number {num} is not in any source: remove it.")
     return Verdict(not problems, problems, cited)
