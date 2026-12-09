@@ -954,3 +954,44 @@ def test_verifier_allows_section_header_numbers_and_guides_citations_on_uncited_
     v = check(uncited_num, pack, "ما شروط الاشتراك؟")
     assert not v.ok
     assert any("350" in p and "citations" in p and "quote" not in p for p in v.problems)
+
+
+def test_repair_prompt_forbids_switching_answer_to_offer_transfer_or_not_found(monkeypatch):
+    from src.assistant.composer import build_messages
+
+    u = _u(message="كيف يمكنني الاشتراك في صندوق التقاعد؟")
+    pack = EvidencePack(evidence=[
+        Evidence(n=1, kind="official", title="ملخص التقاعد", text="الشريحة الأساسية 350 دينار."),
+    ])
+    prev = {"action": "answer", "answer": "الشريحة الأساسية 350 دينار.", "citations": []}
+
+    for strip_flag in (False, True):
+        msgs = build_messages(
+            u, pack, [], rules="", departments=[],
+            feedback=["The number 350 is in a source you did not cite: add its sentence ID to 'citations' (e.g. ['S1-1']) and cite [المصدر N] inline in 'answer'."],
+            previous=prev,
+            strip=strip_flag,
+        )
+        repair_user = msgs[-1]["content"]
+        assert 'repairing an existing "action": "answer" reply' in repair_user
+        assert 'Do NOT change "action" to "offer_transfer" or "not_found"' in repair_user
+
+    # Citation-only repair in _compose_verified must keep strip=False
+    strip_flags = []
+    uncited_comp = Composition(action="answer", answer="الشريحة الأساسية 350 دينار.", raw=prev)
+    cited_comp = Composition(
+        action="answer",
+        answer="الشريحة الأساسية 350 دينار [المصدر 1].",
+        citations=["S1-1"],
+    )
+
+    def fake_compose(u_, pack_, history_, **kw):
+        strip_flags.append(kw.get("strip"))
+        return uncited_comp if len(strip_flags) == 1 else cited_comp
+
+    eng, _, _, _ = _engine(monkeypatch, u, [])
+    monkeypatch.setattr(engine_mod, "compose", fake_compose)
+    comp2, verdict2, rounds = eng._compose_verified(u, pack, [], "", "كيف يمكنني الاشتراك في صندوق التقاعد؟")
+    assert verdict2.ok
+    assert rounds == 2
+    assert strip_flags == [None, False]

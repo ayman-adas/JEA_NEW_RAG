@@ -261,16 +261,27 @@ def build_messages(
     messages = [{"role": "system", "content": system}, {"role": "user", "content": "\n\n".join(parts)}]
     if feedback and previous is not None:
         messages.append({"role": "assistant", "content": json.dumps(previous, ensure_ascii=False)})
+        repair_rule = ""
+        if previous.get("action") == "answer":
+            repair_rule = (
+                " You are repairing an existing \"action\": \"answer\" reply. "
+                "Do NOT change \"action\" to \"offer_transfer\" or \"not_found\" during repair; "
+                "keep \"action\": \"answer\" and only edit the text, numbers, and \"citations\" "
+                "(plus inline [المصدر N] markers) according to the notes above."
+            )
         if strip:
             instruction = (
-                "\nThis is the last attempt. DELETE every statement criticised above (and its claim) instead of "
-                "rewriting it. Keep every other sentence and claim exactly as it is. If what is left no longer "
-                "answers the main question, use action \"not_found\". Return the full JSON object again."
+                "\nThis is the last attempt. DELETE only the specific unverified number or statement criticised above "
+                "instead of rewriting or abandoning the grounded parts. Keep every other sentence and citation intact."
+                + repair_rule
+                + " Return the full JSON object again."
             )
         else:
             instruction = (
                 "\nRewrite it. List valid sentence IDs (e.g. ['S1-1']) in 'citations' matching SOURCES, include [المصدر N] "
-                "markers in 'answer', and remove (or state as not found) any fact not in SOURCES. Return the full JSON object again."
+                "markers in 'answer', and remove only numbers/facts not in SOURCES."
+                + repair_rule
+                + " Return the full JSON object again."
             )
         messages.append({"role": "user", "content": "Your reply failed the source check:\n- "
                          + "\n- ".join(feedback) + instruction})

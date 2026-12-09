@@ -577,8 +577,13 @@ class AssistantEngine:
             feedback += [p for p in verdict.problems if p not in feedback]
             logger.info("Repairing reply (round %d): %s", rounds, verdict.problems)
             t_comp = time.perf_counter()
+            needs_strip = any(
+                ("did not cite" not in p and "'citations'" not in p)
+                for p in verdict.problems
+            )
             repaired = compose(u, pack, history, feedback=feedback, previous=comp.raw,
-                               strip=(attempt == _REPAIR_ROUNDS - 1 and bool((comp.answer or "").strip())), **kwargs)
+                               strip=(attempt == _REPAIR_ROUNDS - 1 and bool((comp.answer or "").strip()) and needs_strip),
+                               **kwargs)
             if timings is not None:
                 timings["compose"] = round(timings.get("compose", 0.0) + (time.perf_counter() - t_comp) * 1000.0, 1)
             if repaired.error:
