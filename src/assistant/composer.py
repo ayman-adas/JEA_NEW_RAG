@@ -253,6 +253,13 @@ def build_messages(
     if convo:
         parts.append(f"CONVERSATION SO FAR:\n{convo}")
     parts.append(f"MEMBER'S NEW MESSAGE:\n{u.message}")
+    if convo:
+        parts.append(
+            "SCOPE RULE: answer ONLY the MEMBER'S NEW MESSAGE / UNDERSTOOD REQUEST below. "
+            "CONVERSATION SO FAR is context for references only: do NOT answer, repeat or summarise any "
+            "earlier question (including one that was answered with not-found or a transfer offer), "
+            "even if SOURCES contain text about it."
+        )
     parts.append(f"UNDERSTOOD REQUEST:\n{json.dumps(plan, ensure_ascii=False)}")
     if member_context:
         parts.append(f"MEMBER CONTEXT:\n{member_context}")

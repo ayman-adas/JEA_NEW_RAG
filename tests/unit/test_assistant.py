@@ -995,3 +995,15 @@ def test_repair_prompt_forbids_switching_answer_to_offer_transfer_or_not_found(m
     assert verdict2.ok
     assert rounds == 2
     assert strip_flags == [None, False]
+
+
+def test_composer_scope_rule_present_only_with_history():
+    from src.assistant.composer import build_messages
+
+    u = _u(message='شرائح صندوق التقاعد')
+    pack = EvidencePack(evidence=[Evidence(n=1, kind='official', title='التقاعد', text='الشريحة 150.')])
+    hist = [{'role': 'user', 'content': 'ما هي شروط تسجيل مكتب هندسي جديد؟'}, {'role': 'assistant', 'content': 'لم أتمكن من التأكيد.'}]
+    with_hist = build_messages(u, pack, hist, rules='', departments=[])[1]['content']
+    no_hist = build_messages(u, pack, [], rules='', departments=[])[1]['content']
+    assert 'SCOPE RULE' in with_hist
+    assert 'SCOPE RULE' not in no_hist
