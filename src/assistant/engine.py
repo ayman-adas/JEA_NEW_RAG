@@ -446,6 +446,15 @@ class AssistantEngine:
     # ---- tickets ------------------------------------------------------------
     def _create_ticket(self, transfer: Dict[str, Any], u: Understanding, history, session_id, user,
                        ) -> Tuple[bool, Any]:
+        """Never raises: any failure becomes (False, None) so the member sees TICKET_FAILED, not a generic error."""
+        try:
+            return self._create_ticket_impl(transfer, u, history, session_id, user)
+        except Exception as exc:  # noqa: BLE001
+            logger.error("Ticket creation crashed (%s): %s", type(exc).__name__, exc, exc_info=True)
+            return False, None
+
+    def _create_ticket_impl(self, transfer: Dict[str, Any], u: Understanding, history, session_id, user,
+                            ) -> Tuple[bool, Any]:
         from src.cache_db.ticket_registry import ticket_registry
         from src.services.backend_client import BackendTicketingClient
 

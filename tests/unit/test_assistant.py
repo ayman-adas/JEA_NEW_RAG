@@ -1,4 +1,4 @@
-"""The assistant pipeline pieces: flows parsing/search, verification and the engine's decisions.
+﻿"""The assistant pipeline pieces: flows parsing/search, verification and the engine's decisions.
 
 Model calls are replaced by fakes, so these tests check the logic around the model:
 what is verified, what is shown, when a ticket is created.
@@ -1007,3 +1007,15 @@ def test_composer_scope_rule_present_only_with_history():
     no_hist = build_messages(u, pack, [], rules='', departments=[])[1]['content']
     assert 'SCOPE RULE' in with_hist
     assert 'SCOPE RULE' not in no_hist
+
+
+def test_create_ticket_never_raises(monkeypatch):
+    eng, _, _, _ = _engine(monkeypatch, _u(), [])
+
+    def boom(*a, **k):
+        raise RuntimeError('db locked')
+
+    monkeypatch.setattr(eng, '_create_ticket_impl', boom)
+    ok, tid = engine_mod.AssistantEngine._create_ticket(eng, {'department': 'x'}, _u(), [], 's-x', {})
+    assert ok is False and tid is None
+
