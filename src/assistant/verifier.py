@@ -45,7 +45,7 @@ _LIST_NUM_RE = re.compile(
 )
 _QUOTE_COVERAGE = 0.85
 _CITE_BLOCK_RE = re.compile(
-    r"(?:\[[^\]]*(?:المصدر|Source|S\d+)[^\]]*\]|\(\s*(?:المصدر|Source)?\s*S?\d+(?:\s*-\s*\d+)?\s*\)|\bS\d+\s*-\s*\d+\b)",
+    r"(?:\[[^\]]*(?:المصدر|Source|S\d+)[^\]]*\]|\([^)]*(?:المصدر|Source|\bS\d+\s*-\s*\d+)[^)]*\)|\bS\d+\s*-\s*\d+\b)",
     re.IGNORECASE,
 )# Distinct guild funds: if a member asks specifically about one fund, a reply
 # that substitutes a different fund without addressing the requested one is rejected.
