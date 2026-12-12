@@ -39,7 +39,8 @@ logger = logging.getLogger("assistant.verifier")
 
 _CITE_RE = re.compile(r"\[\s*(?:(?:المصدر|Source)\s*S?(\d+)|S(\d+))(?:\s*-\s*\d+)?\s*\]", re.IGNORECASE)
 _NUM_RE = re.compile(r"\d+(?:[.,]\d+)*")
-_LIST_NUM_RE = re.compile(r"^\s*(?:[•\-\*]\s*)?\*?\d{1,2}[.)\-]\*?\s", re.MULTILINE)_QUOTE_COVERAGE = 0.85
+_LIST_NUM_RE = re.compile(r"^\s*(?:[•\-\*]\s*)?\*?\d{1,2}[.)\-]\*?\s", re.MULTILINE)
+_QUOTE_COVERAGE = 0.85
 _CITE_BLOCK_RE = re.compile(r"\[[^\]]*(?:المصدر|Source|S\d+)[^\]]*\]", re.IGNORECASE)
 # Distinct guild funds: if a member asks specifically about one fund, a reply
 # that substitutes a different fund without addressing the requested one is rejected.
