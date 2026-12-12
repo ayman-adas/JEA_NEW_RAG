@@ -1582,13 +1582,17 @@ class AssistantEngine:
             except Exception:
                 pass
 
-        from src.pipeline.stage_04_answer.citations import build_citations
+from src.pipeline.stage_04_answer.citations import build_citations
+        from .verifier import _CITE_BLOCK_RE
 
         used = [{**ev.to_source(), "citation_index": ev.n} for ev in pack.evidence]
         citations = build_citations(answer, used)
+        # حذف إشارات المصادر من النص المعروض للمستخدم مع الحفاظ عليها في sources
+        answer = _CITE_BLOCK_RE.sub("", answer)
+        answer = re.sub(r"[ \t]{2,}", " ", answer)
+        answer = re.sub(r" +([،.؟!:])", r"\1", answer).strip()
         t_fmt = time.perf_counter()
-        answer = format_assistant_reply(answer, lang)
-        timings["format"] = round((time.perf_counter() - t_fmt) * 1000.0, 1)
+        answer = format_assistant_reply(answer, lang)        timings["format"] = round((time.perf_counter() - t_fmt) * 1000.0, 1)
         result.update(answer=answer, action=comp.action, sources=citations, transfer=comp.transfer)
         result["evidence"] = [{"n": ev.n, "kind": ev.kind, "title": ev.title, "relevance": ev.relevance,
                                "status": ev.status, "flow": ev.flow_code} for ev in pack.evidence]
