@@ -39,10 +39,14 @@ logger = logging.getLogger("assistant.verifier")
 
 _CITE_RE = re.compile(r"\[\s*(?:(?:المصدر|Source)\s*S?(\d+)|S(\d+))(?:\s*-\s*\d+)?\s*\]", re.IGNORECASE)
 _NUM_RE = re.compile(r"\d+(?:[.,]\d+)*")
-_LIST_NUM_RE = re.compile(r"^\s*(?:[•\-\*]\s*)?\*?\d{1,2}[.)\-]\*?\s", re.MULTILINE)
-_QUOTE_COVERAGE = 0.85
-_CITE_BLOCK_RE = re.compile(r"\[[^\]]*(?:المصدر|Source|S\d+)[^\]]*\]", re.IGNORECASE)
-# Distinct guild funds: if a member asks specifically about one fund, a reply
+_LIST_NUM_RE = re.compile(
+    r"^\s*(?:[•\-\*]\s*)?\*{0,2}\(?\d{1,2}\)?\s*[.):\-]?\*{0,2}(?=\s)",
+    re.MULTILINE,
+)_QUOTE_COVERAGE = 0.85
+_CITE_BLOCK_RE = re.compile(
+    r"(?:\[[^\]]*(?:المصدر|Source|S\d+)[^\]]*\]|\(\s*(?:المصدر|Source)?\s*S?\d+(?:\s*-\s*\d+)?\s*\)|\bS\d+\s*-\s*\d+\b)",
+    re.IGNORECASE,
+)# Distinct guild funds: if a member asks specifically about one fund, a reply
 # that substitutes a different fund without addressing the requested one is rejected.
 _FUND_TOPICS = (
     ("صندوق التقاعد", ("تقاعد", "تقاعدي", "تقاعدية")),
@@ -306,6 +310,7 @@ def check(comp: Composition, pack: EvidencePack, member_text: str) -> Verdict:
     body = strip_today_date_spans(_LIST_NUM_RE.sub(" ", _CITE_BLOCK_RE.sub(" ", answer)))
     unsupported = sorted(numbers_in(body) - allowed)
     if unsupported:
+        logger.info("Unsupported numbers %s in answer snippet: %r", unsupported, body[:500])
         for num in unsupported:
             # إذا الرقم موجود فعلاً بأحد المصادر المسترجعة، اربط المصدر تلقائياً بدل فشل الجولة!
             matched_ev = next(
