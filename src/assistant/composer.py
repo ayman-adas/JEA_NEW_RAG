@@ -394,7 +394,8 @@ def compose(
         max_tokens = 300 if is_voice else max(4000, int(LLM_MAX_TOKENS or 4000))
         fast_mode = is_voice
         llm = get_llm()
-        data = llm.chat_json(messages, fast=fast_mode, max_tokens=max_tokens)
+        temp = 0.25 if feedback else 0.0
+        data = llm.chat_json(messages, fast=fast_mode,temperature=temp, max_tokens=max_tokens)
         comp = parse_composition(data)
         if comp.action == "answer" and not comp.answer.strip() and not feedback and not is_voice:
             logger.warning("Composer received empty 'answer' field; retrying once with non-zero temperature.")
@@ -410,7 +411,8 @@ def compose(
                 },
             ]
             temp = 0.25 if feedback else 0.0
-            data2 = llm.chat_json(messages, fast=fast_mode, temperature=temp, max_tokens=max_tokens)            comp2 = parse_composition(data2)
+            data2 = llm.chat_json(messages, fast=fast_mode, temperature=temp, max_tokens=max_tokens)            
+            comp2 = parse_composition(data2)
             if comp2.answer.strip() or comp2.action != "answer":
                 return comp2
         return comp
