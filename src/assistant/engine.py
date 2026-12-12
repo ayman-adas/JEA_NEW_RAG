@@ -897,6 +897,39 @@ class AssistantEngine:
                 "timings": timings,
             })
 
+        # 0.6 Fast-path حتمي لأزرار فتح التذكرة المباشرة (بدون انتظار الـ LLM)
+        clean_raw = (message or "").strip()
+        if clean_raw.startswith(("فتح تذكرة", "افتح تذكرة")):
+            eff_lang = lang or detect_language(clean_raw)
+            dept = self._route(clean_raw) or "الاستعلامات العامة"
+            transfer = {
+                "department": dept,
+                "summary": clean_raw,
+                "priority": "MEDIUM",
+                "request_kind": "طلب تذكرة",
+                "question": clean_raw,
+            }
+            dummy_u = Understanding(
+                message=message, language=eff_lang, intent="transfer_request",
+                standalone_question=clean_raw, department=dept, from_model=False,
+            )
+            ok, ticket_id = self._create_ticket(transfer, dummy_u, history, session_id, user)
+            if ticket_id is not None:
+                s_id = str(ticket_id).lstrip("#")
+                ticket_id = int(s_id) if s_id.isdigit() else s_id
+            msg = self._ticket_message(ok, ticket_id, dept, eff_lang)
+            has_phone = bool(
+                msg_phone or (user or {}).get("phone") or (user or {}).get("mobile")
+                or extract_phone_number(session_id)
+            )
+            if ok and not has_phone:
+                msg += "\n\nيرجى تزويدنا برقم هاتفك ليتواصل معك الموظف المختص."
+            return finalize_and_return({
+                "answer": msg, "action": "transfer_now", "sources": [], "transfer": transfer,
+                "ticket_id": ticket_id, "escalated": ok, "ticket_created": ok,
+                "can_escalate": False, "cache_hit": False, "language": eff_lang,
+                "understanding": dummy_u.to_dict(), "verification": None, "timings": timings,
+            })
         # Complexity Router (Adaptive RAG Phase 1): fast rule-based route A/B/C/D decision
         t_route = time.perf_counter()
         is_voice_early = bool((user or {}).get("channel") == "voice" or (session_id and str(session_id).startswith("voice-")))
