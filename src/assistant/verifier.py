@@ -42,7 +42,8 @@ _NUM_RE = re.compile(r"\d+(?:[.,]\d+)*")
 _LIST_NUM_RE = re.compile(
     r"^\s*(?:[•\-\*]\s*)?\*{0,2}\(?\d{1,2}\)?\s*[.):\-]?\*{0,2}(?=\s)",
     re.MULTILINE,
-)_QUOTE_COVERAGE = 0.85
+)
+_QUOTE_COVERAGE = 0.85
 _CITE_BLOCK_RE = re.compile(
     r"(?:\[[^\]]*(?:المصدر|Source|S\d+)[^\]]*\]|\(\s*(?:المصدر|Source)?\s*S?\d+(?:\s*-\s*\d+)?\s*\)|\bS\d+\s*-\s*\d+\b)",
     re.IGNORECASE,
