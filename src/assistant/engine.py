@@ -1582,7 +1582,7 @@ class AssistantEngine:
             except Exception:
                 pass
 
-from src.pipeline.stage_04_answer.citations import build_citations
+        from src.pipeline.stage_04_answer.citations import build_citations
         from .verifier import _CITE_BLOCK_RE
 
         used = [{**ev.to_source(), "citation_index": ev.n} for ev in pack.evidence]
