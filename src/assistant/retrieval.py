@@ -469,6 +469,11 @@ class EvidenceRetriever:
                 if rank >= len(ranked):
                     continue
                 c = ranked[rank]
+                rel = float(c.get("relevance") or 0.0)
+                top_rel = float(ranked[0].get("relevance") or 0.0)
+                # إذا عندنا نتائج قوية، تجاهل المقاطع البعيدة عشان ما تخلط مواضيع مختلفة
+                if not is_voice and top_rel >= 0.50 and rel < max(0.25, top_rel * 0.45):
+                    continue
                 key = c.get("parent_id") or c.get("chunk_id")
                 if key in seen_parents:
                     continue
