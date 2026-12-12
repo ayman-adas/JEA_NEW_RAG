@@ -1019,3 +1019,12 @@ def test_create_ticket_never_raises(monkeypatch):
     ok, tid = engine_mod.AssistantEngine._create_ticket(eng, {'department': 'x'}, _u(), [], 's-x', {})
     assert ok is False and tid is None
 
+
+
+def test_verifier_ignores_invented_citation_ids_when_a_real_one_exists():
+    pack = EvidencePack(evidence=[Evidence(n=1, kind='official', title='المكاتب', text='يجب أن يكون المهندس أردني الجنسية.')])
+    padded = parse_composition({'action': 'answer', 'answer': 'يشترط أن يكون أردني الجنسية [المصدر 1].', 'citations': ['S1-1'] + [f'S1-{i}' for i in range(26, 101)]})
+    assert check(padded, pack, 'ما شروط المكتب؟').ok
+    only_fake = parse_composition({'action': 'answer', 'answer': 'نص', 'citations': [f'S1-{i}' for i in range(26, 101)]})
+    v = check(only_fake, pack, 'ما شروط المكتب؟')
+    assert not v.ok and len([p for p in v.problems if 'do not exist' in p]) == 1

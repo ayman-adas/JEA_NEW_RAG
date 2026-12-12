@@ -205,16 +205,22 @@ def check(comp: Composition, pack: EvidencePack, member_text: str) -> Verdict:
     if getattr(comp, "citations", None):
         from .composer import build_sentence_map
         _, sentence_map = build_sentence_map(pack)
+        missing_ids: List[str] = []
         for sid in comp.citations:
             entry = sentence_map.get(sid)
             if entry is None:
-                problems.append(f"Citation [{sid}] does not exist in SOURCES.")
+                missing_ids.append(sid)
                 continue
             src_num, sent_text = entry
             valid_claims += 1
             if src_num not in cited:
                 cited.append(src_num)
             cited_sentence_nums |= source_numbers(sent_text)
+        # Weak models sometimes pad 'citations' with invented IDs. If at least one ID is real the claim is
+        # grounded, so ignore the invented ones; otherwise report them in ONE short problem.
+        if missing_ids and valid_claims == 0:
+            shown = ", ".join(missing_ids[:5]) + (f" (+{len(missing_ids) - 5} more)" if len(missing_ids) > 5 else "")
+            problems.append(f"Citations [{shown}] do not exist in SOURCES: use only sentence IDs listed in SOURCES.")
 
     # Fast multi-pattern search with Aho-Corasick for O(L_passage) multi-quote lookup (legacy "claims")
     exact_hits: Set[int] = set()
