@@ -311,7 +311,8 @@ def check(comp: Composition, pack: EvidencePack, member_text: str) -> Verdict:
     for f in getattr(pack, "examples", []) or []:
         if getattr(f, "citable", False):
             allowed |= source_numbers(f.assistant_text())
-    body = strip_today_date_spans(_LIST_NUM_RE.sub(" ", _CITE_BLOCK_RE.sub(" ", answer)))    unsupported = sorted(numbers_in(body) - allowed)
+    body = strip_today_date_spans(_LIST_NUM_RE.sub(" ", _CITE_BLOCK_RE.sub(" ", answer)))    
+    unsupported = sorted(numbers_in(body) - allowed)
     if unsupported:
         logger.info("Unsupported numbers %s in answer snippet: %r", unsupported, body[:500])
         for num in unsupported:
