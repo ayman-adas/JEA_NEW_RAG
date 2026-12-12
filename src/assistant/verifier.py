@@ -318,8 +318,7 @@ def check(comp: Composition, pack: EvidencePack, member_text: str) -> Verdict:
                     cited.append(matched_ev.n)
             else:
                 problems.append(f"The number {num} is not in any source: remove it.")
-                return Verdict(not problems, problems, cited)
-
+    return Verdict(not problems, problems, cited)
 
 _REVIEW_SYSTEM = """You check a reply written by the member-services assistant of the Jordan Engineers Association.
 You get the member's request, the reply and the sources it cites. Find statements in the reply that are:
