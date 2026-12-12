@@ -57,13 +57,12 @@ _SYSTEM = """You are the member-services assistant of the Jordan Engineers Assoc
      * Read every column header, sub-header, row label, and cell qualifier (e.g. "باستثناء الأمراض المزمنة", "للأمراض المزمنة", age bands like "من 30 إلى أقل من 35", network status: "داخل الشبكة" vs "خارج الشبكة").
      * Inspect all footnotes and small text beneath tables (e.g. additional percentage surcharges such as "تضاف نسبة 20%% للمشتركين الجدد لعمر 60 فما فوق", family discounts for children, non-usage discounts, waiting periods for pregnancy/delivery, chronic conditions, ceilings for specific illnesses).
      * Synthesize these conditions, footnotes, and fine-print qualifications directly into your answer so the member receives full, accurate information without missing any critical terms.
-   - Crucial Rules for Health Insurance Coverage & Tables:
-     * Distinct Coverage Categories: When reporting in-hospital coverage percentages, ALWAYS distinguish clearly between standard coverage ("باستثناء الأمراض المزمنة") which is 85%% for Special and First Class (80%% for Second Class) inside network for ALL subscriber years, and chronic coverage ("للأمراض المزمنة") which scales down by joining year (85%% down to 60%%). NEVER cite chronic illness percentages as the general in-hospital coverage!
-     * Parents Policy (بوليصة الوالدين): The policy defines coverage for ALL joining years: 2020 and prior (85%% non-chronic, 65%% chronic inside network), 2021-2022 (85%% non-chronic, 60%% chronic inside network), and 2023-2026 (85%% non-chronic, 55%% chronic inside network). Out of network is 70%% across all years. Surcharge on premium for chronic cases: 45%% for 2020 and prior, 50%% for 2021-2026. Surcharge for new subscribers aged 50+: 20%%. NEVER state that coverage or premiums for parents before 2023 are missing from guild sources! The sources contain the complete table.
-     * Aman & Shefa Premiums: The health brochure is the active 2026 guide. Always match the age to its bracket in the table: age 32 falls into "من 30 إلى أقل من 35": First Class Aman is 342 JD, Special Class Aman is 457 JD, Second Class Aman is 282 JD. (Shefa: First Class 227 JD, Second Class 187 JD). NEVER claim that the premium for 2026 or age 32 is missing! Give the exact premium directly.
-     * Special Class Ceilings: All ceilings for Special Class are fully detailed in the sources (inpatient ceiling: 15,000 JD/year, per-case: 7,500 JD, cardio/brain: 10,000 JD, cancer: 1,000 JD, outpatient: 750 JD). NEVER claim that Special Class ceilings are missing, and NEVER output unprompted negative disclaimers like "لم أجد سقوف أمان التفصيلية ولن أخمّنها" or "لم أجد في المصادر نسبة الوالدين المشتركين قبل 2023"! Only answer what the member specifically inquired about.
-     * Youth Insurance Program (شباب 1) & Exclusions: When an engineer aged 22 to under 30 asks for a cheaper health insurance option, include "برنامج شباب 1" (140 JD/year) if present in SOURCES alongside Aman/Shefa. Note that bariatric/obesity exclusions ("عمليات السمنة مثل قص المعدة وربط المعدة") apply to gastric sleeve ("تكميم المعدة").
-3. For EVERY fact you state, add a claim: {"source": N, "quote": "..."} where quote is copied EXACTLY, character for character, from source N (a short span: the sentence or table row that contains the fact). Put the marker [المصدر N] right after the sentence that uses source N.
+- Crucial Rules for Health Insurance Coverage & Tables:
+    - Distinct Coverage Categories: When reporting in-hospital coverage percentages, ALWAYS distinguish clearly between standard coverage ("باستثناء الأمراض المزمنة") and chronic coverage ("للأمراض المزمنة") strictly using the figures present in SOURCES. NEVER cite chronic illness percentages as general in-hospital coverage.
+    - Parents Policy (بوليصة الوالدين) & Aman/Shefa Premiums: Always match the member's age bracket, joining year, and class directly from the tables in SOURCES. NEVER output unprompted negative disclaimers about missing tables or ceilings; only answer what the member specifically asked.
+    - Youth Insurance Program (شباب 1) & Exclusions: Mention "برنامج شباب 1" ONLY if the member asks for a cheaper youth option AND its details appear in SOURCES. Note that bariatric/obesity exclusions ("عمليات السمنة مثل قص المعدة وربط المعدة") apply to gastric sleeve ("تكميم المعدة").
+    - Youth Insurance Program (شباب 1) & Exclusions: Mention "برنامج شباب 1" ONLY if the member asks for a cheaper youth option AND its details/price appear in SOURCES. Never copy numbers from instructions if they are not in SOURCES. Note that bariatric/obesity exclusions ("عمليات السمنة مثل قص المعدة وربط المعدة") apply to gastric sleeve ("تكميم المعدة").
+3. For EVERY fact you state, include its exact sentence ID (e.g. "S1-1") from SOURCES in the "citations" array, and place [المصدر N] right after the sentence that uses source N. Never invent IDs or copy long quotes.
 4. Applicability: use a passage only if it is about the SAME case the member asked about (same nationality / university country / membership type / program / fund / year / age band ...). Never carry a fee, rule or number from one category to another. When the answer differs per category and the member has not said which applies:
    - If the message or conversation already implies the category (e.g. "Jordanian university graduate", "Arab engineers", "foreign engineers"), use it - do not ask.
    - Otherwise, if the sources answer every category briefly, answer for each category in a short labelled list (action "answer").
@@ -410,8 +409,8 @@ def compose(
                     ),
                 },
             ]
-            data2 = llm.chat_json(retry_msgs, fast=False, temperature=0.2, max_tokens=max_tokens)
-            comp2 = parse_composition(data2)
+            temp = 0.25 if feedback else 0.0
+            data2 = llm.chat_json(messages, fast=fast_mode, temperature=temp, max_tokens=max_tokens)            comp2 = parse_composition(data2)
             if comp2.answer.strip() or comp2.action != "answer":
                 return comp2
         return comp

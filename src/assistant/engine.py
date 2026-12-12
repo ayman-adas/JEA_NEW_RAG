@@ -130,10 +130,12 @@ class AssistantEngine:
             if normalize_arabic(d) in norm or norm in normalize_arabic(d):
                 return d
         # Domain keyword fallback before falling back to general enquiries
+        # Domain keyword fallback before falling back to general enquiries
         keyword_hints = [
             (("تأمين صحي", "رعاية", "السرطان", "أسنان", "اسنان", "أمان", "شفاء"), "التأمين الصحي"),
             (("تقاعد", "شرائح تقاعدية", "رامة"), "التقاعد"),
             (("تكافل",), "التكافل"),
+            (("مالية", "مالي", "رسوم", "دفع", "ذمم", "قسط", "اقساط", "أقساط", "فاتورة", "ايصال", "إيصال"), "المالية"),
             (("قبول", "تسجيل", "جامعات", "معادلة", "انتساب", "عضوية", "لجان الارتباط"), "الشؤون النقابية"),
             (("مكتب", "مكاتب", "شركات هندسية", "شهادة تصنيف", "تصنيف"), "المكاتب"),
             (("تدريب", "تأهيل", "اعتماد مهني", "تشغيل"), "التدريب"),
@@ -1639,8 +1641,11 @@ class AssistantEngine:
         if cacheable and comp.action == "answer" and verdict.ok:
             self.cache.put(cache_key, answer, citations, lang=lang)
         finalize_and_return(result)
-        logger.info("[assistant] intent=%s action=%s verified=%s rounds=%s total=%sms | %s",
-                    u.intent, comp.action, verdict.ok, rounds, timings["total"], u.standalone_question[:120])
+        logger.info(
+            "[assistant] intent=%s action=%s verified=%s rounds=%s total=%sms breakdown=%s | %s",
+            u.intent, comp.action, verdict.ok, rounds, timings["total"],
+            timings.get("profile", {}).get("breakdown", {}), u.standalone_question[:120],
+        )                    u.intent, comp.action, verdict.ok, rounds, timings["total"], u.standalone_question[:120])
         return result
 
     def respond_stream(self, message: str, history=None, session_id=None, user=None,

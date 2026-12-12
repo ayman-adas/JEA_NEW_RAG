@@ -308,8 +308,10 @@ def check(comp: Composition, pack: EvidencePack, member_text: str) -> Verdict:
         ev = pack.by_number(n)
         if ev:
             allowed |= source_numbers(ev.text) | source_numbers(f"{ev.title} {ev.section}")
-    body = strip_today_date_spans(_LIST_NUM_RE.sub(" ", _CITE_BLOCK_RE.sub(" ", answer)))
-    unsupported = sorted(numbers_in(body) - allowed)
+    for f in getattr(pack, "examples", []) or []:
+        if getattr(f, "citable", False):
+            allowed |= source_numbers(f.assistant_text())
+    body = strip_today_date_spans(_LIST_NUM_RE.sub(" ", _CITE_BLOCK_RE.sub(" ", answer)))    unsupported = sorted(numbers_in(body) - allowed)
     if unsupported:
         logger.info("Unsupported numbers %s in answer snippet: %r", unsupported, body[:500])
         for num in unsupported:
