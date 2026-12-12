@@ -317,7 +317,8 @@ def check(comp: Composition, pack: EvidencePack, member_text: str) -> Verdict:
                 if matched_ev.n not in cited:
                     cited.append(matched_ev.n)
             else:
-                problems.append(f"The number {num} is not in any source: remove it.")    return Verdict(not problems, problems, cited)
+                problems.append(f"The number {num} is not in any source: remove it.")
+                return Verdict(not problems, problems, cited)
 
 
 _REVIEW_SYSTEM = """You check a reply written by the member-services assistant of the Jordan Engineers Association.
