@@ -426,14 +426,16 @@ class EvidenceRetriever:
             website: List[Flow] = []
             budget = MAX_CONTEXT_CHARS
             web_budget = _WEBSITE_CHARS
-            for flow, _ in flow_hits:
+            top_flow_score = flow_hits[0][1] if flow_hits else 0.0
+            for flow, score in flow_hits:
                 pack.examples.append(flow)
                 answer = flow.assistant_text()
-                if flow.citable and flow.kind == "dialogue" and answer and len(answer) <= web_budget:
+                # لا تضف الفلو كمصدر حقائق إلا إذا كان قريباً فعلاً من السؤال ومن أعلى فلو
+                is_strong_flow = score >= 0.55 and score >= (top_flow_score - 0.12)
+                if is_strong_flow and flow.citable and flow.kind == "dialogue" and answer and len(answer) <= web_budget:
                     web_budget -= len(answer)
                     budget -= len(answer)
-                    website.append(flow)
-            if timings is not None:
+                    website.append(flow)            if timings is not None:
                 timings["flows_search"] = flows_ms
         else:
             per_sub = self.search_official(u, vectors, is_voice=is_voice, timings=timings) if u.needs_search else []

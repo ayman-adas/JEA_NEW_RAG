@@ -230,6 +230,17 @@ def build_messages(
         qtype = getattr(u, "question_type", "summary") or "summary"
         route = getattr(u, "route", "C") or "C"
         system += f"\n\n{template_instruction(qtype, route)}"
+        if not is_voice and u.language != "en":
+        system += (
+            "\n\nSTRICT ARABIC-ONLY RULE: Write 100% of the 'answer' in Arabic, including ALL headings, "
+            "section titles, and labels. NEVER output English words or headings like "
+            "'preparation', 'documents', 'submission', 'fees', or 'registration'."
+        )
+        system += (
+            "\n\nQUALITY & RELEVANCE RULES:\n"
+            "- Filter strictly by the exact procedure asked (e.g. opening a NEW engineering office != registering an individual engineer != registering an employee at an office). Ignore unrelated chunks.\n"
+            "- Never repeat the same requirement twice, never reference unseen footnotes like 'الملاحظة (ث)', and fix obvious typos/OCR errors cleanly."
+        )
     if u.emotion in ("angry", "frustrated"):
         system += (
             "\n\nEMOTIONAL CONTEXT (Angry / Frustrated Member): Validate the member's frustration calmly in one brief "
