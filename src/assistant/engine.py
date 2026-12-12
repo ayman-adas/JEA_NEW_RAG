@@ -1645,7 +1645,7 @@ class AssistantEngine:
             "[assistant] intent=%s action=%s verified=%s rounds=%s total=%sms breakdown=%s | %s",
             u.intent, comp.action, verdict.ok, rounds, timings["total"],
             timings.get("profile", {}).get("breakdown", {}), u.standalone_question[:120],
-        )                    u.intent, comp.action, verdict.ok, rounds, timings["total"], u.standalone_question[:120])
+        )
         return result
 
     def respond_stream(self, message: str, history=None, session_id=None, user=None,
