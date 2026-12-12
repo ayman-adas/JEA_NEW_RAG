@@ -435,7 +435,8 @@ class EvidenceRetriever:
                 if is_strong_flow and flow.citable and flow.kind == "dialogue" and answer and len(answer) <= web_budget:
                     web_budget -= len(answer)
                     budget -= len(answer)
-                    website.append(flow)            if timings is not None:
+                    website.append(flow)
+            if timings is not None:
                 timings["flows_search"] = flows_ms
         else:
             per_sub = self.search_official(u, vectors, is_voice=is_voice, timings=timings) if u.needs_search else []
