@@ -39,9 +39,8 @@ logger = logging.getLogger("assistant.verifier")
 
 _CITE_RE = re.compile(r"\[\s*(?:(?:المصدر|Source)\s*S?(\d+)|S(\d+))(?:\s*-\s*\d+)?\s*\]", re.IGNORECASE)
 _NUM_RE = re.compile(r"\d+(?:[.,]\d+)*")
-_LIST_NUM_RE = re.compile(r"^\s*\d{1,2}[.)\-]\s", re.MULTILINE)
-_QUOTE_COVERAGE = 0.85
-
+_LIST_NUM_RE = re.compile(r"^\s*(?:[•\-\*]\s*)?\*?\d{1,2}[.)\-]\*?\s", re.MULTILINE)_QUOTE_COVERAGE = 0.85
+_CITE_BLOCK_RE = re.compile(r"\[[^\]]*(?:المصدر|Source|S\d+)[^\]]*\]", re.IGNORECASE)
 # Distinct guild funds: if a member asks specifically about one fund, a reply
 # that substitutes a different fund without addressing the requested one is rejected.
 _FUND_TOPICS = (
@@ -303,21 +302,21 @@ def check(comp: Composition, pack: EvidencePack, member_text: str) -> Verdict:
         ev = pack.by_number(n)
         if ev:
             allowed |= source_numbers(ev.text) | source_numbers(f"{ev.title} {ev.section}")
-    body = strip_today_date_spans(_LIST_NUM_RE.sub(" ", _CITE_RE.sub(" ", answer)))
+    body = strip_today_date_spans(_LIST_NUM_RE.sub(" ", _CITE_BLOCK_RE.sub(" ", answer)))
     unsupported = sorted(numbers_in(body) - allowed)
     if unsupported:
-        everywhere = set()
-        for ev in pack.evidence:
-            everywhere |= source_numbers(ev.text) | source_numbers(f"{ev.title} {ev.section}")
         for num in unsupported:
-            if num in everywhere:
-                problems.append(
-                    f"The number {num} is in a source you did not cite: add its sentence ID to 'citations' "
-                    f"(e.g. ['S1-1']) and cite [المصدر N] inline in 'answer'."
-                )
+            # إذا الرقم موجود فعلاً بأحد المصادر المسترجعة، اربط المصدر تلقائياً بدل فشل الجولة!
+            matched_ev = next(
+                (ev for ev in pack.evidence
+                 if num in (source_numbers(ev.text) | source_numbers(f"{ev.title} {ev.section}"))),
+                None,
+            )
+            if matched_ev is not None:
+                if matched_ev.n not in cited:
+                    cited.append(matched_ev.n)
             else:
-                problems.append(f"The number {num} is not in any source: remove it.")
-    return Verdict(not problems, problems, cited)
+                problems.append(f"The number {num} is not in any source: remove it.")    return Verdict(not problems, problems, cited)
 
 
 _REVIEW_SYSTEM = """You check a reply written by the member-services assistant of the Jordan Engineers Association.

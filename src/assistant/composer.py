@@ -105,7 +105,7 @@ _SYSTEM = """You are the member-services assistant of the Jordan Engineers Assoc
   "citations": ["S1-1", "S2-1"],
   "transfer": {"department": "department name copied from the routing list (the text before ' — ')", "summary": "1-2 lines in Arabic for the staff member: what the member asked, what you answered, what is still needed", "priority": one of %(priorities)s, "request_kind": one of %(kinds)s} or null
 }
-"citations" must list the exact sentence IDs (like "S1-1", "S2-3") from SOURCES that directly support the facts in "answer" (empty [] when action is not "answer"). Use at most 8 IDs, only IDs that really appear in SOURCES; never invent or enumerate ranges of IDs. Do NOT copy long quotes.
+"citations" must list the exact sentence IDs (like "S1-1", "S2-3") from SOURCES that directly support the facts in "answer" (empty [] when action is not "answer"). Use at most 16 IDs, only IDs that really appear in SOURCES; never invent or enumerate ranges of IDs. Do NOT copy long quotes.
 "transfer" is required for offer_transfer, transfer_now and not_found (when a department can help), otherwise null.
 
 Guild departments (routing list):
