@@ -263,10 +263,12 @@ def check(comp: Composition, pack: EvidencePack, member_text: str) -> Verdict:
         if ev.n not in cited:
             cited.append(ev.n)
 
+    missing_inline: List[int] = []
     for m in _CITE_RE.finditer(answer):
         n = int(m.group(1) or m.group(2))
         if pack.by_number(n) is None:
-            problems.append(f"The reply cites [المصدر {n}], which does not exist.")
+            if n not in missing_inline:
+                missing_inline.append(n)
         elif n not in cited:
             cited.append(n)
 
@@ -274,6 +276,15 @@ def check(comp: Composition, pack: EvidencePack, member_text: str) -> Verdict:
     # even when it omitted the structured "citations" / "claims" array.
     if valid_claims == 0 and cited and comp.action == "answer":
         valid_claims = len(cited)
+
+    if missing_inline and valid_claims == 0:
+        shown = ", ".join(f"[المصدر {n}]" for n in missing_inline[:5]) + (
+            f" (+{len(missing_inline) - 5} more)" if len(missing_inline) > 5 else ""
+        )
+        problems.append(
+            f"The reply cites {shown}, which does not exist in SOURCES: use ONLY the source number N "
+            f"before '-' (e.g. [المصدر 1] for [S1-23]), never the sentence index."
+        )
 
     if comp.action == "answer" and pack.evidence and valid_claims == 0:
         problems.append("A factual answer must include valid sentence IDs in 'citations' (e.g. ['S1-1']) and cite [المصدر N] inline in 'answer'.")

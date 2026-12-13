@@ -193,7 +193,7 @@ def expand_pension_queries(text: str) -> List[str]:
     if not any(w in norm for w in ("تقاعد", "تقاعدي", "تقاعدية", "شريحة", "شرائح")):
         return []
     expansions: List[str] = []
-    if any(w in norm for w in ("اشترك", "اشتراك", "يشترك", "تشترك", "التحاق", "انتساب", "الزام", "اجبار", "كيف", "شروط", "عضو", "حكم")):
+    if any(w in norm for w in ("اشترك", "اشتراك", "يشترك", "تشترك", "التحاق", "انتساب", "الزام", "اجبار", "كيف", "شروط", "عضو", "حكم", "سجل", "تسجيل", "انضم", "انضمام")):
         expansions.append("المادة 12 العضوية يعتبر العضو في النقابة مشتركا حكما في صندوق التقاعد اعتبارا من تاريخ اشتراكه بالنقابة")
         expansions.append("الزامية الاشتراك في صندوق التقاعد للمهندسين شريحة 350 شريحة 150 التخرج")
     if any(w in norm for w in ("شريحة", "شرائح", "قسط", "اقساط", "مبلغ", "متوفرة", "جدول")):
@@ -283,17 +283,22 @@ class EvidenceRetriever:
 
     # ------------------------------------------------------------------ #
     @staticmethod
-    def _rerank_query(question: str, queries: List[str]) -> str:
+    def _rerank_query(question: str, queries: List[str], domain_extra: Optional[List[str]] = None) -> str:
         # The documents are Arabic; an English question scores far too low against them.
         if _ARABIC.search(question or ""):
             from . import lexicon
+            base = question
             if lexicon.ENABLED:
                 lex = lexicon.restate(question)
                 if lexicon.RERANK_WITH_TERMS and lex.get("expanded"):
-                    return str(lex["expanded"])
-                if lex.get("standard"):
-                    return str(lex["standard"])
-            return question
+                    base = str(lex["expanded"])
+                elif lex.get("standard"):
+                    base = str(lex["standard"])
+            if domain_extra:
+                extra = str(domain_extra[0] or "").strip()
+                if extra and extra not in base:
+                    return f"{base} — {extra}"
+            return base
         arabic = next((q for q in queries if _ARABIC.search(q)), "")
         return f"{arabic} ({question})" if arabic else question
 
@@ -362,7 +367,7 @@ class EvidenceRetriever:
                     ranked = fused[:top_k]
                 else:
                     t1 = time.perf_counter()
-                    rq = self._rerank_query(sq.question, sq.search_queries)
+                    rq = self._rerank_query(sq.question, sq.search_queries, domain_extra=domain_extra)
                     ranked = self.reranker.rerank(rq, fused, top_k=top_k)
                     # CRAG Relevance Gate: if top rerank score is weak (< 0.35), run one corrective expanded search
                     best_rel = max((float(c.get("relevance") or 0.0) for c in ranked), default=0.0)

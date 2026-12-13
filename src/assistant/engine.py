@@ -146,21 +146,6 @@ class AssistantEngine:
                 matched = next((d for d in known if normalize_arabic(target_hint) in normalize_arabic(d)), "")
                 if matched:
                     return matched
-        # Domain keyword fallback before falling back to general enquiries
-        keyword_hints = [
-            (("تأمين صحي", "رعاية", "السرطان", "أسنان", "اسنان", "أمان", "شفاء"), "التأمين الصحي"),
-            (("تقاعد", "شرائح تقاعدية", "رامة"), "التقاعد"),
-            (("تكافل",), "التكافل"),
-            (("قبول", "تسجيل", "جامعات", "معادلة", "انتساب", "عضوية", "لجان الارتباط"), "الشؤون النقابية"),
-            (("مكتب", "مكاتب", "شركات هندسية", "شهادة تصنيف", "تصنيف"), "المكاتب"),
-            (("تدريب", "تأهيل", "اعتماد مهني", "تشغيل"), "التدريب"),
-            (("تطبيق", "موقع", "دعم فني", "كلمة مرور", "إلكترونية", "الكترونية"), "الدعم الفني"),
-        ]
-        for triggers, target_hint in keyword_hints:
-            if any(normalize_arabic(t) in norm for t in triggers):
-                matched = next((d for d in known if normalize_arabic(target_hint) in normalize_arabic(d)), "")
-                if matched:
-                    return matched
         general = next((d for d in known if "الاستعلامات" in d), "")
         return general or department
 
@@ -903,7 +888,22 @@ class AssistantEngine:
         clean_raw = (message or "").strip()
         if clean_raw.startswith(("فتح تذكرة", "افتح تذكرة")):
             eff_lang = lang or detect_language(clean_raw)
-            dept = self._route(clean_raw) or "الاستعلامات العامة"
+            norm_chip = normalize_arabic(clean_raw)
+            inferred_dept = "الاستعلامات العامة"
+            for kws, dept_name in (
+                (("مال", "مالية", "دفتر شيكات", "دفع", "فاتور", "رسوم", "تقسيط"), "الدائرة المالية"),
+                (("تامين صحي", "التامين الصحي", "طباب", "علاج", "رعاية"), "صندوق التأمين الصحي"),
+                (("تقاعد", "راتب تقاعدي"), "صندوق التقاعد"),
+                (("تكافل",), "صندوق التكافل الاجتماعي"),
+                (("مكتب", "مكاتب", "شرك"), "هيئة الشركات والمكاتب الهندسية"),
+                (("دعم فني", "تطبيق", "موقع", "بواب", "الكترون", "كلمة مرور"), "الدعم الفني للخدمات الإلكترونية"),
+                (("تسجيل", "قبول", "انتساب", "عضو"), "قسم القبول والتسجيل"),
+            ):
+                if any(normalize_arabic(k) in norm_chip for k in kws):
+                    inferred_dept = dept_name
+                    break
+            routed = self._route(inferred_dept)
+            dept = routed if (routed and routed != clean_raw and (inferred_dept == "الاستعلامات العامة" or "الاستعلامات" not in routed)) else inferred_dept
             transfer = {
                 "department": dept,
                 "summary": clean_raw,

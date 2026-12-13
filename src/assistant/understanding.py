@@ -616,6 +616,18 @@ def understand(
             u.personal_data = ""
     if u.intent == "personal_data" and not u.personal_data:
         u.intent = "case"
+    if u.intent == "case":
+        from src.normalization import normalize_arabic
+        norm_msg = normalize_arabic(message or "").strip().lower()
+        has_digits = bool(re.search(r"\d", norm_msg))
+        case_markers = (
+            "معاملتي", "طلبي", "عمري", "تخرجت", "دفعت", "سددت", "عندي", "لدي", "واجهت",
+            "مشكلة", "شكوى", "استثناء", "اعفاء", "تاجيل", "تقسيط", "احالة", "عجز", "وفاة",
+            "توفي", "متقاعد", "راتبي", "حالتي", "اريد تقديم", "رفضوا", "رفض", "اعتراض",
+        )
+        interrogative = bool(re.match(r"^(?:كيف|ما هي|ما هو|ما شروط|ما اجراءات|متى|كم|هل|وين|اين)\b", norm_msg))
+        if interrogative and not has_digits and not any(normalize_arabic(k) in norm_msg for k in case_markers):
+            u.intent = "question"
     u.confidence = compute_preprocess_confidence(u, message, model_confidence=data.get("confidence"))
     det_emo = detect_emotion(message, history)
     llm_emo = str(data.get("emotion") or "").strip().lower()

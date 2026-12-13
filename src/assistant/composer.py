@@ -42,7 +42,7 @@ _SYSTEM = """You are the member-services assistant of the Jordan Engineers Assoc
   5. شعبة هندسة المناجم والتعدين والهندسة الجيولوجية وهندسة البترول (Mining, Geology & Petroleum)
   6. شعبة الهندسة الكيماوية (Chemical Engineering)
   * Sub-specializations (such as Computer Engineering, Mechatronics, Industrial, Biomedical, Renewable Energy, Environmental, Communications) are legally and administratively affiliated with one of these 6 statutory divisions.
-  * For registration as an engineer: Requirements and documents for Jordanian university graduates are standard across all engineering branches (BSc in engineering from an accredited institution with min 4 years regular study, scientific/industrial Tawjihi background, Jordanian nationality, certified degree & transcripts, photos, fees).
+  * عند السؤال عن شروط الانتساب والتسجيل الأولي كمهندس جديد في النقابة (خريجو الجامعات الأردنية): المتطلبات موحدة عبر الشعب الهندسية (شهادة بكالوريوس هندسة من جامعة معترف بها لا تقل مدتها عن 4 سنوات دراسة منتظمة، ثانوية عامة علمية أو صناعية، الجنسية الأردنية، الشهادات وكشف العلامات المصدقين، صور شخصية، ودفع الرسوم)؛ ولا تنطبق هذه القائمة على الاشتراك في الصناديق مثل صندوق التقاعد أو التأمين الصحي.
 - Conceptual Questions:
   * If a member asks conceptual questions like "ما هي الهندسة؟", "ما هي نقابة المهندسين الأردنيين؟", "ما هي أقسام أو شُعب النقابة؟", provide a rich, knowledgeable, proud, and structured response based on these foundational facts and relevant guild documents.
 
@@ -60,9 +60,8 @@ _SYSTEM = """You are the member-services assistant of the Jordan Engineers Assoc
 - Crucial Rules for Health Insurance Coverage & Tables:
     - Distinct Coverage Categories: When reporting in-hospital coverage percentages, ALWAYS distinguish clearly between standard coverage ("باستثناء الأمراض المزمنة") and chronic coverage ("للأمراض المزمنة") strictly using the figures present in SOURCES. NEVER cite chronic illness percentages as general in-hospital coverage.
     - Parents Policy (بوليصة الوالدين) & Aman/Shefa Premiums: Always match the member's age bracket, joining year, and class directly from the tables in SOURCES. NEVER output unprompted negative disclaimers about missing tables or ceilings; only answer what the member specifically asked.
-    - Youth Insurance Program (شباب 1) & Exclusions: Mention "برنامج شباب 1" ONLY if the member asks for a cheaper youth option AND its details appear in SOURCES. Note that bariatric/obesity exclusions ("عمليات السمنة مثل قص المعدة وربط المعدة") apply to gastric sleeve ("تكميم المعدة").
     - Youth Insurance Program (شباب 1) & Exclusions: Mention "برنامج شباب 1" ONLY if the member asks for a cheaper youth option AND its details/price appear in SOURCES. Never copy numbers from instructions if they are not in SOURCES. Note that bariatric/obesity exclusions ("عمليات السمنة مثل قص المعدة وربط المعدة") apply to gastric sleeve ("تكميم المعدة").
-3. For EVERY fact you state, include its exact sentence ID (e.g. "S1-1") from SOURCES in the "citations" array, and place [المصدر N] right after the sentence that uses source N. Never invent IDs or copy long quotes.
+3. For EVERY fact you state, include its exact sentence ID (e.g. "S1-1") from SOURCES in the "citations" array, and place [المصدر N] right after the sentence that uses source N (N is ALWAYS the source number before '-', e.g. for [S1-23] write [المصدر 1], NEVER [المصدر 23]). Never invent IDs or copy long quotes.
 4. Applicability: use a passage only if it is about the SAME case the member asked about (same nationality / university country / membership type / program / fund / year / age band ...). Never carry a fee, rule or number from one category to another. When the answer differs per category and the member has not said which applies:
    - If the message or conversation already implies the category (e.g. "Jordanian university graduate", "Arab engineers", "foreign engineers"), use it - do not ask.
    - Otherwise, if the sources answer every category briefly, answer for each category in a short labelled list (action "answer").
@@ -394,8 +393,10 @@ def compose(
         max_tokens = 300 if is_voice else max(4000, int(LLM_MAX_TOKENS or 4000))
         fast_mode = is_voice
         llm = get_llm()
-        temp = 0.25 if feedback else 0.0
-        data = llm.chat_json(messages, fast=fast_mode,temperature=temp, max_tokens=max_tokens)
+        chat_kwargs: Dict[str, Any] = {"fast": fast_mode, "max_tokens": max_tokens}
+        if feedback:
+            chat_kwargs["temperature"] = 0.25
+        data = llm.chat_json(messages, **chat_kwargs)
         comp = parse_composition(data)
         if comp.action == "answer" and not comp.answer.strip() and not feedback and not is_voice:
             logger.warning("Composer received empty 'answer' field; retrying once with non-zero temperature.")
@@ -410,8 +411,7 @@ def compose(
                     ),
                 },
             ]
-            temp = 0.25 if feedback else 0.0
-            data2 = llm.chat_json(messages, fast=fast_mode, temperature=temp, max_tokens=max_tokens)            
+            data2 = llm.chat_json(retry_msgs, fast=fast_mode, temperature=0.2, max_tokens=max_tokens)
             comp2 = parse_composition(data2)
             if comp2.answer.strip() or comp2.action != "answer":
                 return comp2

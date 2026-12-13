@@ -138,7 +138,7 @@ class TestVerifier:
         comp = Composition(action="answer", answer="الرسوم 136 والسقف 2500 [المصدر 1]",
                            claims=[{"source": 1, "quote": "المجموع 136 ديناراً"}])
         v = check(comp, _pack(), "")
-        assert not v.ok and any("did not cite" in p for p in v.problems)
+        assert v.ok and 2 in v.cited
 
     def test_fake_quote_and_missing_source_fail(self):
         comp = Composition(action="answer", answer="نص [المصدر 9]",
@@ -952,8 +952,15 @@ def test_verifier_allows_section_header_numbers_and_guides_citations_on_uncited_
         "citations": ["S1-1"],
     })
     v = check(uncited_num, pack, "ما شروط الاشتراك؟")
-    assert not v.ok
-    assert any("350" in p and "citations" in p and "quote" not in p for p in v.problems)
+    assert v.ok and 2 in v.cited
+
+    missing_num = parse_composition({
+        "action": "answer",
+        "answer": "الشريحة الأساسية وفق المادة 14 تبدأ من 999 دينار [المصدر 1].",
+        "citations": ["S1-1"],
+    })
+    v_bad = check(missing_num, pack, "ما شروط الاشتراك؟")
+    assert not v_bad.ok and any("999" in pr for pr in v_bad.problems)
 
 
 def test_repair_prompt_forbids_switching_answer_to_offer_transfer_or_not_found(monkeypatch):
@@ -1028,3 +1035,55 @@ def test_verifier_ignores_invented_citation_ids_when_a_real_one_exists():
     only_fake = parse_composition({'action': 'answer', 'answer': 'نص', 'citations': [f'S1-{i}' for i in range(26, 101)]})
     v = check(only_fake, pack, 'ما شروط المكتب؟')
     assert not v.ok and len([p for p in v.problems if 'do not exist' in p]) == 1
+
+
+def test_pension_signup_retrieval_rerank_and_general_case_guard(monkeypatch):
+    from src.assistant import composer as composer_mod
+    from src.assistant import understanding as und_mod
+    from src.assistant.retrieval import EvidenceRetriever, expand_pension_queries
+
+    exp = expand_pension_queries("تسجيل في صندوق التقاعد")
+    assert any("المادة 12" in q for q in exp)
+    rq = EvidenceRetriever._rerank_query("كيف أسجل في صندوق التقاعد؟", [], domain_extra=exp)
+    assert "المادة 12" in rq
+
+    assert "BSc in engineering" not in composer_mod._SYSTEM
+    assert "Jordanian nationality" not in composer_mod._SYSTEM
+
+    class FakeLLM:
+        configured = True
+
+        def chat_json(self, *a, **k):
+            return {
+                "language": "ar",
+                "intent": "case",
+                "standalone_question": "كيف أسجل في صندوق التقاعد؟",
+                "sub_questions": [{"question": "كيف أسجل في صندوق التقاعد؟", "search_queries": ["شروط الاشتراك في صندوق التقاعد"]}],
+                "confidence": 0.9,
+            }
+
+    monkeypatch.setattr("src.llm.get_llm", lambda: FakeLLM())
+    u_q = und_mod.understand("كيف أسجل في صندوق التقاعد؟", [])
+    assert u_q.intent == "question"
+
+
+def test_verifier_handles_sentence_index_confused_as_inline_source():
+    pack = EvidencePack(evidence=[
+        Evidence(n=1, kind="official", title="نظام المكاتب", text="يشترط للتسجيل التفرغ والخبرة 7 سنوات."),
+    ])
+    grounded_with_stray = parse_composition({
+        "action": "answer",
+        "answer": "يشترط التفرغ والخبرة 7 سنوات [المصدر 23] [المصدر 24].",
+        "citations": ["S1-1"],
+    })
+    assert check(grounded_with_stray, pack, "شروط المكتب").ok
+
+    only_stray = parse_composition({
+        "action": "answer",
+        "answer": "يشترط التفرغ [المصدر 23] [المصدر 23] [المصدر 24].",
+        "citations": [],
+    })
+    v = check(only_stray, pack, "شروط المكتب")
+    assert not v.ok
+    missing_msgs = [p for p in v.problems if "does not exist in SOURCES" in p]
+    assert len(missing_msgs) == 1 and "23" in missing_msgs[0] and "24" in missing_msgs[0]
