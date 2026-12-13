@@ -21,6 +21,39 @@ _ARABIC = re.compile(r"[\u0600-\u06FF]")
 _MAX_PASSAGE_CHARS = 4800
 # Context kept for published website answers (they take precedence over documents).
 _WEBSITE_CHARS = 6000
+_FUND_TOPICS = (
+    ("صندوق التقاعد", ("تقاعد", "تقاعدي", "تقاعدية")),
+    ("صندوق التكافل الاجتماعي", ("تكافل", "تكافلي", "تكافلية")),
+    ("صندوق التأمين الصحي", ("التامين الصحي", "تامين صحي")),
+    ("صندوق التأمين الاجتماعي", ("التامين الاجتماعي", "تامين اجتماعي")),
+    ("صندوق المسؤولية الاجتماعية", ("المسؤوليه الاجتماعيه", "مسؤوليه اجتماعيه")),
+)
+
+
+def _target_fund(text: str) -> str:
+    """Return the fund name if the query specifically targets one guild fund, else ''."""
+    from src.normalization import normalize_arabic
+
+    norm = normalize_arabic(text or "").lower()
+    hits = [name for name, kws in _FUND_TOPICS if any(k in norm for k in kws)]
+    return hits[0] if len(hits) == 1 else ""
+
+
+def _is_wrong_fund_text(target_fund: str, text: str) -> bool:
+    """True when ``text`` discusses another guild fund without mentioning ``target_fund``."""
+    if not target_fund or not text:
+        return False
+    from src.normalization import normalize_arabic
+
+    norm = normalize_arabic(text).lower()
+    target_kws = next((kws for name, kws in _FUND_TOPICS if name == target_fund), ())
+    if any(k in norm for k in target_kws):
+        return False
+    return any(
+        any(k in norm for k in kws)
+        for name, kws in _FUND_TOPICS
+        if name != target_fund
+    )
 
 
 def _passage(parent: str, child: str, limit: int = _MAX_PASSAGE_CHARS) -> str:
@@ -396,6 +429,7 @@ class EvidenceRetriever:
     def gather(self, u: Understanding, exclude_flows: Tuple[str, ...] = (), is_voice: bool = False,
                timings: Optional[Dict[str, Any]] = None) -> EvidencePack:
         pack = EvidencePack()
+        target_fund = _target_fund(f"{u.message} {u.standalone_question}")
         flow_queries = [u.standalone_question] + [sq.question for sq in u.sub_questions]
         vectors: Dict[str, Any] = {}
         if u.needs_search:
@@ -433,6 +467,8 @@ class EvidenceRetriever:
             web_budget = _WEBSITE_CHARS
             top_flow_score = flow_hits[0][1] if flow_hits else 0.0
             for flow, score in flow_hits:
+                if _is_wrong_fund_text(target_fund, f"{flow.section} {flow.title} {flow.assistant_text()}"):
+                    continue
                 pack.examples.append(flow)
                 answer = flow.assistant_text()
                 # لا تضف الفلو كمصدر حقائق إلا إذا كان قريباً فعلاً من السؤال ومن أعلى فلو
@@ -457,6 +493,8 @@ class EvidenceRetriever:
                 t_flows = time.perf_counter()
                 for flow, _ in self.flows.search(queries, k=FLOW_EXAMPLES_K, exclude=exclude_flows,
                                                  query_vectors=qvecs if len(qvecs) == len(queries) else None):
+                    if _is_wrong_fund_text(target_fund, f"{flow.section} {flow.title} {flow.assistant_text()}"):
+                        continue
                     pack.examples.append(flow)
                     answer = flow.assistant_text()
                     if flow.citable and flow.kind == "dialogue" and answer and len(answer) <= web_budget:
@@ -485,6 +523,8 @@ class EvidenceRetriever:
                     continue
                 parent = c.get("parent_text") or ""
                 text = _passage(parent, c.get("text") or "")
+                if _is_wrong_fund_text(target_fund, f"{c.get('section', '')} {text}"):
+                    continue
                 # Cross-document content deduplication (full start+end signature so shared headers aren't dropped)
                 words = text.split()
                 sig = (" ".join(words[:18]), " ".join(words[-18:])) if len(words) > 25 else " ".join(words)

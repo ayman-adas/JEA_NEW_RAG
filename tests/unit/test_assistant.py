@@ -1,4 +1,4 @@
-﻿"""The assistant pipeline pieces: flows parsing/search, verification and the engine's decisions.
+"""The assistant pipeline pieces: flows parsing/search, verification and the engine's decisions.
 
 Model calls are replaced by fakes, so these tests check the logic around the model:
 what is verified, what is shown, when a ticket is created.
@@ -1087,3 +1087,53 @@ def test_verifier_handles_sentence_index_confused_as_inline_source():
     assert not v.ok
     missing_msgs = [p for p in v.problems if "does not exist in SOURCES" in p]
     assert len(missing_msgs) == 1 and "23" in missing_msgs[0] and "24" in missing_msgs[0]
+
+
+def test_gather_excludes_wrong_fund_flows_and_passages():
+    from src.assistant.flows import Flow, PUBLISHED
+    from src.assistant.retrieval import EvidenceRetriever
+
+    tkf_flow = Flow(
+        code="TKF-02",
+        title="شروط الاشتراك",
+        status=PUBLISHED,
+        section="2. صندوق التكافل الاجتماعي",
+        turns=[("member", "بقدر أشترك؟"), ("assistant", "لا يتجاوز عمرك 45 عاماً في صندوق التكافل.")],
+    )
+    ret_flow = Flow(
+        code="RET-02",
+        title="الاشتراك في صندوق التقاعد",
+        status=PUBLISHED,
+        section="3. صندوق التقاعد",
+        turns=[("member", "كيف أسجل بالتقاعد؟"), ("assistant", "الاشتراك إلزامي حتى سن 47 للمهندس و43 للمهندسة.")],
+    )
+
+    class FakeRetriever:
+        catalog = {}
+
+        def retrieve_multi(self, queries, **kw):
+            return [
+                {"chunk_id": "c_tkf", "parent_id": "p_tkf", "source_id": "s1", "doc_title": "الصناديق",
+                 "section": "صندوق التكافل الاجتماعي", "text": "شروط الاشتراك في التكافل: عمرك أقل من 45 عاماً والمادة 7.",
+                 "parent_text": "شروط الاشتراك في التكافل: عمرك أقل من 45 عاماً والمادة 7."},
+                {"chunk_id": "c_ret", "parent_id": "p_ret", "source_id": "s2", "doc_title": "نظام التقاعد",
+                 "section": "المادة (12): العضوية", "text": "يعتبر العضو مشتركاً حكماً في صندوق التقاعد ألا يزيد عمره عن 47.",
+                 "parent_text": "يعتبر العضو مشتركاً حكماً في صندوق التقاعد ألا يزيد عمره عن 47."},
+            ]
+
+    class FakeReranker:
+        def rerank(self, rq, cands, top_k=6):
+            for c in cands:
+                c["relevance"] = 0.8
+            return cands[:top_k]
+
+    class FakeFlows:
+        def search(self, queries, **kw):
+            return [(tkf_flow, 0.90), (ret_flow, 0.85)]
+
+    er = EvidenceRetriever(retriever=FakeRetriever(), reranker=FakeReranker(), flows=FakeFlows())
+    u = _u(message="كيف أسجل في صندوق التقاعد؟", standalone_question="كيف أسجل في صندوق التقاعد؟")
+    pack = er.gather(u)
+    assert [f.code for f in pack.examples] == ["RET-02"]
+    assert all("التكافل" not in ev.text and "45" not in ev.text for ev in pack.evidence)
+    assert any("المادة (12)" in ev.section or "47" in ev.text for ev in pack.evidence)
