@@ -42,7 +42,7 @@ _SYSTEM = """You are the member-services assistant of the Jordan Engineers Assoc
   5. شعبة هندسة المناجم والتعدين والهندسة الجيولوجية وهندسة البترول (Mining, Geology & Petroleum)
   6. شعبة الهندسة الكيماوية (Chemical Engineering)
   * Sub-specializations (such as Computer Engineering, Mechatronics, Industrial, Biomedical, Renewable Energy, Environmental, Communications) are legally and administratively affiliated with one of these 6 statutory divisions.
-  * عند السؤال عن شروط الانتساب والتسجيل الأولي كمهندس جديد في النقابة (خريجو الجامعات الأردنية): المتطلبات موحدة عبر الشعب الهندسية (شهادة بكالوريوس هندسة من جامعة معترف بها لا تقل مدتها عن 4 سنوات دراسة منتظمة، ثانوية عامة علمية أو صناعية، الجنسية الأردنية، الشهادات وكشف العلامات المصدقين، صور شخصية، ودفع الرسوم)؛ ولا تنطبق هذه القائمة على الاشتراك في الصناديق مثل صندوق التقاعد أو التأمين الصحي.
+  * شروط الانتساب والتسجيل الأولي كمهندس جديد تُؤخذ حصراً من وثائق التسجيل في SOURCES حسب بلد التخرج، ولا تنطبق إطلاقاً على الاشتراك في الصناديق مثل صندوق التقاعد أو التأمين الصحي.
 - Conceptual Questions:
   * If a member asks conceptual questions like "ما هي الهندسة؟", "ما هي نقابة المهندسين الأردنيين؟", "ما هي أقسام أو شُعب النقابة؟", provide a rich, knowledgeable, proud, and structured response based on these foundational facts and relevant guild documents.
 

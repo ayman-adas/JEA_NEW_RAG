@@ -571,7 +571,8 @@ class AssistantEngine:
         for attempt in range(_REPAIR_ROUNDS):
             rounds += 1
             feedback += [p for p in verdict.problems if p not in feedback]
-            logger.info("Repairing reply (round %d): %s", rounds, verdict.problems)
+            logger.info("Repairing reply (round %d): %s | sources=%s",
+                        rounds, verdict.problems, [f"{ev.n}:{ev.title}" for ev in pack.evidence])
             t_comp = time.perf_counter()
             needs_strip = any(
                 ("did not cite" not in p and "'citations'" not in p)
