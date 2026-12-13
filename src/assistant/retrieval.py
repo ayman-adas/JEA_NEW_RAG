@@ -521,8 +521,11 @@ class EvidenceRetriever:
                 key = c.get("parent_id") or c.get("chunk_id")
                 if key in seen_parents:
                     continue
+                child_text = c.get("text") or ""
+                if _is_wrong_fund_text(target_fund, f"{c.get('section', '')} {child_text}"):
+                    continue
                 parent = c.get("parent_text") or ""
-                text = _passage(parent, c.get("text") or "")
+                text = _passage(parent, child_text)
                 if _is_wrong_fund_text(target_fund, f"{c.get('section', '')} {text}"):
                     continue
                 # Cross-document content deduplication (full start+end signature so shared headers aren't dropped)
