@@ -52,7 +52,7 @@ def kill_port_owner(port: int = 8000):
             print(f"[Warning] Could not auto-free port {port}: {err}")
 
 
-def run_server(port: int = 8000):
+def run_server(port: int = 8000, workers: int | None = None):
     """Launches the FastAPI Web Server and Arabic/Jordanian AI Chatbot UI on Port 8000."""
     import os
     import sys
@@ -67,21 +67,27 @@ def run_server(port: int = 8000):
         except Exception:
             pass
     import uvicorn
-    IP_ADDRESS = '192.168.1.22'
     target_port = port
     if is_port_in_use(target_port):
         kill_port_owner(target_port)
 
+    env_workers = os.getenv("UVICORN_WORKERS", "").strip()
+    effective_workers = workers if workers is not None else (int(env_workers) if env_workers.isdigit() else 4)
+    effective_workers = max(1, int(effective_workers))
+
     print()
     print("=" * 65)
     print("   GUILD KNOWLEDGE BASE RAG WEB SERVER")
-    print(f"  - URL: http://{IP_ADDRESS}:{target_port}")
+    print(f"  - URL: http://0.0.0.0:{target_port}")
+    print(f"  - Workers: {effective_workers}")
     print("=" * 65)
     print()
 
-
-    from src.api.main import app
-    uvicorn.run(app, host="0.0.0.0", port=target_port, log_level="info")
+    if effective_workers > 1:
+        # Uvicorn requires an import string when spawning multiple worker processes
+        uvicorn.run("src.api.main:app", host="0.0.0.0", port=target_port, workers=effective_workers, log_level="info")
+    else:
+        uvicorn.run("src.api.main:app", host="0.0.0.0", port=target_port, log_level="info")
 
 
 def resolve_dir(dir_arg, config_default: Path) -> Path:
@@ -175,6 +181,7 @@ def main():
     sub.add_parser("chat", help="chat in the terminal")
     serve = sub.add_parser("serve", help="web server (default)")
     serve.add_argument("--port", type=int, default=8000)
+    serve.add_argument("--workers", type=int, default=None, help="number of Uvicorn worker processes (default: UVICORN_WORKERS or 4)")
 
     for name, aliases, help_text in (
         ("ingest-texts", ["ingest-kb", "ingest-all", "ingest", "ingest-markdown", "ingest-markdowns"],
@@ -205,7 +212,7 @@ def main():
     if args.command == "chat":
         run_terminal_chat(args)
     elif args.command == "serve":
-        run_server(port=args.port)
+        run_server(port=args.port, workers=args.workers)
     elif args.command in ("ingest-texts", "ingest-kb", "ingest-all", "ingest", "ingest-markdown", "ingest-markdowns"):
         run_ingest_texts(args)
     elif args.command == "ingest-pdfs":

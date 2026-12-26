@@ -42,8 +42,44 @@ class ReingestRequest(BaseModel):
     reingest_all: bool = False
 
 
-# Ingestion jobs share one pipeline (Chroma + BM25); run them one at a time.
+# Ingestion jobs share one pipeline (Chroma + BM25); serialize across BOTH threads and worker processes.
 _ingest_lock = threading.Lock()
+
+
+def _cross_process_ingest_lock():
+    """Context manager combining an in-process threading lock with an OS file lock."""
+    from contextlib import contextmanager
+    import os
+    from src.config import STORAGE_DIR
+
+    @contextmanager
+    def _ctx():
+        lock_path = STORAGE_DIR / ".ingest.lock"
+        lock_path.parent.mkdir(parents=True, exist_ok=True)
+        with _ingest_lock:
+            fh = open(lock_path, "a+b")
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    fh.seek(0)
+                    msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+                yield
+            finally:
+                try:
+                    if os.name == "nt":
+                        import msvcrt
+                        fh.seek(0)
+                        msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+                    else:
+                        import fcntl
+                        fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+                finally:
+                    fh.close()
+
+    return _ctx()
 
 
 def process_file_background(file_path: Path):
@@ -54,7 +90,7 @@ def process_file_background(file_path: Path):
     answer can be re-cached while the file is still being processed.
     """
     try:
-        with _ingest_lock:
+        with _cross_process_ingest_lock():
             logger.info("Starting processing for %s", file_path)
             pipeline = get_pipeline()
             # The knowledge base is data/texts: keep uploaded Markdown/text there so a full

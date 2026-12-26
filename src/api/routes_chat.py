@@ -50,14 +50,82 @@ def clean_history(raw: Optional[List[Any]]) -> List[Dict[str, str]]:
     return out[-MAX_HISTORY_TURNS:]
 
 
+def _check_shared_rate_limit(client_host: str, limit: int) -> Optional[bool]:
+    """Check & record sliding-window rate limit in SQLite (shared across Uvicorn workers).
+
+    Returns True if allowed, False if exceeded, or None if SQLite is unavailable.
+    """
+    import sqlite3
+    from src.config import STORAGE_DIR
+
+    db_path = STORAGE_DIR / "runtime_limits.db"
+    now = time.time()
+    cutoff = now - 60.0
+    try:
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(str(db_path), timeout=5.0, isolation_level=None)
+        try:
+            conn.execute("PRAGMA journal_mode=WAL;")
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS chat_rate_hits ("
+                "  client_host TEXT NOT NULL,"
+                "  ts REAL NOT NULL"
+                ")"
+            )
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_rate_hits_host_ts ON chat_rate_hits(client_host, ts)")
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute("DELETE FROM chat_rate_hits WHERE ts < ?", (cutoff,))
+            count = conn.execute(
+                "SELECT COUNT(*) FROM chat_rate_hits WHERE client_host = ? AND ts >= ?",
+                (client_host, cutoff),
+            ).fetchone()[0]
+            if count >= limit:
+                conn.execute("COMMIT")
+                return False
+            conn.execute("INSERT INTO chat_rate_hits (client_host, ts) VALUES (?, ?)", (client_host, now))
+            conn.execute("COMMIT")
+            return True
+        except Exception:
+            try:
+                conn.execute("ROLLBACK")
+            except Exception:
+                pass
+            raise
+        finally:
+            conn.close()
+    except Exception:
+        return None
+
+
 def _check_rate_limit(request: Request, auth_caller: Any = "") -> None:
-    """Enforce per-client sliding-window rate limit (skipped for trusted internal backend)."""
+    """Enforce per-client sliding-window rate limit across all workers (skipped for trusted internal backend)."""
     if is_trusted_backend_caller(auth_caller):
         return
     limit = int(os.getenv("CHAT_RATE_LIMIT_PER_MIN", str(_RATE_LIMIT_PER_MIN)) or "60")
     if limit <= 0:
         return
     client_host = (request.client.host if request and request.client else "") or "unknown"
+
+    shared_allowed = _check_shared_rate_limit(client_host, limit)
+    if shared_allowed is False:
+        from src.monitoring.audit_logger import audit_log
+        audit_log(
+            "security.rate_limit_exceeded",
+            category="security",
+            severity="warning",
+            outcome="blocked",
+            ip=client_host,
+            details={"limit_per_min": limit, "backend": "sqlite"},
+        )
+        raise HTTPException(
+            status_code=429,
+            detail="تم تجاوز الحد المسموح من الطلبات، يرجى المحاولة بعد دقيقة.",
+            headers={"Retry-After": "60"},
+        )
+    if shared_allowed is True:
+        return
+
+    # Fallback: in-memory per-worker sliding window if SQLite is unavailable
     now = time.monotonic()
     cutoff = now - 60.0
     with _rate_lock:
@@ -72,7 +140,7 @@ def _check_rate_limit(request: Request, auth_caller: Any = "") -> None:
                 severity="warning",
                 outcome="blocked",
                 ip=client_host,
-                details={"limit_per_min": limit},
+                details={"limit_per_min": limit, "backend": "memory"},
             )
             raise HTTPException(
                 status_code=429,

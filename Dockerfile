@@ -40,4 +40,4 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=45s --retries=3 \
     CMD curl -f http://localhost:8000/api/health || exit 1
 
-CMD ["python", "main.py", "serve", "--port", "8000"]
+CMD ["python", "main.py", "serve", "--port", "8000", "--workers", "4"]

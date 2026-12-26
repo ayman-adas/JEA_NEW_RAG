@@ -30,6 +30,7 @@ services:
     env_file: .env
     environment:
       - OLLAMA_BASE_URL=http://ollama:11434
+      - UVICORN_WORKERS=4
       - HF_HOME=/home/appuser/.cache/huggingface
       - HF_HUB_OFFLINE=0
       - TRANSFORMERS_OFFLINE=0

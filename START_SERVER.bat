@@ -38,7 +38,7 @@ echo.
 rem Open the browser automatically once the server has had time to boot.
 start "" powershell -NoProfile -WindowStyle Hidden -Command "Start-Sleep -Seconds 12; Start-Process 'http://localhost:8000'"
 
-"%PY_BIN%" main.py serve --port 8000
+"%PY_BIN%" main.py serve --port 8000 --workers 4
 
 echo.
 echo Server stopped.
