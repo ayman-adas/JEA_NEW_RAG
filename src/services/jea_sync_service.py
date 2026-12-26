@@ -170,8 +170,10 @@ class JeaDataSyncService:
     @staticmethod
     def _save_json(data: Any, filename: str) -> None:
         path = CACHE_DIR / filename
-        with open(path, "w", encoding="utf-8") as f:
+        tmp_path = path.with_suffix(path.suffix + ".tmp")
+        with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
+        tmp_path.replace(path)
 
     @staticmethod
     def _load_json(filename: str) -> Any:

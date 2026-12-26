@@ -23,6 +23,16 @@ _REL_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 _PKG_REL_NS = "http://schemas.openxmlformats.org/package/2006/relationships"
 
 
+_MAX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024  # 100 MB zip-bomb guard
+
+
+def _safe_xml_fromstring(raw: bytes) -> ET.Element:
+    head = raw[:4096].upper()
+    if b"<!DOCTYPE" in head or b"<!ENTITY" in head:
+        raise ValueError("Unsafe XML construct (DOCTYPE/ENTITY) rejected")
+    return ET.fromstring(raw)
+
+
 def _clean_str(val: Any) -> str:
     if val is None:
         return ""
@@ -59,12 +69,15 @@ def _parse_xlsx(file_path: Path) -> Dict[str, List[List[str]]]:
     sheets_data: Dict[str, List[List[str]]] = {}
     try:
         with zipfile.ZipFile(file_path, "r") as z:
+            total_uncompressed = sum(info.file_size for info in z.infolist())
+            if total_uncompressed > _MAX_UNCOMPRESSED_BYTES:
+                raise ValueError(f"XLSX uncompressed size ({total_uncompressed}) exceeds safety limit")
             names = set(z.namelist())
 
             # Read shared strings table
             shared_strings: List[str] = []
             if "xl/sharedStrings.xml" in names:
-                tree = ET.fromstring(z.read("xl/sharedStrings.xml"))
+                tree = _safe_xml_fromstring(z.read("xl/sharedStrings.xml"))
                 for si in tree.findall(f".//{{{_NS}}}si"):
                     texts = [t.text or "" for t in si.findall(f".//{{{_NS}}}t")]
                     shared_strings.append("".join(texts).strip())
@@ -72,7 +85,7 @@ def _parse_xlsx(file_path: Path) -> Dict[str, List[List[str]]]:
             # Read workbook sheet definitions
             sheet_meta: List[Tuple[str, str]] = []
             if "xl/workbook.xml" in names:
-                tree = ET.fromstring(z.read("xl/workbook.xml"))
+                tree = _safe_xml_fromstring(z.read("xl/workbook.xml"))
                 for s in tree.findall(f".//{{{_NS}}}sheet"):
                     name = s.attrib.get("name", "Sheet")
                     rid = s.attrib.get(f"{{{_REL_NS}}}id") or s.attrib.get("id", "")
@@ -81,7 +94,7 @@ def _parse_xlsx(file_path: Path) -> Dict[str, List[List[str]]]:
             # Read relationships
             rel_map: Dict[str, str] = {}
             if "xl/_rels/workbook.xml.rels" in names:
-                tree = ET.fromstring(z.read("xl/_rels/workbook.xml.rels"))
+                tree = _safe_xml_fromstring(z.read("xl/_rels/workbook.xml.rels"))
                 for r in tree.findall(f".//{{{_PKG_REL_NS}}}Relationship"):
                     rel_map[r.attrib.get("Id", "")] = r.attrib.get("Target", "")
 
@@ -95,7 +108,7 @@ def _parse_xlsx(file_path: Path) -> Dict[str, List[List[str]]]:
                 if target not in names:
                     continue
 
-                ws_tree = ET.fromstring(z.read(target))
+                ws_tree = _safe_xml_fromstring(z.read(target))
                 rows_data: List[List[str]] = []
                 for row in ws_tree.findall(f".//{{{_NS}}}row"):
                     row_cells: List[str] = []

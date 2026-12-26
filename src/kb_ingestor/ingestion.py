@@ -21,6 +21,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from src.cache_db.kb_version import bump_kb_version
 from src.core.devices import INFERENCE_LOCK
 from src.config import (
+    BASE_DIR,
     BGE_M3_MODEL_NAME,
     CHILD_CHUNK_TOKENS,
     CHILD_OVERLAP_TOKENS,
@@ -510,7 +511,7 @@ class BGEM3Embedder:
         from src.core.devices import pick_device
 
         self.device = pick_device(EMBEDDER_DEVICE)
-        onnx_dir = Path("models/bge-m3-int8")
+        onnx_dir = BASE_DIR / "models" / "bge-m3-int8"
         if onnx_dir.exists() and any(onnx_dir.iterdir()):
             try:
                 import torch

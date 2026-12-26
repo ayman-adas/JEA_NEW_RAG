@@ -300,7 +300,8 @@ def search_kb(
         results = retriever.retrieve(query_text=q, top_k=k)
         return {"query": q, "results": results, "language": eff_lang}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error("Search failed: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="Search failed due to an internal error.")
 
 
 @router.api_route(
@@ -447,7 +448,7 @@ def chat_with_kb(
             "can_escalate": False,
             "cache_hit": False,
             "language": eff_lang,
-            "error": str(exc),
+            "error": "internal_error",
         }
 
     ans = response.get("answer", "")
@@ -608,7 +609,7 @@ def chat_with_kb_stream(
                 if eff_lang == "ar" else
                 "Sorry, a temporary error occurred while processing your request. Please try again."
             )
-            yield f"data: {json.dumps({'type': 'done', 'answer': fallback_msg, 'action': 'answer', 'sources': [], 'language': eff_lang, 'error': str(exc)}, ensure_ascii=False)}\n\n"
+            yield f"data: {json.dumps({'type': 'done', 'answer': fallback_msg, 'action': 'answer', 'sources': [], 'language': eff_lang, 'error': 'internal_error'}, ensure_ascii=False)}\n\n"
         finally:
             queue.release()
 

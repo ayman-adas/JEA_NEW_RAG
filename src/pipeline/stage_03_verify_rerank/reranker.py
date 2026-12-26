@@ -47,7 +47,8 @@ class CrossEncoderReranker:
     def _load(self):
         if self.model is None:
             from pathlib import Path
-            onnx_dir = Path("models/bge-reranker-int8")
+            from src.config import BASE_DIR
+            onnx_dir = BASE_DIR / "models" / "bge-reranker-int8"
             meta_file = onnx_dir / "model_meta.json"
             is_valid_multilingual = False
             if meta_file.exists():

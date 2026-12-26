@@ -114,6 +114,8 @@ async def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File
         raise HTTPException(status_code=400, detail="No filename provided")
 
     clean_filename = Path(file.filename).name
+    if not clean_filename or clean_filename in (".", "..") or "\0" in clean_filename:
+        raise HTTPException(status_code=400, detail="Invalid filename")
     ext = clean_filename.lower().split('.')[-1]
     if ext not in ['pdf', 'txt', 'md', 'xlsx', 'xlsm', 'xls', 'csv']:
         raise HTTPException(
@@ -121,9 +123,11 @@ async def upload_file(background_tasks: BackgroundTasks, file: UploadFile = File
             detail="Unsupported file format. Only PDF, TXT, MD, XLSX, XLS, CSV allowed.",
         )
 
-    save_dir = NEW_UPLOADS_DIR
+    save_dir = NEW_UPLOADS_DIR.resolve()
     save_dir.mkdir(parents=True, exist_ok=True)
-    file_path = save_dir / clean_filename
+    file_path = (save_dir / clean_filename).resolve()
+    if file_path.parent != save_dir:
+        raise HTTPException(status_code=400, detail="Invalid upload path")
 
     max_bytes = MAX_UPLOAD_MB * 1024 * 1024
     written = 0

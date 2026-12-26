@@ -191,8 +191,9 @@ class BM25Indexer:
                 mtime = self.index_path.stat().st_mtime
                 last_mtime = getattr(self, "_last_mtime", None)
                 if not self.corpus or (last_mtime is not None and mtime > last_mtime):
-                    self.load()
-                    self._last_mtime = mtime
+                    with self._lock:
+                        self.load()
+                        self._last_mtime = mtime
         except Exception:
             pass
 
@@ -239,8 +240,10 @@ class BM25Indexer:
             "idf": self.idf,
             "inverted_index": self.inverted_index
         }
-        with open(self.index_path, "wb") as f:
+        tmp_path = self.index_path.with_suffix(".pkl.tmp")
+        with open(tmp_path, "wb") as f:
             pickle.dump(data, f)
+        tmp_path.replace(self.index_path)
         try:
             self._last_mtime = self.index_path.stat().st_mtime
         except OSError:

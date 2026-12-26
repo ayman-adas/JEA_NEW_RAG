@@ -791,3 +791,10 @@ def get_llm() -> LLMClient:
             if _shared is None:
                 _shared = LLMClient()
     return _shared
+
+
+def reset_llm_client() -> None:
+    """Reset the shared LLM client singleton (used for crash recovery)."""
+    global _shared
+    with _lock:
+        _shared = None
